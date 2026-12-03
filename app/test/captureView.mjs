@@ -60,14 +60,17 @@ function freeze({ theme }) {
   await ctx.addInitScript(() => { try { localStorage.setItem("cour-risk-ok-v1", "1"); } catch {} try { Math.random = () => 0.5; } catch {} try { window.requestAnimationFrame = () => 0; } catch {} });
   const page = await ctx.newPage();
 
-  await page.goto(APP + spec.app, { waitUntil: "networkidle", timeout: 30000 });
+  // "load" not "networkidle": the /u/:addr page fires client fetches that can keep the socket
+  // busy past networkidle; the layout is painted at load, which is all the screenshot needs.
+  await page.goto(APP + spec.app, { waitUntil: "load", timeout: 30000 }).catch(() => {});
+  await page.waitForTimeout(600);
   if (spec.appEval) { await page.evaluate(spec.appEval).catch(() => {}); await page.waitForTimeout(400); }
   await page.evaluate(freeze, { theme: THEME });
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(OUT, `app-${W}-${THEME}.png`), clip: { x: 0, y: 0, width: W, height: H } });
 
-  await page.goto(DESIGN, { waitUntil: "load", timeout: 30000 });
-  await page.waitForTimeout(600);
+  await page.goto(DESIGN, { waitUntil: "load", timeout: 30000 }).catch(() => {});
+  await page.waitForTimeout(700);
   if (spec.v8Eval) { await page.evaluate(spec.v8Eval).catch(() => {}); await page.waitForTimeout(400); }
   await page.evaluate(freeze, { theme: THEME });
   await page.waitForTimeout(400);
