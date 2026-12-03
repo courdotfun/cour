@@ -1,7 +1,28 @@
 import "server-only";
 import { indexerJson } from "./indexer";
+import { serverClient } from "./chain";
+import { deployment } from "@/lib/chain/deployment";
+import factoryAbiJson from "@/lib/chain/abi/COURFactory.json";
 import { mapToken, type UiToken } from "@/lib/live/map";
 import type { TokenRow, UserStats } from "@/lib/data/types";
+import type { Abi, Hex } from "viem";
+
+const factoryAbi = factoryAbiJson as Abi;
+
+// Live launch-gate state, read from the contract (never hardcoded) so the UI's
+// "invite-only" copy disappears automatically the moment the owner signs
+// setLaunchAllowlistEnabled(false). Defaults to `true` (gated) on any RPC error.
+async function launchAllowlistEnabledOnChain(): Promise<boolean> {
+  try {
+    return (await serverClient.readContract({
+      address: deployment.factory as Hex,
+      abi: factoryAbi,
+      functionName: "launchAllowlistEnabled",
+    })) as boolean;
+  } catch {
+    return true;
+  }
+}
 
 type TokensResp = { tokens: TokenRow[] };
 type TopResp = { users: UserStats[] };
@@ -18,6 +39,7 @@ export type MarketData = {
   graduated: UiToken[];
   topUsers: UserStats[];
   totalTokens: number;
+  allowlistEnabled: boolean;
 };
 
 export const FIXTURE = process.env.NEXT_PUBLIC_VISUAL_FIXTURE === "1";
@@ -34,14 +56,16 @@ export async function loadMarket(): Promise<MarketData> {
       graduated: by("graduated"),
       topUsers: [],
       totalTokens: FIXTURE_TOKENS.length,
+      allowlistEnabled: true,
     };
   }
-  const [trending, fresh, graduated, top, stats] = await Promise.all([
+  const [trending, fresh, graduated, top, stats, allowlistEnabled] = await Promise.all([
     rowFor("trending"),
     rowFor("new"),
     rowFor("graduated"),
     indexerJson<TopResp>("/top-users?limit=8"),
     indexerJson<StatsResp>("/stats"),
+    launchAllowlistEnabledOnChain(),
   ]);
   return {
     trending,
@@ -49,5 +73,6 @@ export async function loadMarket(): Promise<MarketData> {
     graduated,
     topUsers: top?.users ?? [],
     totalTokens: stats?.totalTokens ?? trending.length + fresh.length + graduated.length,
+    allowlistEnabled,
   };
 }

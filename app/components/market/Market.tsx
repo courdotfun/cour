@@ -45,7 +45,9 @@ export function Market({ data }: { data: MarketData }) {
       <div id="sections">
         {empty ? (
           <p style={{ color: "var(--muted)", padding: "30px 0" }}>
-            No tokens yet. Launches are invite-only during beta.
+            {data.allowlistEnabled
+              ? "No tokens yet. Launches are invite-only during beta."
+              : "No tokens yet. Be the first to launch one."}
           </p>
         ) : (
           <>
