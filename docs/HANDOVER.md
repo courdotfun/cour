@@ -1,16 +1,18 @@
-# HANDOVER — COUR admin ownership → Safe 2-of-3 + 48h Timelock (chain 4663)
+# HANDOVER — COUR admin ownership → Safe 2-of-3 (direct owner, NO Timelock) (chain 4663)
 
-> Goal: move `owner()` of **Factory, PriceReader, FeeVault, Router** from the
-> deployer EOA to a **48h `TimelockController`** whose proposer/executor is a
-> **Safe 2-of-3 multisig**, then prove the deployer has no admin power left.
-> `src/` stays frozen (`audit-freeze-v1`); no contract redeploy. Allowlist stays ON.
+> **RESOLVED 2026-12-03 (go-live): NO 48h Timelock.** `owner()` of **Factory, PriceReader,
+> FeeVault, Router** is the **Safe 2-of-3 `0xDca6…7fA2`** directly and **permanently** (this is
+> the final state — option (c2) below). The `04_HandOver` Timelock step is **DROPPED, not deferred.**
+> The deployer EOA has no admin power (`DEPLOYER_PK` removed). `src/` stays frozen
+> (`audit-freeze-v1`); no contract redeploy. Allowlist stays ON until the user signs it off.
+> Rationale + accepted risk: `docs/DECISIONS.md` & `docs/RISKS.md` (2026-12-03).
 
 ## Status
 - [x] **Safe 2-of-3 created** — `MULTISIG=0xDca6d36E44E848a7C4088Fb5d12FfDEd22EA7fA2`
       (2026-11-13). On-chain verified: `VERSION()=1.4.1`, `getThreshold()=2`,
       `getOwners()` = OWNER_1/2/3. Saved to `.env` + `deployments/4663.json`.
-- [x] **Ownership model chosen: OPTION (a)** — Safe is direct owner during the
-      allowlist beta; a 48h Timelock is installed just before public launch.
+- [x] **Ownership model chosen: OPTION (a) → finalized as (c2) on 2026-12-03** — Safe is the
+      **direct, permanent** owner. NO Timelock will be installed (go-live decision).
 - [x] **Ownership transfer to Safe INITIATED** (2026-11-13, `09_TransferOwnershipToSafe`)
       — on-chain `pendingOwner` = Safe on factory/priceReader/feeVault/router.
 - [x] **Safe `acceptOwnership` (2-of-3) DONE** (2026-11-16) — signed via MetaMask
@@ -21,7 +23,9 @@
       response now live via 2-of-3). Monitor `/health ok:true`, snapshot `owners=Safe`.
 - [x] **`DEPLOYER_PK` removed from `.env`** (2026-11-16) — key stays on the hardware
       wallet; admin now flows through the Safe only (no CI/service depends on it).
-- [ ] (LATER, before public) `04_HandOver` → 48h Timelock; schedule/execute accept; verify
+- [x] ~~(LATER, before public) `04_HandOver` → 48h Timelock~~ **DROPPED 2026-12-03** — no Timelock;
+      Safe 2-of-3 is the final direct owner. Next admin action is the user signing
+      `setLaunchAllowlistEnabled(false)` (see `script/safe/openAllowlist.safe-tx.json`).
 
 > `owner()` of factory/priceReader/feeVault/router is now the **Safe 2-of-3**
 > (`0xDca6…7fA2`); `pendingOwner()==0`. Ownable2Step handover (option a) is COMPLETE.
@@ -169,7 +173,15 @@ contracts need deploying — we only create a proxy (your multisig).
 
 ---
 
-## ⚠️ DECISION NEEDED — emergency pause vs 48h Timelock
+## ✅ RESOLVED 2026-12-03 — NO Timelock; Safe 2-of-3 is the final direct owner
+
+> **Decision (go-live): option (c2) below — the Safe 2-of-3 owns all four contracts directly and
+> permanently; no `TimelockController` is ever installed.** This keeps emergency pause/allowlist
+> actions instant (2-of-3, no 48h latency) during the critical first weeks live. The accepted
+> trade-off (no enforced public delay on owner ops) is logged in `docs/RISKS.md` & `docs/DECISIONS.md`.
+> The section below is retained as the rationale for that choice (historical).
+
+## ⚠️ (historical) DECISION — emergency pause vs 48h Timelock
 
 **The problem.** Every admin lever on the frozen contracts is `onlyOwner`
 (`Ownable2Step`) — there is **no separate pauser/guardian role**:

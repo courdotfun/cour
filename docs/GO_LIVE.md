@@ -21,9 +21,12 @@ router `0x24Caa2B0aa97da71C9359F361e3dD43c2a7B1449`, hook `0xFC1bC2f2C0cEA16509d
 - Allowlist **AKTIF**, **owner = Safe 2-of-3** `0xDca6…7fA2` (✅ handover opsi (a) selesai 2026-11-16;
   `owner()==Safe`, `pendingOwner()==0` di 4 kontrak). Dua deployment lama di-pause & DEPRECATED.
 - **Sudah selesai:** amankan key (1 ✅ — `DEPLOYER_PK` dihapus), multisig (4 ✅ — Safe 2-of-3),
-  handover ke Safe (opsi a ✅). **Sisa menuju publik:** audit independen (2), Timelock 48h (5), legal (6),
+  handover ke Safe (opsi a ✅ — **owner final**). **Sisa menuju publik:** audit independen (2), legal (6),
   indexer/frontend (8), monitoring (9) → baru buka allowlist (10). Jika audit minta perubahan →
   `audit-fix-v1` + redeploy (`docs/audit/POST_AUDIT_PLAYBOOK.md`).
+- **KEPUTUSAN 2026-12-03 (go-live): Timelock 48 jam TIDAK dipakai.** Safe 2-of-3 `0xDca6…7fA2` tetap
+  **owner langsung** keempat kontrak. Langkah 5 (handover Timelock) **dihapus** — bukan ditunda. Alasan +
+  risiko: `docs/DECISIONS.md` & `docs/RISKS.md` (2026-12-03).
 
 ### Alamat (FINAL, tag audit-freeze-v1)
 factory `0x771a90Ff8E9Be8dC9091494D9466C35D162c0f4C`, feeVault `0x69263a34BebDeF24Db3384bfdf9c52794B3a0C76`,
@@ -63,19 +66,14 @@ graduationImpl `0xD98f73470D88CDFaCc55a63D34A341bC53efFCc7`.
   (MultiSend, safeTxHash `0x50e1…6ed1`), tx `0xf93b0270b7c3bff8da1fcbe22a15dcd352aec8d1f7eed7cf71bbe2edec121b15`
   (block 115869100). `owner()==Safe`, `pendingOwner()==0` terverifikasi on-chain.
 
-## 5. [WAJIB — belum] Hand over ke Timelock 48 jam (sebelum buka publik) — 🧑/🤖
-- **Apa**: transfer ownership factory/priceReader/feeVault **dan router** ke `TimelockController` (48h)
-  yang proposer/executor-nya = multisig.
-- **Catatan kode**: `script/04_HandOver.s.sol` membaca `deployments/4663.json` dan mentransfer
-  factory/priceReader/feeVault/**router** ke Timelock (router ditambahkan 2026-10-31).
-- **Perintah**:
-  ```
-  export MULTISIG=<alamat Safe>
-  forge script script/04_HandOver.s.sol:HandOver --rpc-url $RH_RPC_URL --broadcast --slow
-  # lalu timelock harus acceptOwnership() pada tiap kontrak via op multisig terjadwal.
-  ```
-- **Biaya**: ~0.0005 ETH + 4× acceptOwnership.
-- **Selesai bila**: `owner()` tiap kontrak == Timelock; multisig memegang proposer/executor.
+## 5. [DIHAPUS 2026-12-03] ~~Hand over ke Timelock 48 jam~~ — Safe tetap owner langsung
+- **KEPUTUSAN (user, go-live):** Timelock 48 jam **TIDAK dipakai.** Safe 2-of-3 `0xDca6…7fA2` tetap
+  **owner langsung** factory/priceReader/feeVault/router (status final dari opsi a, 2026-11-16). Langkah
+  `04_HandOver` **tidak dijalankan**.
+- **Alasan**: Safe sudah 2-of-3 (tak ada single-key), allowlist masih jadi gate launch sampai dibuka,
+  dan delay 48 jam justru memperlambat respons insiden di minggu-minggu awal live. Trade-off (tak ada
+  delay publik terpaksa pada owner ops) diterima untuk launch — lihat `docs/RISKS.md` & `docs/DECISIONS.md`
+  (2026-12-03). Timelock bisa dipasang nanti lewat satu Safe tx bila diinginkan.
 
 ## 6. [WAJIB] Review legal / geo-block / US persons — 🧑
 - **Apa**: pembatasan sekuritas, larangan US persons (token saham Robinhood tidak untuk US persons),
@@ -105,20 +103,22 @@ graduationImpl `0xD98f73470D88CDFaCc55a63D34A341bC53efFCc7`.
   tidak menyentuh token lama).
 - **Selesai bila**: alerting live + prosedur pause teruji di testnet/fork.
 
-## 10. [WAJIB — LANGKAH TERAKHIR] Buka allowlist ke publik — 🧑 (via multisig/timelock)
-- **Prasyarat**: langkah 1–6, 8, 9 selesai (audit bersih, ownership di timelock+multisig, verifikasi,
-  legal, indexer/frontend, monitoring).
+## 10. [WAJIB — LANGKAH TERAKHIR] Buka allowlist ke publik — 🧑 (via Safe 2-of-3)
+- **Prasyarat**: langkah 1–4, 6, 8, 9 selesai (audit bersih, verifikasi, legal, indexer/frontend,
+  monitoring). Ownership sudah di Safe 2-of-3 (final, tanpa Timelock).
 - **Apa**: matikan gating allowlist agar siapa pun bisa launch.
-- **Perintah** (diajukan ke timelock oleh multisig, dieksekusi setelah 48 jam):
+- **Perintah** (ditandatangani langsung oleh Safe 2-of-3 — tanpa delay Timelock): `setLaunchAllowlistEnabled(false)`.
+  File Safe tx EIP-712 siap tanda tangan: `script/safe/openAllowlist.safe-tx.json` (via `script/safe/signer.html`).
   ```
   factory.setLaunchAllowlistEnabled(false)
   ```
 - **Biaya**: ~0.0002 ETH.
-- **Selesai bila**: `launchAllowlistEnabled() == false`; peluncuran publik pertama berhasil & termonitor.
+- **Selesai bila**: `launchAllowlistEnabled() == false`; gate "invite-only" di UI hilang otomatis
+  (dibaca on-chain); peluncuran publik pertama berhasil & termonitor.
 
 ---
 
 ### Ringkasan wajib-sebelum-publik
-Amankan kunci (1) → Audit (2) → Verifikasi (3) → Multisig (4) → Handover Timelock (5) → Legal (6) →
-Indexer/Frontend (8) → Monitoring (9) → **baru** Buka allowlist (10). Langkah 7 (stock tambahan)
-bertahap/opsional. Jangan lewati 2 dan 5 sebelum 10.
+Amankan kunci (1) → Audit (2) → Verifikasi (3) → Multisig/owner=Safe (4, final tanpa Timelock) → Legal (6) →
+Indexer/Frontend (8) → Monitoring (9) → **baru** Buka allowlist (10, via Safe 2-of-3). Langkah 5
+(Timelock) **dihapus**; langkah 7 (stock tambahan) bertahap/opsional. Jangan lewati 2 sebelum 10.

@@ -1,9 +1,24 @@
 # Risks & Known Limitations
 
 ## Centralization / admin
-Admin is `Ownable2Step` → to be a 48h `TimelockController` behind a Safe multisig (`04_HandOver.s.sol`). Admin powers are limited to **future** launches and cannot touch existing tokens:
+Admin is `Ownable2Step`, `owner()` = **Safe 2-of-3 `0xDca6…7fA2`** directly (final; see "No Timelock" below). Admin powers are limited to **future** launches and cannot touch existing tokens:
 - `setStock` (allowlist + reference pool), `setLaunchParams` (start/grad mcap, min ref liq, launch fee), `setLaunchesPaused`, `setTreasury`/`setMinBuybackUsd` (vault), PriceReader config.
 - Admin **cannot**: change an existing token's fee/mode/recipient, move curve/pool/vault balances owed to others, pause trading or claims, or remove graduated liquidity. Proven by `test/unit/Admin.t.sol::test_admin_cannot_change_existing_token` and invariant `invariant_*`.
+
+### No 48h Timelock — accepted risk (go-live decision, 2026-12-03)
+- **Decision:** the planned 48h `TimelockController` (`04_HandOver.s.sol`) is **NOT installed.** The
+  Safe 2-of-3 is the **direct, permanent** owner of Factory/PriceReader/FeeVault/Router. See
+  `docs/DECISIONS.md` & `docs/HANDOVER.md` (2026-12-03).
+- **Accepted risk:** owner actions have **no enforced public delay** — a 2-of-3 Safe signature takes
+  effect immediately. There is therefore no on-chain window for users to react before an owner op
+  (e.g. `setLaunchParams`, `setStock`, allowlist/pause toggles) lands.
+- **Why accepted:** (1) the owner is already a 2-of-3 multisig — no single-key compromise; (2) admin
+  scope is provably confined to **future** launches and platform config — it cannot touch existing
+  tokens' fee/mode/recipient/balances/trading or graduated LP (row above, `Admin.t.sol`, invariants);
+  (3) a 48h delay would *slow* emergency response (pause/allowlist) during the critical first weeks
+  live, which is the opposite of what launch safety needs.
+- **Reversible:** a Timelock can be added later with a single Safe tx transferring `owner()` to a
+  deployed `TimelockController` if a public-delay guarantee becomes desired.
 
 ## Stock token behaviour
 - **Pause**: a paused stock makes only the affected transfer/claim revert; `notify` accrual never moves stock, so accounting cannot corrupt. Claims can be retried after unpause.
@@ -42,12 +57,12 @@ Admin is `Ownable2Step` → to be a 48h `TimelockController` behind a Safe multi
 - The contracts remain **live on Robinhood Chain mainnet without an independent
   audit** (closed test phase). Accepted for the controlled test, mitigated by: the
   launch **allowlist stays ENABLED** (only the deployer can create tokens),
-  production launch params restored (4000/60000), and ownership being handed to a
-  Safe multisig + 48h Timelock (in progress). Do not disable the allowlist before an
-  independent audit + completed handover. See `docs/AUDIT_SCOPE.md`, `docs/GO_LIVE.md`.
-- **Key custody (updated 2026-11-11):** the deployer key has been **backed up to a
-  hardware wallet.** The hot `.env` copy (`DEPLOYER_PK`) must be **removed** once the
-  Safe + Timelock handover is proven on-chain (see `docs/HANDOVER.md`).
+  production launch params restored (4000/60000), and ownership held by the
+  Safe 2-of-3 (direct owner, no Timelock — go-live decision 2026-12-03). An independent
+  audit is still recommended before opening the allowlist. See `docs/AUDIT_SCOPE.md`, `docs/GO_LIVE.md`.
+- **Key custody (updated 2026-11-16):** the deployer key is **backed up to a hardware
+  wallet** and the hot `.env` copy (`DEPLOYER_PK`) has been **removed** — admin flows only
+  through the Safe 2-of-3 (see `docs/HANDOVER.md`).
 
 ## Environment / verified on-chain (2026-10-29)
 - Chain addresses, NVDA metadata, NVDA/USDG TWAP (~$214), WETH/USDG pool, and PositionManager ABI **verified on mainnet** (`test/fork/*`, `docs/CHAIN_FACTS.md`).

@@ -340,3 +340,25 @@ human decides scope — STATUS: ALL PASS stays withheld until then:
   issue; no competing `next build` was present (checked). Followed the standing rule — never run
   other commands while `parity.mjs` captures — and killed only our own earlier full-matrix run
   (not any user process) to switch to the faster targeted widths.
+
+## 2026-12-03 — GO-LIVE pivot: close pixel-parity, ship ASAP
+- **Priority change (user):** ~2–4 weeks behind the 19-Nov live target. Goal is now **LIVE ASAP,
+  not pixel-perfect.** The pixel-parity matrix is **CLOSED/frozen** at 450/450 ALL PASS — the loop
+  is stopped (Stop hook removed from `.claude/settings.json`) and no further matrix runs are
+  expected. Accepted visual state: 7 full pixel-target views + 3 §3/§4 partials (catalogued in
+  VISUAL_DIVERGENCES.md). The **stock page** is accepted as a functional real-data port judged
+  "close enough" to v8 by eye at 390/1024/1440; it is no longer held to the matrix. A banner at the
+  top of VISUAL_PARITY.md records this. Remaining visual work is cosmetic polish, not a blocker.
+
+## 2026-12-03 — NO 48h Timelock; Safe stays direct owner (go-live)
+- **Decision (user):** the planned 48h `TimelockController` is **NOT used.** The 2-of-3 Safe
+  `0xDca6d36E44E848a7C4088Fb5d12FfDEd22EA7fA2` remains the **direct** `owner()` of all four
+  privileged contracts (COURFactory, PriceReader, FeeVault, Router) — the state already finalized
+  on 2026-11-16 (option-a). The Timelock install step (`04_HandOver`) is **dropped**, not deferred.
+- **Rationale:** the Safe is already a 2-of-3 multisig (no single-key risk), the allowlist is still
+  the live launch gate until the user signs it off, and adding a 48h delay now only slows incident
+  response during the critical first weeks live. The trade-off (no enforced public delay on owner
+  actions) is accepted for launch and logged in RISKS.md; a Timelock can be installed later by a
+  single Safe tx transferring ownership to a deployed TimelockController if desired.
+- GO_LIVE.md + HANDOVER.md edited to remove the Timelock step; `deployment.json` ownership note
+  updated (Safe is the final owner, no Timelock).
