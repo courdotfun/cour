@@ -2,6 +2,7 @@
 pragma solidity 0.8.26;
 
 import { IERC721 } from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
+import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import { Test } from "forge-std/Test.sol";
 import { IPoolManager } from "v4-core/interfaces/IPoolManager.sol";
 import { Hooks } from "v4-core/libraries/Hooks.sol";
@@ -138,6 +139,59 @@ contract ForkIntegrationTest is Test {
         uint256 poolOut = router.buy(token, 10e18, 0, block.timestamp);
         vm.stopPrank();
         assertGt(poolOut, 0, "pool trades post-graduation");
+    }
+
+    /// @notice Full main-flow leg on a mainnet fork (real PoolManager/v4 infra): launch → buy →
+    ///         sell → creator-claim. Complements the graduation test (launch → buy → graduate). Uses
+    ///         CreatorMode.CREATOR so buy/sell fees accrue to `creatorOwed` and `claim()` pays out.
+    function test_fork_buy_sell_claim() public onFork {
+        MockStock stock = new MockStock("Mock NVDA", "mNVDA", 18);
+        oracle.setPrice(address(stock), 100e18);
+        oracle.setLiq(address(stock), 1_000_000);
+        vm.prank(admin);
+        factory.setStock(address(stock), true, address(0), ICOURPriceReader.RefKind.NONE);
+
+        ICOURFactory.CreateParams memory p = ICOURFactory.CreateParams({
+            name: "COUR Flow",
+            symbol: "CFLOW",
+            metadataURI: "ipfs://flow",
+            stock: address(stock),
+            creatorFeeBps: 500,
+            creatorMode: uint8(CreatorMode.CREATOR),
+            feeRecipient: creator,
+            initialBuyStock: 0,
+            minInitialTokens: 0,
+            salt: bytes32(uint256(0xF1))
+        });
+        vm.prank(creator);
+        (address token, address curve) = factory.createToken(p);
+        vm.warp(block.timestamp + 6); // clear the 5s anti-snipe window
+
+        // BUY — a moderate amount that trades well below graduation ($500 at $100/stock).
+        uint256 buyAmt = 5e18;
+        stock.mint(buyer, buyAmt);
+        vm.startPrank(buyer);
+        stock.approve(curve, buyAmt);
+        (uint256 tokensOut,) = ICOURCurve(curve).buy(buyAmt, 0, buyer, block.timestamp);
+        assertGt(tokensOut, 0, "buy delivers tokens");
+        assertFalse(ICOURCurve(curve).graduated(), "moderate buy does not graduate");
+
+        // SELL — return half the tokens for stock.
+        uint256 sellAmt = tokensOut / 2;
+        IERC20(token).approve(curve, sellAmt);
+        uint256 stockOut = ICOURCurve(curve).sell(sellAmt, 0, buyer, block.timestamp);
+        assertGt(stockOut, 0, "sell returns stock");
+        vm.stopPrank();
+
+        // CLAIM — creator fees accrued on both legs; claim pays out in the stock token.
+        uint256 owed = vault.creatorOwed(token);
+        assertGt(owed, 0, "creator fees accrued from buy+sell");
+        uint256 balBefore = stock.balanceOf(creator);
+        vm.prank(creator);
+        uint256 claimed = vault.claim(token);
+        assertEq(claimed, owed, "claim pays the full owed amount");
+        assertEq(stock.balanceOf(creator) - balBefore, owed, "creator received stock");
+        assertEq(vault.creatorOwed(token), 0, "owed zeroed after claim");
     }
 
     function _posmNextTokenId() internal view returns (uint256 id) {
