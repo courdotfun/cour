@@ -1,6 +1,6 @@
 // Applies the saved theme before paint (no flash) and migrates the old eon-* keys
 // to cour-*. Mirrors the v8 header bootstrap.
-export function ThemeScript() {
+export function ThemeScript({ nonce }: { nonce?: string }) {
   const js = `(function(){try{
     var k='cour-theme', old='eon-theme';
     var saved=localStorage.getItem(k);
@@ -14,5 +14,5 @@ export function ThemeScript() {
     if(t==='light')B.classList.add('l-pink');
     B.dataset.theme=t;
   }catch(e){document.body.dataset.theme='cartoon';document.body.classList.add('theme-cartoon');}})();`;
-  return <script dangerouslySetInnerHTML={{ __html: js }} />;
+  return <script nonce={nonce} dangerouslySetInnerHTML={{ __html: js }} />;
 }

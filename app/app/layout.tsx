@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
+import { headers } from "next/headers";
 import "@/styles/globals.css";
 import { Header } from "@/components/shell/Header";
 import { ThemeScript } from "@/components/shell/ThemeScript";
@@ -24,7 +25,8 @@ export const viewport: Viewport = {
   themeColor: "#0b0f14",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -39,7 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="stylesheet" href="/v8.css" />
       </head>
       <body>
-        <ThemeScript />
+        <ThemeScript nonce={nonce} />
         <div id="stage">
           <Header />
           <main>{children}</main>
@@ -48,7 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <StageFit />
         {/* Default token-avatar "Oink" look — dresses un-logo'd `.ava` after hydration,
             exactly like design/cour-v8.html. Not the user-owned Oink Collection. */}
-        <Script src="/oink-ava.js" strategy="afterInteractive" />
+        <Script src="/oink-ava.js" strategy="afterInteractive" nonce={nonce} />
         <RiskGate />
         <WalletModal />
         <ScanModal />
