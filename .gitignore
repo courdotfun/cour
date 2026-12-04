@@ -45,3 +45,6 @@ docs/visual-diff/raw/
 # parity Stop-hook block counter (local)
 .claude/hooks/.count
 docs/lighthouse/
+
+.vercel
+.env*

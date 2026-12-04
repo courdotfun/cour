@@ -1,0 +1,29 @@
+# cour-app builds from Root Directory = app/ (self-contained pnpm workspace).
+# Keep the Vercel upload to app/ SOURCE only (app source is ~1.7MB). A fat upload
+# (node_modules/.next leaking in) triggers "fetch failed" on a flaky network.
+#
+# Unanchored names match at ANY depth (catches app/node_modules, app/.next, etc.):
+node_modules
+.next
+.turbo
+.vercel
+.git
+tsconfig.tsbuildinfo
+#
+# Leading "/" anchors to the repo root ONLY — these must NOT touch app/* (app has its
+# own lib/, so a bare "lib" would wrongly drop the app's core code):
+/frontend
+/src
+/lib
+/script
+/test
+/broadcast
+/cache
+/out
+/deployments
+/docs
+/.github
+/.foundry
+/foundry.toml
+/remappings.txt
+*.sol
