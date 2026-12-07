@@ -32,6 +32,14 @@ export default createConfig({
     [CHAIN_NAME]: {
       id: CHAIN_ID,
       rpc,
+      // Throttle to stay within the Alchemy free-tier throughput (~330 compute-units/s).
+      // eth_getLogs ~75 CU, so 3 req/s ~= 225 CU/s keeps a safety margin and avoids the
+      // HTTP 429 that stalled backfill at higher rates. pollingInterval=2s slows realtime
+      // tip polling (ample for an indexer; ~130M CU/month, well under the 300M free tier).
+      // NOTE: these values are part of Ponder's build id — changing them forces a fresh
+      // schema + full re-backfill, so they are hardcoded (not env-tuned) and frozen.
+      maxRequestsPerSecond: 3,
+      pollingInterval: 2_000,
     },
   },
   contracts: {
