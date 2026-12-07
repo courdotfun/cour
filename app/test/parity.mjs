@@ -185,6 +185,14 @@ function freezeAndMask({ theme, mask }) {
     mask.HIDE.map((s) => `${s}{display:none!important}`).join("") +
     mask.BLANK.map((s) => `${s}{visibility:hidden!important}`).join("");
   document.head.appendChild(css);
+  // v8's #stage uses a JS scale-to-fit (transform:scale = availWidth/1920) computed on
+  // load/resize. During headless capture that factor can be computed at an UNSETTLED width
+  // (a vertical scrollbar appears/disappears as async content + fonts settle), leaving a
+  // STALE scale → a deterministic, viewport-wide scaled-diff (e.g. 7.392%/29.682% at 1024/
+  // 1440) even though the pre-scale DOM is byte-identical (pre≈0). Firing a resize here makes
+  // v8 recompute its scale against the now-settled, masked DOM, so the scaled capture is
+  // deterministic. (No-op layout nudge for the app, which is natively responsive.)
+  try { window.dispatchEvent(new Event("resize")); } catch (e) {}
   // Freeze SMIL (<animateTransform> in the brand wordmark orbit): CSS `animation:none`
   // and the rAF stub don't touch SMIL, so it lands at a random angle per render. Pin
   // both sides to t=0 so the logo is deterministic and identical.
