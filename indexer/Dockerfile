@@ -25,4 +25,8 @@ COPY . .
 EXPOSE 42069
 
 # `ponder start` runs the indexer + HTTP server against Postgres (DATABASE_URL).
-CMD ["pnpm", "start", "--", "--schema", "public"]
+# Bind 0.0.0.0:$PORT explicitly in the image CMD too (not only railway.json's
+# startCommand): Railway routes the public domain to $PORT, and if the platform ever
+# falls back to the image CMD, a default-host/port bind makes the domain return
+# 502 "Application failed to respond" even while the container shows "Online".
+CMD ["sh", "-c", "pnpm start -- --schema public --hostname 0.0.0.0 --port ${PORT:-42069}"]
