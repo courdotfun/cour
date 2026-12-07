@@ -32,14 +32,19 @@ export default createConfig({
     [CHAIN_NAME]: {
       id: CHAIN_ID,
       rpc,
-      // Throttle to stay within the Alchemy free-tier throughput (~330 compute-units/s).
-      // eth_getLogs ~75 CU, so 3 req/s ~= 225 CU/s keeps a safety margin and avoids the
-      // HTTP 429 that stalled backfill at higher rates. pollingInterval=2s slows realtime
-      // tip polling (ample for an indexer; ~130M CU/month, well under the 300M free tier).
-      // NOTE: these values are part of Ponder's build id — changing them forces a fresh
-      // schema + full re-backfill, so they are hardcoded (not env-tuned) and frozen.
-      maxRequestsPerSecond: 3,
-      pollingInterval: 2_000,
+      // FROZEN config (part of Ponder's build id — changing any of these forces a fresh
+      // schema + re-backfill). One config serves BOTH phases so there is no second backfill:
+      //  • maxRequestsPerSecond: 15 — burst cap for the one-time catch-up. Needs the Alchemy
+      //    throughput raised (~2000 CU/s) during catch-up; harmless in steady state (which
+      //    polls far below this).
+      //  • pollingInterval: 10s — realtime tip-poll frequency. Does NOT slow historical
+      //    backfill (that is getLogs-driven), only paces steady state → ~188M CU/month,
+      //    under the 300M free tier. (5s would be ~376M/month = over the free tier.)
+      //  • ethGetLogsBlockRange: 10_000 — fetch logs in 10k-block spans (COUR filters return
+      //    few logs, well under Alchemy's result cap) → ~10x fewer getLogs calls on catch-up.
+      maxRequestsPerSecond: 15,
+      pollingInterval: 10_000,
+      ethGetLogsBlockRange: 10_000,
     },
   },
   contracts: {
