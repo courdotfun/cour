@@ -620,15 +620,9 @@ ponder.on("COURRouter:EthInPathSet", async ({ event, context }) => {
   });
 });
 
-// -------------------------------------------------- realtime stockUsd price poll
-// Fires every ~60s (see ponder.config.ts "StockUsdPoll", startBlock ≈ head) and
-// records a stockUsd snapshot per tracked stock into `stockPrice`. Realtime trades
-// value USD from the nearest snapshot (getStockUsdForTrade), not a fresh per-trade
-// read. Only runs near the tip, so backfill isn't flooded (backfill trades use the
-// current price — documented in src/lib.ts).
-ponder.on("StockUsdPoll:block", async ({ event, context }) => {
-  const ts = Number(event.block.timestamp);
-  for (const stock of trackedStocks) {
-    await getStockUsdX18(context, stock as Hex, event.block.number, ts);
-  }
-});
+// NOTE: the per-block StockUsdPoll handler was removed (cour11). A block-interval
+// handler forces Ponder's realtime engine to advance block-by-block, which cannot keep
+// pace with this ~10 blocks/s chain and inflates RPC cost. Stock-USD is now valued from a
+// 60s-cached PriceReader read at trade time (getStockUsdForTrade -> getStockUsdX18), so
+// realtime stays getLogs-range-based. `trackedStocks` is still populated on TokenLaunched
+// for any future out-of-band (cron/monitor) price refresh.
