@@ -90,6 +90,14 @@ export const config = {
   // FeeTaken stockFee (in whole stock units) above which we flag it as "large/anomalous".
   largeFeeStock: num('LARGE_FEE_STOCK', 1000),
 
+  // --- indexer Postgres volume watch (optional; only active if INDEXER_DATABASE_URL set) ---
+  // Connection to the indexer's Postgres (the private DATABASE_URL of the Postgres service).
+  indexerDbUrl: env('INDEXER_DATABASE_URL'),
+  // Provisioned volume size in bytes (Railway Postgres volume). Default 20 GiB.
+  volumeBytes: num('INDEXER_VOLUME_BYTES', 20 * 1024 ** 3),
+  // Alert when cluster data size reaches this percent of the volume.
+  volumeAlertPct: num('VOLUME_ALERT_PCT', 70),
+
   // --- alerting ---
   telegramBotToken: env('TELEGRAM_BOT_TOKEN'),
   telegramChatId: env('TELEGRAM_CHAT_ID'),

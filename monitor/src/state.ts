@@ -16,6 +16,8 @@ export interface HealthSnapshot {
   ownerBalances: Record<string, string>; // Safe owner addr -> ETH (human)
   lastHealthCheckAt: string | null;
   lastError: string | null;
+  indexerDbBytes: number | null; // total bytes used by the indexer Postgres cluster
+  indexerDbVolumePct: number | null; // percent of the provisioned volume
 }
 
 export const snapshot: HealthSnapshot = {
@@ -34,6 +36,8 @@ export const snapshot: HealthSnapshot = {
   ownerBalances: {},
   lastHealthCheckAt: null,
   lastError: null,
+  indexerDbBytes: null,
+  indexerDbVolumePct: null,
 };
 
 export function setLastBlock(block: bigint): void {

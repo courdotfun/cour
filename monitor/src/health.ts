@@ -2,6 +2,7 @@ import { formatEther, formatUnits } from 'viem';
 import { factoryAbi, priceReaderAbi, stockProbeAbi } from '../abi/index.js';
 import { publicClient } from './chain.js';
 import { config, deployment } from './config.js';
+import { indexerClusterBytes } from './db.js';
 import { logger } from './logger.js';
 import { snapshot, setLastBlock } from './state.js';
 import { sendAlert } from './telegram.js';
@@ -169,6 +170,36 @@ async function readStockPausedProbe(): Promise<void> {
   }
 }
 
+// Indexer Postgres volume usage: alert when cluster data size crosses the threshold
+// (default 70%). No-op unless INDEXER_DATABASE_URL is configured. Prevents the disk-full
+// crash loop (MigrationError/OOM) that previously took the indexer offline.
+async function readDbVolume(): Promise<void> {
+  if (!config.indexerDbUrl) return;
+  try {
+    const bytes = await indexerClusterBytes();
+    if (bytes === null) return;
+    const pct = (bytes / config.volumeBytes) * 100;
+    snapshot.indexerDbBytes = bytes;
+    snapshot.indexerDbVolumePct = Number(pct.toFixed(1));
+    if (pct >= config.volumeAlertPct) {
+      await sendAlert({
+        severity: pct >= 90 ? 'critical' : 'warn',
+        title: `Indexer Postgres volume ${pct.toFixed(0)}% full`,
+        body: 'Prune stale Ponder schemas (`ponder db prune`) or grow the volume before it fills.',
+        dedupeKey: `db-volume-${Math.floor(pct / 5) * 5}`,
+        data: {
+          usedMB: Math.round(bytes / 1024 ** 2),
+          volumeMB: Math.round(config.volumeBytes / 1024 ** 2),
+          pct: pct.toFixed(1),
+          threshold: config.volumeAlertPct,
+        },
+      });
+    }
+  } catch (err) {
+    logger.warn('db volume check failed', { error: (err as Error).message.split('\n')[0] });
+  }
+}
+
 async function runOnce(): Promise<void> {
   try {
     await Promise.all([
@@ -178,6 +209,7 @@ async function runOnce(): Promise<void> {
       readPausedState(),
       readOwners(),
       readStockPausedProbe(),
+      readDbVolume(),
     ]);
     snapshot.lastHealthCheckAt = new Date().toISOString();
     snapshot.lastError = null;
@@ -192,6 +224,7 @@ async function runOnce(): Promise<void> {
       launchesPaused: snapshot.launchesPaused,
       allowlistEnabled: snapshot.launchAllowlistEnabled,
       stockPaused: snapshot.stockPaused,
+      dbVolumePct: snapshot.indexerDbVolumePct,
     });
   } catch (err) {
     snapshot.lastError = (err as Error).message.split('\n')[0];
