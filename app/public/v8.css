@@ -2093,7 +2093,8 @@
 
 /* ---- next v8 <style> block ---- */
 
-'+styles+'
+/* (removed a broken extraction-script artifact that was invalid CSS and caused the
+   parser to drop the next rule — .lg-ov{position:fixed} — breaking the risk-gate overlay) */
 
 /* ---- next v8 <style> block ---- */
 
