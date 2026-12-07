@@ -29,4 +29,7 @@ EXPOSE 42069
 # startCommand): Railway routes the public domain to $PORT, and if the platform ever
 # falls back to the image CMD, a default-host/port bind makes the domain return
 # 502 "Application failed to respond" even while the container shows "Online".
-CMD ["sh", "-c", "pnpm start -- --schema public --hostname 0.0.0.0 --port ${PORT:-42069}"]
+# Schema is governed by the DATABASE_SCHEMA env var (single source of truth), not a
+# hardcoded --schema flag, so the deploy's schema can be rolled forward (cour6 -> cour7)
+# without a code change when a build-hash change would otherwise collide with an existing schema.
+CMD ["sh", "-c", "pnpm start -- --hostname 0.0.0.0 --port ${PORT:-42069}"]
