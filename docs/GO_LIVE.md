@@ -97,6 +97,24 @@ graduationImpl `0xD98f73470D88CDFaCc55a63D34A341bC53efFCc7`.
   buy/sell/buyWithETH dan menampilkan kurva/holders/fee.
 - **Selesai bila**: UI bisa launch (saat allowlist dibuka), trade, dan menampilkan data real-time dari 4663.
 
+### 8.1 [✅ DONE] Promote cour.fun → cour-app (Next.js)
+- **Waktu promote: 2026-12-09 19:34 UTC** (= 2026-12-10 02:34 WIB). Domain `cour.fun` + `www.cour.fun`
+  dipindah dari project `frontend` (Vite lama) ke `cour-app` (Next.js) via Vercel CLI (`domains add --force`).
+  Deploy prod `cour-app` = commit **`34c211b`** (`/api/version` == HEAD).
+- **Verifikasi (semua ✅):** `https://cour.fun` 200 + SSL valid; `www.cour.fun` → 308 → apex;
+  `/api/version` == HEAD; `/api/upload` GET → 405 (endpoint hidup, tolak GET); risk popup modal muncul
+  (Chrome+Edge, 1920+390); **0 CSP violation, 0 console error** desktop + HP; data token/stock tampil
+  (NVDA harga nyata ~$131); geo-block **sekarang di-wire** (middleware rewrite → `/blocked`; US diblok per
+  brief, list final = keputusan legal — langkah 6). Indikator lag indexer tampil di chart bila > 2 menit.
+- **Gate lag indexer di-LONGGARKAN** oleh user (harga & trading baca on-chain langsung; allowlist masih
+  tertutup). Perbaikan lag menyusul sebelum allowlist dibuka (langkah 10).
+- **Rollback (jika perlu, instan — DNS tak berubah):**
+  ```
+  npx vercel domains add cour.fun frontend --force --scope cour1
+  npx vercel domains add www.cour.fun frontend --force --scope cour1
+  ```
+- **Hapus project `frontend`**: paling cepat **2026-12-23** (14 hari setelah promote) bila cour.fun sehat.
+
 ## 9. [WAJIB] Monitoring & respons insiden — 🧑/🤖
 - **Apa**: alert on-chain (graduasi, buyback, deviasi harga, fee), dashboard treasury, runbook insiden,
   dan kemampuan `setLaunchesPaused(true)` via multisig bila ada anomali (menghentikan launch baru;
