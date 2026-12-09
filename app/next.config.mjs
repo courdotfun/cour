@@ -9,7 +9,18 @@ const nextConfig = {
   async redirects() {
     // Legacy hash routes (#/token/..) are handled client-side (lib/hash-redirect),
     // but provide path-level redirects for any old non-hash aliases here if needed.
-    return [];
+    return [
+      {
+        // Canonical host: www.cour.fun → cour.fun (308 permanent). Done in-app (not
+        // a Vercel domain-redirect) so it is version-controlled and survives the
+        // project/domain move. `missing` keeps it from touching other hosts
+        // (cour-app-beta.vercel.app, previews, localhost).
+        source: "/:path*",
+        has: [{ type: "host", value: "www.cour.fun" }],
+        destination: "https://cour.fun/:path*",
+        permanent: true,
+      },
+    ];
   },
 };
 
