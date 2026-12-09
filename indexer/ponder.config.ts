@@ -51,16 +51,16 @@ export default createConfig({
       rpc,
       // FROZEN config (part of Ponder's build id — changing any of these forces a fresh
       // schema + re-backfill; done here with the cour12 schema). One config serves BOTH phases:
-      //  • maxRequestsPerSecond: 10 — the request-rate cap now protects ENVIO HyperRPC's tier
-      //    (getLogs/blocks route there), not Alchemy. Envio's free tier is a "fair-use" 60s
-      //    window (Starter ≈100 rpm ≈1.7 rps, Pro ≈1000 rpm ≈17 rps). 10 rps is a provisional
-      //    cap with margin; the HyperRPC→Alchemy→public fallback chain absorbs any 429 bursts,
-      //    so overshoot never stalls indexing. TUNE from the measured per-provider 429 rate.
-      //  • pollingInterval: 10s — realtime tip-poll frequency. Steady state polls far below the
-      //    cap; getLogs/blocks stay on HyperRPC (≈0 Alchemy CU), only eth_call hits Alchemy.
+      //  • maxRequestsPerSecond: 50 — Robinhood Chain produces ~10 blocks/s, and Ponder's
+      //    realtime engine fetches per block, so a low cap (10) processed only ~4.5 blocks/s →
+      //    lag GREW. 50 gives headroom to catch up the realtime gap and then track the tip.
+      //    HyperRPC's low tier can't serve this realtime rate, so those calls 429 and the
+      //    transport's circuit breaker routes getLogs/blocks to Alchemy (paid, high throughput);
+      //    HyperRPC's win is the one-time historical backfill (bulk getLogs), not realtime.
+      //  • pollingInterval: 10s — realtime tip-poll frequency.
       //  • ethGetLogsBlockRange: 10_000 — fetch logs in 10k-block spans (COUR filters return
       //    few logs) → ~10x fewer getLogs calls on catch-up.
-      maxRequestsPerSecond: 10,
+      maxRequestsPerSecond: 50,
       pollingInterval: 10_000,
       ethGetLogsBlockRange: 10_000,
     },
