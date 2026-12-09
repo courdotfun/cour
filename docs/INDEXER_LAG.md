@@ -31,6 +31,28 @@ network, so co-location can't help. Worse, moving compute to EU pushes DB writes
 API reads transatlantic to the US Postgres. **Reverted to US** (co-located with
 Postgres = fast DB + API). Target ≥12 blocks/s NOT achievable by region move.
 
+## HyperSync pricing + chain support (researched 2026-12-10) — pick a token
+Both chains we care about are **HyperSync-supported** (not just HyperRPC):
+- **Robinhood (4663):** `https://robinhood.hypersync.xyz`
+- **Elysium (99901):** `https://elysium.hypersync.xyz`  ← confirmed supported, so multi-chain is viable.
+
+Our current Envio token has **HyperRPC only** (HyperSync `/query` → 403). HyperIndex needs a
+**HyperSync-enabled** token. Envio pricing (envio.dev/pricing):
+
+| Package | Cost | Rate limit (per 60s window, per package) | Fit |
+|---|---|---|---|
+| **HyperSync Free** | $0 | "fair-use" (undisclosed; ~Starter-ish) | Try first — a single self-hosted indexer may fit. |
+| **HyperSync Starter** | ~$70/mo (less yearly) | ≈100 rpm (≈1.7 rps) | If free gets rate-limited. |
+| **HyperSync Pro** | higher | ≈1000 rpm (≈17 rps) | Only if backfilling many chains fast. |
+| HyperIndex **hosted** Production | from $70/mo | Envio runs the indexer for us | Alternative to self-hosting on Railway. |
+| HyperRPC (current) | $4 / 1M req | — | Keep for eth_call if needed. |
+
+**Recommendation to buy:** start with **HyperSync Free** (self-host HyperIndex on the existing
+Railway Postgres). HyperSync is pull-based bulk streaming — one indexer, mostly a big one-time
+backfill then light realtime — so free fair-use likely suffices; upgrade to **Starter ($70/mo)**
+only if we hit 429s during backfill. (Hosted HyperIndex $70/mo is the zero-ops alternative.)
+**You buy the token;** give me the HyperSync-enabled token and I'll wire + run it in parallel.
+
 ## Option (b) — Envio HyperIndex / HyperSync  ⚠️ needs approval (plan only)
 HyperSync streams logs **with block metadata (incl. timestamps) inline**, so there is
 **no per-block getBlock** — it reads ranges, not blocks-one-at-a-time. This is the
