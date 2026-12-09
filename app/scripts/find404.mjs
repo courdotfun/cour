@@ -1,0 +1,10 @@
+import { chromium } from "@playwright/test";
+const b = await chromium.launch({ channel: "chrome", headless: true });
+const ctx = await b.newContext({ viewport: { width: 1920, height: 1080 } });
+const page = await ctx.newPage();
+const bad = [];
+page.on("response", (r) => { if (r.status() >= 400) bad.push(r.status() + " " + r.url().slice(0, 140)); });
+await page.goto("https://cour-app-beta.vercel.app", { waitUntil: "networkidle", timeout: 45000 }).catch(() => {});
+await page.waitForTimeout(3000);
+console.log(bad.length ? bad.join("\n") : "(no 4xx/5xx)");
+await b.close();

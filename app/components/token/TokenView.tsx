@@ -4,6 +4,7 @@ import { Ava } from "@/components/market/Ava";
 import { Chart } from "./Chart";
 import { TradesHolders } from "./TradesHolders";
 import { Updates } from "./Updates";
+import { IndexerLag } from "@/components/shell/IndexerLag";
 import { OrderPanel } from "./OrderPanel";
 import { feeModeLabel } from "@/lib/data/types";
 import { explorerAddress, explorerToken, DEAD_ADDRESS } from "@/lib/chain/deployment";
@@ -83,6 +84,7 @@ export function TokenView({ d }: { d: TokenDetail }) {
                 <div className={`tk-chg ${pos ? "up" : "down"}`} id="tkChg">{pos ? "▲ +" : "▼ "}{Math.abs(t.chg)}%  ·  24h</div>
               </div>
             </div>
+            <IndexerLag />
             <Chart candles={d.candles} />
           </div>
 
