@@ -30,10 +30,13 @@ import { hyperRpcAlchemyTransport } from "./src/transport";
 const alchemyUrl = process.env.PONDER_RPC_URL_4663;
 const hyperToken = process.env.ENVIO_HYPERRPC_TOKEN;
 const hyperUrl = process.env.ENVIO_HYPERRPC_URL ?? "https://4663.rpc.hypersync.xyz";
+// Public RH RPC = last-resort fallback for every method (so one provider failing
+// never stalls the indexer). Free + non-archive; fine as a safety net.
+const publicUrl = process.env.RH_PUBLIC_RPC_URL ?? "https://rpc.mainnet.chain.robinhood.com";
 
 const rpc =
   alchemyUrl && hyperToken
-    ? hyperRpcAlchemyTransport({ hyperUrl, hyperToken, alchemyUrl })
+    ? hyperRpcAlchemyTransport({ hyperUrl, hyperToken, alchemyUrl, publicUrl })
     : alchemyUrl;
 
 // The factory event that announces each new token + its curve clone.
@@ -47,16 +50,17 @@ export default createConfig({
       id: CHAIN_ID,
       rpc,
       // FROZEN config (part of Ponder's build id — changing any of these forces a fresh
-      // schema + re-backfill). One config serves BOTH phases so there is no second backfill:
-      //  • maxRequestsPerSecond: 15 — burst cap for the one-time catch-up. Needs the Alchemy
-      //    throughput raised (~2000 CU/s) during catch-up; harmless in steady state (which
-      //    polls far below this).
-      //  • pollingInterval: 10s — realtime tip-poll frequency. Does NOT slow historical
-      //    backfill (that is getLogs-driven), only paces steady state → ~188M CU/month,
-      //    under the 300M free tier. (5s would be ~376M/month = over the free tier.)
+      // schema + re-backfill; done here with the cour12 schema). One config serves BOTH phases:
+      //  • maxRequestsPerSecond: 10 — the request-rate cap now protects ENVIO HyperRPC's tier
+      //    (getLogs/blocks route there), not Alchemy. Envio's free tier is a "fair-use" 60s
+      //    window (Starter ≈100 rpm ≈1.7 rps, Pro ≈1000 rpm ≈17 rps). 10 rps is a provisional
+      //    cap with margin; the HyperRPC→Alchemy→public fallback chain absorbs any 429 bursts,
+      //    so overshoot never stalls indexing. TUNE from the measured per-provider 429 rate.
+      //  • pollingInterval: 10s — realtime tip-poll frequency. Steady state polls far below the
+      //    cap; getLogs/blocks stay on HyperRPC (≈0 Alchemy CU), only eth_call hits Alchemy.
       //  • ethGetLogsBlockRange: 10_000 — fetch logs in 10k-block spans (COUR filters return
-      //    few logs, well under Alchemy's result cap) → ~10x fewer getLogs calls on catch-up.
-      maxRequestsPerSecond: 15,
+      //    few logs) → ~10x fewer getLogs calls on catch-up.
+      maxRequestsPerSecond: 10,
       pollingInterval: 10_000,
       ethGetLogsBlockRange: 10_000,
     },

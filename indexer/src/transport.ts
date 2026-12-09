@@ -103,53 +103,62 @@ export function hyperRpcAlchemyTransport(opts: {
   hyperUrl: string;
   hyperToken: string;
   alchemyUrl: string;
+  publicUrl?: string;
 }): Transport {
-  const { hyperUrl, hyperToken, alchemyUrl } = opts;
-  const secrets = collectSecrets(alchemyUrl, hyperToken, hyperUrl);
+  const { hyperUrl, hyperToken, alchemyUrl, publicUrl } = opts;
+  const secrets = collectSecrets(alchemyUrl, hyperToken, hyperUrl, publicUrl);
 
   let consecutiveHyperFailures = 0;
   let cooldownUntil = 0;
 
   return (params) => {
     // retryCount: 0 on the inner transports — retries/backoff are owned by the
-    // outer createTransport (so a HyperRPC failure fails over immediately rather
-    // than retrying the dead endpoint first).
+    // outer createTransport, and the per-method provider chain below does the
+    // failover (so one provider's failure doesn't retry the dead endpoint first).
     const hyper = http(hyperUrl, {
       fetchOptions: { headers: { Authorization: `Bearer ${hyperToken}` } },
       timeout: 15_000,
       retryCount: 0,
     })(params);
     const alchemy = http(alchemyUrl, { retryCount: 0 })(params);
+    const publicRpc = publicUrl ? http(publicUrl, { retryCount: 0 })(params) : null;
 
     return createTransport(
       {
         key: "cour-routed",
-        name: "COUR routed (HyperRPC logs/blocks, Alchemy state + fallback)",
+        name: "COUR routed (HyperRPC logs/blocks → Alchemy state → public fallback)",
         type: "cour-routed",
         request: (async ({ method, params: args }) => {
           const req = { method, params: args } as Parameters<typeof alchemy.request>[0];
 
-          if (HYPER_METHODS.has(method) && Date.now() >= cooldownUntil) {
+          // Provider chain per method type. HYPER-eligible (logs/blocks) prefer
+          // HyperRPC; everything else (eth_call state reads) goes to Alchemy first,
+          // per spec. The public RH RPC is the LAST-RESORT fallback for every method
+          // so a single provider's failure never stalls the indexer.
+          const hyperEligible = HYPER_METHODS.has(method) && Date.now() >= cooldownUntil;
+          const chain: Array<[name: string, t: typeof alchemy]> = hyperEligible
+            ? [["hyper", hyper], ["alchemy", alchemy]]
+            : [["alchemy", alchemy]];
+          if (publicRpc) chain.push(["public", publicRpc]);
+
+          let lastErr: unknown;
+          for (let i = 0; i < chain.length; i++) {
+            const [name, t] = chain[i];
             try {
-              const res = await hyper.request(req);
-              consecutiveHyperFailures = 0;
+              const res = await t.request(req);
+              if (name === "hyper") consecutiveHyperFailures = 0;
               return res;
-            } catch {
-              // HyperRPC failed — trip the breaker if this keeps happening, then
-              // fall through to Alchemy. (The HyperRPC error is intentionally
-              // swallowed; only the Alchemy outcome is surfaced.)
-              if (++consecutiveHyperFailures >= TRIP_THRESHOLD) {
+            } catch (err) {
+              lastErr = err;
+              if (name === "hyper" && ++consecutiveHyperFailures >= TRIP_THRESHOLD) {
+                // HyperRPC keeps failing (e.g. 429) → skip it for a cooldown.
                 cooldownUntil = Date.now() + COOLDOWN_MS;
                 consecutiveHyperFailures = 0;
               }
+              // try the next provider in the chain
             }
           }
-
-          try {
-            return await alchemy.request(req);
-          } catch (err) {
-            throw redactError(err, secrets);
-          }
+          throw redactError(lastErr, secrets);
         }) as EIP1193RequestFn,
       },
       { retryCount: params.retryCount, timeout: params.timeout },

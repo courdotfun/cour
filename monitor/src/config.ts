@@ -76,6 +76,8 @@ export const config = {
 
   // --- RPC / chain ---
   rpcUrl: env('MONITOR_RPC_URL'),
+  // Last-resort RPC if the primary is down/rate-limited (keeps the monitor alive).
+  fallbackRpcUrl: env('MONITOR_FALLBACK_RPC_URL') ?? 'https://rpc.mainnet.chain.robinhood.com',
   pollIntervalMs: num('POLL_INTERVAL_MS', 12_000),
 
   // --- health loop ---
