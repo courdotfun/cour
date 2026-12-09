@@ -15,8 +15,11 @@ function getPool(): pg.Pool | null {
   if (!config.appDbUrl) return null;
   if (!pool) {
     const internal = /railway\.internal/.test(config.appDbUrl);
+    // Strip sslmode from the query string: pg honours `sslmode=require` in the URL
+    // over the explicit `ssl` option, which rejects Railway's proxy self-signed cert.
+    const connectionString = config.appDbUrl.replace(/([?&])sslmode=[^&]*(&|$)/, (_m, p1, p2) => (p2 === '&' ? p1 : '')).replace(/[?&]$/, '');
     pool = new pg.Pool({
-      connectionString: config.appDbUrl,
+      connectionString,
       max: 2,
       ssl: internal ? false : { rejectUnauthorized: false },
       connectionTimeoutMillis: 8_000,
