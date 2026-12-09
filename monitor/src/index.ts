@@ -3,6 +3,7 @@ import { publicClient } from './chain.js';
 import { assertRpc, config, deployment } from './config.js';
 import { startHealthLoop } from './health.js';
 import { logger } from './logger.js';
+import { startLagStopgap } from './lagStopgap.js';
 import { startServer } from './server.js';
 import { startStockSnapshot } from './stockSnapshot.js';
 import { sendAlert } from './telegram.js';
@@ -45,6 +46,7 @@ async function main(): Promise<void> {
   const stopHealth = await startHealthLoop(); // runs once immediately -> prints first health line
   const stopWatchers = startWatchers({ nvdaDecimals: decimals });
   const stopSnapshot = startStockSnapshot(); // single-process stock price snapshot poller
+  const stopLagStopgap = startLagStopgap(); // auto-restart indexer when lag > threshold (safeguarded)
 
   await sendAlert({
     severity: 'info',
@@ -62,6 +64,7 @@ async function main(): Promise<void> {
       stopWatchers();
       stopHealth();
       stopSnapshot();
+      stopLagStopgap();
     } finally {
       server.close(() => {
         logger.info('HTTP server closed. Bye.');

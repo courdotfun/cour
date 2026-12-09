@@ -100,6 +100,17 @@ export const config = {
   // Alert when cluster data size reaches this percent of the volume.
   volumeAlertPct: num('VOLUME_ALERT_PCT', 70),
 
+  // --- indexer lag stopgap (auto-restart to force fast historical catch-up) ---
+  // Only active when the Railway creds below are set. Restarts the indexer when it
+  // falls too far behind so lag can't grow unbounded (see docs/INDEXER_LAG.md).
+  indexerStatusUrl: env('INDEXER_STATUS_URL') ?? 'https://indexer-production-f5ef70d7.up.railway.app',
+  lagRestartThresholdS: num('LAG_RESTART_THRESHOLD_S', 480), // 8 min
+  lagCheckIntervalMs: num('LAG_CHECK_INTERVAL_MS', 60_000),
+  lagMaxRestartsPerHour: num('LAG_MAX_RESTARTS_PER_HOUR', 3),
+  railwayApiToken: env('RAILWAY_API_TOKEN') ?? env('RAILWAY_TOKEN'),
+  railwayIndexerServiceId: env('RAILWAY_INDEXER_SERVICE_ID') ?? 'f3f314b9-54d7-4ed1-b4d7-209f9e159748',
+  railwayEnvironmentId: env('RAILWAY_ENVIRONMENT_ID_INDEXER') ?? 'ac20431f-1b6e-4c5f-a8fb-1b58af9c75c2',
+
   // --- stock price snapshot poller (single process → app-db) ---
   // Writes per-minute stock USD prices so cour-app can compute a real 24h change
   // when a v3 pool's observation ring is too short. Only active if APP_DATABASE_URL
