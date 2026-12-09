@@ -1,0 +1,82 @@
+# V8 feature / animation parity checklist
+
+Goal: everything **alive** in `design/cour-v8.html` is present and equivalent in the app
+(`app/`), beyond the static pixel-matrix (which closed at 450/450 — see memory). Status:
+- ✅ **same** — present + behaves like v8
+- ⚠️ **diff** — intentionally different per §3 (real data) / §4 (feature not live → Coming soon, no fake claims)
+- ❌ **not-yet** — missing; must be closed
+
+Recordings (app vs v8) for the key animations live in `docs/visual-diff/animations/`.
+
+> §3 = use real on-chain data, no fabricated values. §4 = features that don't exist yet are
+> "Coming soon", never faked. These are the ONLY allowed divergences.
+
+## Legend of source
+v8 line refs are into `design/cour-v8.html`. App refs are into `app/`.
+
+---
+
+## 1. Shell / chrome
+| Item | v8 | App | Status |
+|---|---|---|---|
+| Header logo + wordmark | brand mark + `COUR` | `Header.tsx` brandLogo | ✅ same |
+| Network selector (header) | dropdown "Robinhood Chain" | `Header.tsx` `data-net` | ✅ same (multi-chain selector = task B) |
+| Search bar (⌘K) | top search | `Header.tsx` search | ✅ same |
+| Theme toggle dark/light/cartoon | 3 themes, persisted | `ThemeScript.tsx` + `lib/theme.ts` + Header | ✅ same |
+| Bottom nav (mobile) | `BottomNav` | `BottomNav.tsx` | ✅ same |
+| Connect / wallet button | header right | `WalletModal.tsx` | ✅ same |
+| Risk gate modal (first visit) | `.lg-ov` | `RiskGate.tsx` | ✅ same |
+| **Sound / SFX + mute button** | Web-Audio engine (`SFX`, `eonSfx`, `PIG_SFX`) + header sound toggle (v8 ~6574–6780) | — | ❌ **not-yet** |
+| **Onboarding tour** | coachmark tour (v8 ~7566–7867) | — | ❌ **not-yet** |
+| Mascot Oink + chat bubble | mascot + typed greeting + chat | `public/oink-mascot.js` | ✅ same (content rewritten per §4) |
+
+## 2. Home / market
+| Item | v8 | App | Status |
+|---|---|---|---|
+| Promo carousel (3 slides, auto/nav/dots) | `promos` + orbit art | `Promos.tsx` | ✅ same (slide 2 copy §4: LP burned) |
+| Hero orbit (coin orbit animation) | `.orbit` `corepulse`/`coreGlow` | `Promos.tsx` `#orbit` | ✅ same |
+| Stocks row (horizontal scroll) | `stockSection` | `StockRow.tsx` | ✅ same; price §3 real v3 TWAP |
+| Stock card price + 24h% + spark | demo values | `StockCard.tsx` | ⚠️ diff §3 (real price; 24h "—" until data) |
+| Market rows (trending/new/graduated) | `MarketRow` | `MarketRow.tsx` | ✅ same; §3 real tokens |
+| Token card + Ava (oink avatar) | `tokenCard` | `TokenCard.tsx`+`Ava.tsx`+`oink-ava.js` | ✅ same |
+| Top traders list | `topUsers` + `tuBob/tuGlow/tuSheen` | `Market.tsx` TopUsers | ⚠️ **check** — list ✅, hover sheen anims (tu*) ❌ not-yet |
+| Right rail: Live News | `news-panel` | `NewsPanel.tsx` | ⚠️ diff §3 (empty state, no fake news) |
+| Right rail: Top Movers + flash anims | `movers` `mvUp/mvDown/mrPop` | `NewsPanel.tsx` | ⚠️ real §3; `mrPop`/flash anims ❌ not-yet |
+| **Live-event toasts** | `pushToast` (new launch/trade) | — | ⚠️ §3: mechanism ❌ not-yet; must fire only on REAL indexer events |
+
+## 3. Token page
+| Item | v8 | App | Status |
+|---|---|---|---|
+| Chart (candles) + priceline | `openToken` chart | `Chart.tsx` | ✅ same |
+| Indexer-lag notice | — (new) | `IndexerLag.tsx` | ✅ added (honest, >2min) |
+| Order panel (buy/sell) | `ex-order` | `OrderPanel.tsx` | ✅ same |
+| Trades / Holders tabs | `TradesHolders` | `TradesHolders.tsx` | ✅ same §3 real |
+| Creator updates | `upIn/upPop` | `Updates.tsx` | ⚠️ list ✅; `up*` enter anims ❌ not-yet |
+| ATH toast/chip | `cardAth/athglow/athspark` | — | ⚠️ §3: only on real ATH event ❌ not-yet |
+
+## 4. Other views
+| Item | v8 | App | Status |
+|---|---|---|---|
+| Pools page | `pl-*` | `app/pools/page.tsx` | ✅ same |
+| Profile / user | `pf-*`, `okPig` | `ProfileView.tsx`/`UserView.tsx` | ✅ same |
+| Oink Collection | `oc*` anims (ocSpin/ocGlow/ocBeam/ocFloat/ocTw) | `app/collection/page.tsx` | ⚠️ diff §4 Coming soon (anims ❌ not-yet, OK since page is CS) |
+| Create / launch | `fakeDeploy` | `CreateForm.tsx` | ✅ same (real launch tx; no fakeDeploy) |
+| Edit profile modal | `ef-*` | `EditProfileModal.tsx` | ✅ same |
+| Wallet / scan modal | `wl-*` | `WalletModal.tsx`/`ScanModal.tsx` | ✅ same |
+
+## 5. Animations (keyframes) — coverage
+App `public/v8.css` has **114 / 125** v8 keyframes. Missing 11:
+| keyframe | used by | close? |
+|---|---|---|
+| `mrPop` | Top Movers row pop | ❌ not-yet (real movers) |
+| `tuBob` `tuGlow` `tuSheen` | Top traders hover/sheen | ❌ not-yet |
+| `upIn` `upPop` | Updates enter | ❌ not-yet |
+| `ocBeam` `ocFloat` `ocGlow` `ocSpin` `ocTw` | Oink Collection | ⚠️ §4 Coming-soon page — low priority |
+
+## Open items to close (priority)
+1. ❌ **Sound/SFX engine + mute button** (shell) — biggest; port the Web-Audio engine + header toggle.
+2. ❌ **Onboarding tour** — port the coachmark tour.
+3. ❌ **Live-event toasts** — port the toast UI; wire to REAL indexer events only (§3), else dormant.
+4. ❌ **Missing real animations** — `mrPop`, `tu*`, `up*` (+ `oc*` only when Oink Collection ships).
+
+Recordings to capture (app vs v8): hero orbit, promo carousel, Oink mascot, risk/chat modal, toast.
