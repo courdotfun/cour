@@ -19,8 +19,22 @@ import {
   START_BLOCK,
 } from "./src/addresses";
 import { POOL_ID_FILTER } from "./src/poolIds";
+import { hyperRpcAlchemyTransport } from "./src/transport";
 
-const rpc = process.env.PONDER_RPC_URL_4663;
+// Transport routing (see src/transport.ts):
+//  • eth_getLogs / getBlockByNumber / getBlockByHash / blockNumber / chainId → Envio HyperRPC
+//  • everything else (eth_call state reads) → Alchemy, with auto-fallback from HyperRPC.
+// If ENVIO_HYPERRPC_TOKEN is absent we degrade gracefully to Alchemy-only (the
+// previous behaviour) so a missing token never breaks the deploy — it just means
+// HyperRPC is not used until the token is set.
+const alchemyUrl = process.env.PONDER_RPC_URL_4663;
+const hyperToken = process.env.ENVIO_HYPERRPC_TOKEN;
+const hyperUrl = process.env.ENVIO_HYPERRPC_URL ?? "https://4663.rpc.hypersync.xyz";
+
+const rpc =
+  alchemyUrl && hyperToken
+    ? hyperRpcAlchemyTransport({ hyperUrl, hyperToken, alchemyUrl })
+    : alchemyUrl;
 
 // The factory event that announces each new token + its curve clone.
 const tokenLaunched = getAbiItem({ abi: COURFactoryAbi, name: "TokenLaunched" });

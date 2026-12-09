@@ -1,6 +1,7 @@
 import { Promos } from "./Promos";
 import { MarketRow } from "./MarketRow";
 import { StockRow } from "./StockRow";
+import { NewsPanel } from "./NewsPanel";
 import { STOCK_SYMS } from "@/lib/stocks";
 import { type MarketData, FIXTURE } from "@/lib/server/market";
 import { shortAddr } from "@/lib/ui/format";
@@ -51,7 +52,7 @@ export function Market({ data }: { data: MarketData }) {
           </p>
         ) : (
           <>
-            <StockRow syms={FIXTURE ? STOCK_SYMS : ["NVDA"]} />
+            {FIXTURE ? <StockRow syms={STOCK_SYMS} /> : <StockRow stocks={data.stocks} />}
             <MarketRow title="Trending" tokens={data.trending} />
             <MarketRow title="New launch" tokens={data.fresh} />
             <MarketRow title="Graduated" tokens={data.graduated} />
@@ -59,6 +60,7 @@ export function Market({ data }: { data: MarketData }) {
         )}
       </div>
       <TopUsers users={data.topUsers} />
+      {!FIXTURE && <NewsPanel stocks={data.stocks} />}
       <LegalLinks />
     </section>
   );

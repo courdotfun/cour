@@ -4,6 +4,7 @@ import { serverClient } from "./chain";
 import { deployment } from "@/lib/chain/deployment";
 import factoryAbiJson from "@/lib/chain/abi/COURFactory.json";
 import { mapToken, type UiToken } from "@/lib/live/map";
+import { loadStocks, type StockPrice } from "@/lib/server/stocks";
 import type { TokenRow, UserStats } from "@/lib/data/types";
 import type { Abi, Hex } from "viem";
 
@@ -40,6 +41,7 @@ export type MarketData = {
   topUsers: UserStats[];
   totalTokens: number;
   allowlistEnabled: boolean;
+  stocks: StockPrice[]; // real v3-priced stocks (empty in FIXTURE mode)
 };
 
 export const FIXTURE = process.env.NEXT_PUBLIC_VISUAL_FIXTURE === "1";
@@ -57,15 +59,17 @@ export async function loadMarket(): Promise<MarketData> {
       topUsers: [],
       totalTokens: FIXTURE_TOKENS.length,
       allowlistEnabled: true,
+      stocks: [], // FIXTURE Stocks row uses static syms (StockRow falls back)
     };
   }
-  const [trending, fresh, graduated, top, stats, allowlistEnabled] = await Promise.all([
+  const [trending, fresh, graduated, top, stats, allowlistEnabled, stocks] = await Promise.all([
     rowFor("trending"),
     rowFor("new"),
     rowFor("graduated"),
     indexerJson<TopResp>("/top-users?limit=8"),
     indexerJson<StatsResp>("/stats"),
     launchAllowlistEnabledOnChain(),
+    loadStocks(),
   ]);
   return {
     trending,
@@ -74,5 +78,6 @@ export async function loadMarket(): Promise<MarketData> {
     topUsers: top?.users ?? [],
     totalTokens: stats?.totalTokens ?? trending.length + fresh.length + graduated.length,
     allowlistEnabled,
+    stocks,
   };
 }
