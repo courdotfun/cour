@@ -5,6 +5,8 @@ import {
   serial,
   primaryKey,
   index,
+  bigint,
+  doublePrecision,
 } from "drizzle-orm/pg-core";
 
 // All off-chain app data lives in a dedicated "app" schema so it can share a
@@ -55,5 +57,24 @@ export const tokenUpdates = app.table(
   }),
 );
 
+// Per-minute stock USD price snapshots, written by the SINGLE monitor poller
+// (monitor/src/stockSnapshot.ts) — never per serverless instance. Read by cour-app
+// to compute a real 24h change when the v3 pool's observation ring can't reach 24h.
+// The poller CREATEs this table idempotently; no drizzle migration is required.
+export const stockSnapshots = app.table(
+  "stock_snapshots",
+  {
+    token: text("token").notNull(), // lowercased stock token address
+    bucketTs: bigint("bucket_ts", { mode: "number" }).notNull(), // unix seconds, minute-bucketed
+    priceUsd: doublePrecision("price_usd").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.token, t.bucketTs] }),
+    tokenTsIdx: index("stock_snapshots_token_ts_idx").on(t.token, t.bucketTs),
+  }),
+);
+
 export type Profile = typeof profiles.$inferSelect;
 export type TokenUpdate = typeof tokenUpdates.$inferSelect;
+export type StockSnapshot = typeof stockSnapshots.$inferSelect;

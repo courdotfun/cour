@@ -55,6 +55,23 @@ RPC: `https://rpc.mainnet.chain.robinhood.com` (the public endpoint; the `.env.e
 - **TODO (not blocking the NVDA-only closed test):** enumerate the other canonical stock tokens
   (TSLA/AAPL/SPY/…) and their v3 USDG pools from `PoolCreated` events and add to the allowlist config.
 
+### Stock-token enumeration (2026-12-10) — method + current blocker
+
+Script: `app/scripts/enumerate-stocks.mjs` — scans v3 Factory (`0x1f7d…2EfA`) `PoolCreated`
+events filtered to token0/token1 ∈ {USDG, WETH}, then verifies each candidate on-chain
+(`decimals`, `symbol`, ERC-8056 `uiMultiplier`, pool `liquidity`) and prefers candidates with
+≥2 fee-tier pools (real RH stock tokens are issued with multiple tiers; junk community tokens
+have one). Price math verified: NVDA tick 222674 → $213.73 (≈ the recorded ~$214).
+
+**Blocker (full history not enumerated in-session):** the chain is extremely pool-dense
+(>50k USDG/WETH pools; a single 8M-block filtered `eth_getLogs` exceeds HyperRPC's 50k-result
+cap and viem's 10MB body cap, and HyperRPC `getLogs` is slow server-side over wide ranges —
+that workload is HyperSync's job). The available Envio token has **HyperRPC** access but **not
+HyperSync** (403 "token does not have access to this product"). So the registry
+(`app/lib/data/stockRegistry.ts`) currently ships **NVDA only** (verified). To expand: obtain a
+HyperSync-enabled Envio token (fast path) or run the getLogs script to completion offline, then
+add the passing tokens here + to the registry.
+
 ## EVM / transient storage — CANCUN CONFIRMED
 
 The live v4 **PoolManager** (`0x8366…0951`) uses transient storage (TSTORE/TLOAD) extensively and is

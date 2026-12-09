@@ -98,6 +98,14 @@ export const config = {
   // Alert when cluster data size reaches this percent of the volume.
   volumeAlertPct: num('VOLUME_ALERT_PCT', 70),
 
+  // --- stock price snapshot poller (single process → app-db) ---
+  // Writes per-minute stock USD prices so cour-app can compute a real 24h change
+  // when a v3 pool's observation ring is too short. Only active if APP_DATABASE_URL
+  // is set. Prices come from cour-app's /api/stocks (single source of truth).
+  appDbUrl: env('APP_DATABASE_URL'),
+  stocksApiUrl: env('STOCKS_API_URL') ?? 'https://cour-app-beta.vercel.app/api/stocks',
+  snapshotIntervalMs: num('SNAPSHOT_INTERVAL_MS', 60_000),
+
   // --- alerting ---
   telegramBotToken: env('TELEGRAM_BOT_TOKEN'),
   telegramChatId: env('TELEGRAM_CHAT_ID'),

@@ -4,6 +4,7 @@ import { assertRpc, config, deployment } from './config.js';
 import { startHealthLoop } from './health.js';
 import { logger } from './logger.js';
 import { startServer } from './server.js';
+import { startStockSnapshot } from './stockSnapshot.js';
 import { sendAlert } from './telegram.js';
 import { startWatchers } from './watchers.js';
 
@@ -43,6 +44,7 @@ async function main(): Promise<void> {
   const server = startServer();
   const stopHealth = await startHealthLoop(); // runs once immediately -> prints first health line
   const stopWatchers = startWatchers({ nvdaDecimals: decimals });
+  const stopSnapshot = startStockSnapshot(); // single-process stock price snapshot poller
 
   await sendAlert({
     severity: 'info',
@@ -59,6 +61,7 @@ async function main(): Promise<void> {
     try {
       stopWatchers();
       stopHealth();
+      stopSnapshot();
     } finally {
       server.close(() => {
         logger.info('HTTP server closed. Bye.');
