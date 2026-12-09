@@ -51,6 +51,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Default token-avatar "Oink" look — dresses un-logo'd `.ava` after hydration,
             exactly like design/cour-v8.html. Not the user-owned Oink Collection. */}
         <Script src="/oink-ava.js" strategy="afterInteractive" nonce={nonce} />
+        {/* Procedural Web-Audio SFX (ported from v8). Defaults OFF; #sndBtn toggles. */}
+        <Script src="/oink-sfx.js" strategy="afterInteractive" nonce={nonce} />
         {/* Oink support mascot + chat (bubble greeting). Markup ported from v8; all
             answer content rewritten for accuracy — see docs/FRONTEND_CHANGES.md. */}
         <Script src="/oink-mascot.js" strategy="afterInteractive" nonce={nonce} />

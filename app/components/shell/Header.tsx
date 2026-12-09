@@ -106,7 +106,7 @@ export function Header() {
           <span data-net>Robinhood Chain</span>
           <b className="net-dd">▾</b>
         </div>
-        <button className="theme-btn" title="Switch theme" aria-label="Switch theme" onClick={() => { toggleTheme(); setThemeLbl(nextThemeLabel()); }}>
+        <button className="theme-btn" title="Switch theme" aria-label="Switch theme" onClick={() => { (window as unknown as { eonSfx?: (n: string) => void }).eonSfx?.("theme"); toggleTheme(); setThemeLbl(nextThemeLabel()); }}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="9" />
             <path d="M8.5 14.5s1.3 2 3.5 2 3.5-2 3.5-2" />
@@ -115,7 +115,7 @@ export function Header() {
           </svg>
           <span id="themeLbl">{themeLbl}</span>
         </button>
-        <button className="theme-btn snd-btn off" id="sndBtn" type="button" aria-label="Sound off" title="Sound off" onClick={(e) => e.currentTarget.classList.toggle("off")}>
+        <button className="theme-btn snd-btn off" id="sndBtn" type="button" aria-label="Sound off" title="Sound off">
           <svg className="snd-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6" /><path d="M18.3 6.5a7.5 7.5 0 0 1 0 11" /></svg>
           <svg className="snd-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="m16 9.5 5 5M21 9.5l-5 5" /></svg>
         </button>

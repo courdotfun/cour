@@ -168,6 +168,7 @@ var OINK_MASCOT_HTML="<div class=\"mascot\">\n  <div class=\"mascot-inner\">\n  
     }
 
     function open() {
+      if (window.eonSfx) window.eonSfx("open");
       mascot.classList.add("open");
       panel.classList.add("open");
       if (backdrop) backdrop.classList.add("open");
