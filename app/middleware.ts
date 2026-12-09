@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isBlocked, ALLOW_PATHS } from "@/lib/config/regions";
+import { isBlocked, isCrawler, ALLOW_PATHS } from "@/lib/config/regions";
 
-// Country from Vercel's geo (request.geo on the edge; header fallback). Returns
-// null when unknown so isBlocked fails open (a deliberate legal choice — see regions.ts).
+// Country + subdivision from Vercel's geo (request.geo on the edge; header fallback).
+// Returns null when unknown so isBlocked fails open (a deliberate legal choice — see
+// regions.ts).
 function geoCountry(request: NextRequest): string | null {
   const g = (request as unknown as { geo?: { country?: string } }).geo;
   return g?.country ?? request.headers.get("x-vercel-ip-country") ?? null;
+}
+function geoRegion(request: NextRequest): string | null {
+  const g = (request as unknown as { geo?: { region?: string } }).geo;
+  return g?.region ?? request.headers.get("x-vercel-ip-country-region") ?? null;
 }
 
 // Strict, nonce-based Content-Security-Policy (defense-in-depth on top of React's
@@ -29,7 +34,9 @@ export function middleware(request: NextRequest) {
     pathname.startsWith("/api/") ||
     pathname.startsWith("/_next/") ||
     ALLOW_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
-  if (!geoDisabled && !exempt && isBlocked(geoCountry(request))) {
+  // Never geo-block search/preview crawlers (SEO + link previews must work from any DC).
+  const crawler = isCrawler(request.headers.get("user-agent"));
+  if (!geoDisabled && !exempt && !crawler && isBlocked(geoCountry(request), geoRegion(request))) {
     const url = request.nextUrl.clone();
     url.pathname = "/blocked";
     return NextResponse.rewrite(url);

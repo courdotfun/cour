@@ -22,6 +22,21 @@ v8's `openStock`/`stockFill` (design/cour-v8.html) renders these claims; the app
 Also relevant (already handled in `docs/FRONTEND_CHANGES.md` §4 for other views): "not financial
 advice. Stock tokens are not shares." — confirm this blanket disclaimer is sufficient/compliant.
 
+## Geo-blocking — blocked-region list needs legal sign-off
+`app/lib/config/regions.ts` enforces a geo-block (middleware → `/blocked`). The current
+list is a conservative **DEFAULT pending legal review**, not a final legal determination:
+- `BLOCKED_COUNTRIES`: **US** (Robinhood stock tokens not for US persons) + OFAC
+  comprehensively-sanctioned countries **CU, IR, KP, SY**.
+- `BLOCKED_REGIONS` (sub-national, via `x-vercel-ip-country-region`): OFAC-sanctioned
+  Ukraine oblasts — Crimea (UA-43), Sevastopol (UA-40), Donetsk (UA-14), Luhansk (UA-09),
+  Zaporizhzhia (UA-23), Kherson (UA-65).
+- **Fail-open** on unknown geo; search/preview **crawlers are exempt** (`isCrawler`) so SEO
+  + link previews work; `/blocked`, `/tos`, static assets, and `/api/*` stay reachable.
+- Bypass for testing only: env `NEXT_PUBLIC_DISABLE_GEOBLOCK=1`.
+**To confirm with legal:** the exact jurisdiction list (country + sub-national), whether
+to also block additional high-risk/sanctioned areas, and the `/blocked` page wording.
+Edit the two arrays in `regions.ts` after sign-off.
+
 ## Action
 A human (COUR + legal) replaces each placeholder with confirmed, citable wording, then the
 stock copy in `StockView.tsx` is updated and this file's rows are checked off.

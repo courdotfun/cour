@@ -113,7 +113,10 @@ graduationImpl `0xD98f73470D88CDFaCc55a63D34A341bC53efFCc7`.
   npx vercel domains add cour.fun frontend --force --scope cour1
   npx vercel domains add www.cour.fun frontend --force --scope cour1
   ```
-- **Hapus project `frontend`**: paling cepat **2026-12-23** (14 hari setelah promote) bila cour.fun sehat.
+- **Hapus project `frontend`**: project Vercel `frontend` (Vite lama) **boleh dihapus paling cepat
+  2026-12-23** (14 hari setelah promote 2026-12-09) **bila tidak ada rollback** dan `cour.fun` tetap
+  sehat di `cour-app`. Sampai tanggal itu, `frontend` disimpan sebagai target rollback instan (lihat
+  perintah rollback di atas). Jangan hapus lebih awal.
 
 ## 9. [WAJIB] Monitoring & respons insiden — 🧑/🤖
 - **Apa**: alert on-chain (graduasi, buyback, deviasi harga, fee), dashboard treasury, runbook insiden,
