@@ -73,7 +73,33 @@ Elysium when added).
 - **Risk:** medium (indexer rewrite), but isolated — cour-app + contracts untouched;
   can run the new indexer alongside the old on a new schema and cut over when verified.
 
-## Option (c) — scheduled catch-up stopgap (interim, low-effort)
+## Option (c) — scheduled catch-up stopgap: BUILT + TESTED, but INEFFECTIVE here
+Implemented in `monitor/src/lagStopgap.ts` (lag>8min + healthy/ready → `serviceInstanceRedeploy`,
+max 3/hr → auto-stop + alert, 10-min cooldown, Telegram). **Validated it fires correctly**, but
+it does **not** clear the lag in practice, for two reasons found on 2026-12-10:
+1. **Indexer redeploys fail the Railway healthcheck** (`/health`, 300 s) and are marked FAILED,
+   so Railway keeps the **old container** running — the "restart" never actually swaps in a fresh
+   ponder boot. (The old container serves `/health`+`/ready`=200 while lagging, so it looks healthy.)
+2. Even when a fresh boot does take over, a *moderate* gap (~tens of minutes) is inside ponder's
+   realtime window, so it resumes **realtime (slow)**, not the fast historical sync that only the
+   initial backfill (block 106M→tip) used.
+**Status: PAUSED** (monitor env `LAG_RESTART_THRESHOLD_S=999999`) so it doesn't churn the indexer
+or trip the 3/hr cap for no benefit. Re-enable only if the healthcheck is fixed AND fast catch-up
+is confirmed. Net: **(c) is not a usable fix on this setup — (b) HyperIndex is the path.**
+
+### Side-issue to fix during (b): indexer deploy healthcheck
+Indexer deployments show status FAILED even while the container runs & serves. The `/health`
+check doesn't pass within the 300 s window on a cold boot. The HyperIndex migration (b) should
+ship a healthcheck that returns 200 as soon as the HTTP server binds (independent of sync state),
+or raise `healthcheckTimeout`, so deploys report success and rollouts actually swap containers.
+
+## Current live state (2026-12-10)
+Indexer serves on cour13 (`/health`+`/ready`=200) but realtime lag sits ~80–90 min and drifts.
+The app shows an honest "History & chart delayed ~X min" banner (>2 min). Prices & trading are
+on-chain and unaffected. This is acceptable **only because the allowlist is still closed**; close
+it out with (b) before opening public launches.
+
+## Option (c-historical) — [superseded by the finding above]
 On restart, Ponder catches the accumulated gap via **fast historical sync** (getLogs
 ranges), then resumes realtime. So a periodic restart bounds lag: with the chain at
 ~10/s and realtime at ~5/s, lag grows ~5 blocks/s ≈ 300 blocks/min ≈ ~0.5 min of lag
