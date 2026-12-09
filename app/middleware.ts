@@ -1,4 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isBlocked, ALLOW_PATHS } from "@/lib/config/regions";
+
+// Country from Vercel's geo (request.geo on the edge; header fallback). Returns
+// null when unknown so isBlocked fails open (a deliberate legal choice — see regions.ts).
+function geoCountry(request: NextRequest): string | null {
+  const g = (request as unknown as { geo?: { country?: string } }).geo;
+  return g?.country ?? request.headers.get("x-vercel-ip-country") ?? null;
+}
 
 // Strict, nonce-based Content-Security-Policy (defense-in-depth on top of React's
 // auto-escaping). A fresh nonce is minted per request; Next.js reads it from the
@@ -10,6 +18,22 @@ import { NextRequest, NextResponse } from "next/server";
 export function middleware(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV !== "production";
+
+  // Geo-block: serve /blocked to visitors from a blocked country (BLOCKED_COUNTRIES
+  // in lib/config/regions.ts — placeholder blocks US per the product brief; final
+  // list is a legal decision). Fails open on unknown geo. API routes and ALLOW_PATHS
+  // stay reachable. NEXT_PUBLIC_DISABLE_GEOBLOCK=1 bypasses it (local/preview testing).
+  const { pathname } = request.nextUrl;
+  const geoDisabled = process.env.NEXT_PUBLIC_DISABLE_GEOBLOCK === "1";
+  const exempt =
+    pathname.startsWith("/api/") ||
+    pathname.startsWith("/_next/") ||
+    ALLOW_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  if (!geoDisabled && !exempt && isBlocked(geoCountry(request))) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/blocked";
+    return NextResponse.rewrite(url);
+  }
 
   const csp = [
     "default-src 'self'",
