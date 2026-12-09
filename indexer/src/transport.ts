@@ -31,16 +31,14 @@ import {
  * `redactError`.
  */
 
-// Methods served by HyperRPC. Everything else → Alchemy. Keep in sync with
-// Envio's MIP-16 query-method support; state reads (eth_call, etc.) are omitted
-// deliberately (HyperRPC does not serve them).
-const HYPER_METHODS = new Set<string>([
-  "eth_getLogs",
-  "eth_getBlockByNumber",
-  "eth_getBlockByHash",
-  "eth_blockNumber",
-  "eth_chainId",
-]);
+// Only eth_getLogs goes to HyperRPC — that is the bulk, CU-heavy call that dominates
+// the one-time historical backfill, so offloading it to HyperRPC is the real Alchemy-CU
+// win. eth_getBlockByNumber (and friends) are routed to Alchemy directly: Ponder's
+// realtime engine fetches a block PER block on this ~10 blocks/s chain, and the HyperRPC-
+// then-Alchemy double-hop (HyperRPC 429s at its tier) added enough per-block latency that
+// realtime fell behind (~5 blocks/s). Single-hop Alchemy (~81ms) keeps pace. (Deviates
+// from "getBlock→HyperRPC" in the spec for this reason; getLogs — the bulk — stays HyperRPC.)
+const HYPER_METHODS = new Set<string>(["eth_getLogs"]);
 
 // Circuit breaker: after this many consecutive HyperRPC failures, skip HyperRPC
 // for COOLDOWN_MS and serve HYPER-eligible methods from Alchemy directly.
@@ -117,7 +115,9 @@ export function hyperRpcAlchemyTransport(opts: {
     // failover (so one provider's failure doesn't retry the dead endpoint first).
     const hyper = http(hyperUrl, {
       fetchOptions: { headers: { Authorization: `Bearer ${hyperToken}` } },
-      timeout: 15_000,
+      // Short timeout so a slow HyperRPC getLogs fails over to Alchemy fast instead
+      // of stalling the pipeline (15s would be catastrophic for realtime).
+      timeout: 5_000,
       retryCount: 0,
     })(params);
     const alchemy = http(alchemyUrl, { retryCount: 0 })(params);
