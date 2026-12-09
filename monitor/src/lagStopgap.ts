@@ -65,9 +65,12 @@ export function startLagStopgap(): () => void {
   }
   const restartTimes: number[] = []; // epoch ms of recent restarts (rolling hour)
   let stopped = false;
+  let cooldownUntil = 0; // after a redeploy, wait before considering another (let it catch up)
+  const COOLDOWN_MS = Math.max(config.lagCheckIntervalMs * 2, 10 * 60_000); // ≥10 min
 
   const tick = async () => {
     if (stopped) return;
+    if (Date.now() < cooldownUntil) return; // redeploy in progress / settling
     try {
       const { lagS, ready, healthy } = await indexerLag();
       if (lagS === null || !healthy) return; // unreachable/unhealthy → don't act (may be deploying)
@@ -95,6 +98,7 @@ export function startLagStopgap(): () => void {
 
       const ok = await redeployIndexer();
       restartTimes.push(now);
+      cooldownUntil = now + COOLDOWN_MS; // don't stack redeploys while this one rebuilds+catches up
       logger.warn('Indexer lag stopgap: redeploy triggered', { lagMin: Math.round(lagS / 60), ok, restartsLastHour: restartTimes.length });
       await sendAlert({
         severity: 'warn',
