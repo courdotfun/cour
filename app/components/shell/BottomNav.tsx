@@ -17,7 +17,7 @@ export function BottomNav() {
         <Link className={`nav-item${path === "/" ? " on" : ""}`} href="/" aria-label="Home">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /></svg>
         </Link>
-        <button className="nav-plus" aria-label="Create" onClick={() => setMenu((v) => !v)}>
+        <button className="nav-plus" id="navPlus" aria-label="Create" onClick={() => setMenu((v) => !v)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
         </button>
         <Link className={`nav-item${path.startsWith("/profile") ? " on" : ""}`} href="/profile" aria-label="Profile">

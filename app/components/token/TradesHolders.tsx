@@ -3,6 +3,15 @@ import { useState } from "react";
 import type { TradeRow, HolderRow } from "@/lib/data/types";
 import { fromRaw, shortAddr } from "@/lib/ui/format";
 
+// Defensive: a malformed indexer row renders as 0 instead of crashing the page.
+const big = (v: unknown): bigint => {
+  try {
+    return v == null ? 0n : BigInt(v as string);
+  } catch {
+    return 0n;
+  }
+};
+
 const SUPPLY = 1_000_000_000;
 
 function ago(ts: number): string {
@@ -38,8 +47,8 @@ export function TradesHolders({
               <div key={t.id} className={`tk-trow ${t.side}`}>
                 <span className={`tk-tside ${t.side}`}>{t.side === "buy" ? "Buy" : "Sell"}</span>
                 <a className="tk-ttrader" href={`/u/${t.trader}`}>{shortAddr(t.trader)}</a>
-                <span className="tk-tamt">{fromRaw(BigInt(t.tokenAmount), 18).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
-                <span className="tk-tval">{fromRaw(BigInt(t.stockAmount), stockDecimals).toLocaleString(undefined, { maximumFractionDigits: 4 })}</span>
+                <span className="tk-tamt">{fromRaw(big(t.tokenAmount), 18).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+                <span className="tk-tval">{fromRaw(big(t.stockAmount), stockDecimals).toLocaleString(undefined, { maximumFractionDigits: 4 })}</span>
                 <span className="tk-ttime">{ago(t.ts)}</span>
               </div>
             ))
@@ -48,7 +57,7 @@ export function TradesHolders({
           <div className="tk-empty">No holders yet.</div>
         ) : (
           holders.map((h) => {
-            const bal = fromRaw(BigInt(h.balance), 18);
+            const bal = fromRaw(big(h.balance), 18);
             const pct = (bal / SUPPLY) * 100;
             return (
               <div key={h.id} className="tk-hrow">

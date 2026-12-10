@@ -51,6 +51,10 @@
   }
   function run() { try { dressAvatars(document); } catch (e) {} }
   window.__dressAvatars = run;
+  // Shared v8 art for other ports (top users, end strip): pig by tier key + character head by index.
+  window.okPigSvg = okPigSvg;
+  window.okCastSvg = svg; // full-body cast character by name (tour guide pig)
+  window.okHeadSvg = function (i) { return headSvg(NAMES[((i % NAMES.length) + NAMES.length) % NAMES.length]); };
   window.__oinkAvatarsReady = true;
   if (document.readyState !== "loading") run();
   else document.addEventListener("DOMContentLoaded", run);

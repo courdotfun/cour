@@ -7,6 +7,7 @@ import { mapToken, type UiToken } from "@/lib/live/map";
 import { loadStocks, type StockPrice } from "@/lib/server/stocks";
 import type { TokenRow, UserStats } from "@/lib/data/types";
 import type { Abi, Hex } from "viem";
+import { DEFAULT_CHAIN_ID } from "@/lib/chains/registry";
 
 const factoryAbi = factoryAbiJson as Abi;
 
@@ -26,8 +27,27 @@ async function launchAllowlistEnabledOnChain(): Promise<boolean> {
 }
 
 type TokensResp = { tokens: TokenRow[] };
-type TopResp = { users: UserStats[] };
+type TopResp = { users: UserStats[]; window?: string };
 type StatsResp = { totalTokens: number };
+
+/** Display names users set in Edit profile (app DB), for the given addresses. */
+async function profileNames(addrs: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!addrs.length) return out;
+  try {
+    const { getDb, dbConfigured, schema } = await import("@/db/client");
+    if (!dbConfigured()) return out;
+    const { inArray, and, eq } = await import("drizzle-orm");
+    const rows = await getDb()
+      .select({ address: schema.profiles.address, name: schema.profiles.name })
+      .from(schema.profiles)
+      .where(and(eq(schema.profiles.chainId, DEFAULT_CHAIN_ID), inArray(schema.profiles.address, addrs.map((a) => a.toLowerCase()))));
+    for (const r of rows) if (r.name) out.set(r.address, r.name);
+  } catch {
+    /* names are optional */
+  }
+  return out;
+}
 
 async function rowFor(filter: string, limit = 12): Promise<UiToken[]> {
   const data = await indexerJson<TokensResp>(`/tokens?filter=${filter}&limit=${limit}`);
@@ -38,7 +58,9 @@ export type MarketData = {
   trending: UiToken[];
   fresh: UiToken[];
   graduated: UiToken[];
-  topUsers: UserStats[];
+  topUsers: (UserStats & { name?: string | null })[];
+  /** what the indexer actually ranked by: rolling 24h volume, or lifetime (older indexer) */
+  topWindow: "24h" | "all";
   totalTokens: number;
   allowlistEnabled: boolean;
   stocks: StockPrice[]; // real v3-priced stocks (empty in FIXTURE mode)
@@ -57,6 +79,7 @@ export async function loadMarket(): Promise<MarketData> {
       fresh: by("new"),
       graduated: by("graduated"),
       topUsers: [],
+      topWindow: "24h",
       totalTokens: FIXTURE_TOKENS.length,
       allowlistEnabled: true,
       stocks: [], // FIXTURE Stocks row uses static syms (StockRow falls back)
@@ -66,16 +89,19 @@ export async function loadMarket(): Promise<MarketData> {
     rowFor("trending"),
     rowFor("new"),
     rowFor("graduated"),
-    indexerJson<TopResp>("/top-users?limit=8"),
+    indexerJson<TopResp>("/top-users?window=24h&limit=100"),
     indexerJson<StatsResp>("/stats"),
     launchAllowlistEnabledOnChain(),
     loadStocks(),
   ]);
+  const users = (top?.users ?? []).filter((u) => u.volumeUsd > 0 || u.tradeCount > 0);
+  const names = await profileNames(users.map((u) => u.address));
   return {
     trending,
     fresh,
     graduated,
-    topUsers: top?.users ?? [],
+    topUsers: users.map((u) => ({ ...u, name: names.get(u.address.toLowerCase()) ?? null })),
+    topWindow: top?.window === "24h" ? "24h" : "all",
     totalTokens: stats?.totalTokens ?? trending.length + fresh.length + graduated.length,
     allowlistEnabled,
     stocks,

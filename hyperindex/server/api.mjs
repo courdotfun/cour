@@ -336,6 +336,23 @@ app.get("/portfolio/:addr", async (c) => {
 // ------------------------------------------------------------------ /top-users
 app.get("/top-users", async (c) => {
   const limit = clampLimit(c.req.query("limit"), 50);
+  // ?window=24h → rank by REAL rolling 24h volume from trades (volume = tokens × priceUsd at the
+  // trade). Response carries `window` so the client labels what it actually got.
+  if (c.req.query("window") === "24h") {
+    const t = await T("Trade");
+    const params = [Math.floor(Date.now() / 1000) - 86400];
+    const f = chainFilter(c, t.c("chainId"), params);
+    params.push(limit);
+    const { rows } = await pool.query(
+      `select ${t.c("trader")} as "address",
+              coalesce(sum((${t.c("tokenAmount")}::numeric / 1e18) * coalesce(${t.c("priceUsd")}, 0)), 0)::float8 as "volumeUsd",
+              count(*)::int as "tradeCount"
+         from ${t.t} where ${t.c("ts")} >= $1 and ${f}
+        group by ${t.c("trader")} order by 2 desc, 3 desc limit $${params.length}`,
+      params,
+    );
+    return j(c, { limit, window: "24h", users: rows });
+  }
   const u = await T("UserStats");
   const params = [];
   const f = chainFilter(c, u.c("chainId"), params);
@@ -348,7 +365,7 @@ app.get("/top-users", async (c) => {
       order by 2 desc limit $${params.length}`,
     params,
   );
-  return j(c, { limit, users: rows });
+  return j(c, { limit, window: "all", users: rows });
 });
 
 export function startApi() {

@@ -4,29 +4,9 @@ import { StockRow } from "./StockRow";
 import { NewsPanel } from "./NewsPanel";
 import { STOCK_SYMS } from "@/lib/stocks";
 import { type MarketData, FIXTURE } from "@/lib/server/market";
-import { shortAddr } from "@/lib/ui/format";
 import { LegalLinks } from "@/components/shell/RiskGate";
-
-function TopUsers({ users }: { users: MarketData["topUsers"] }) {
-  if (!users.length) return null;
-  return (
-    <div id="topUsers">
-      <div className="row-head">
-        <h2>Top traders <span className="rh-count">{users.length}</span></h2>
-      </div>
-      <div className="tu-list">
-        {users.map((u, i) => (
-          <a key={u.address} className="tu-row" href={`/u/${u.address}`}>
-            <span className="tu-rank">{i + 1}</span>
-            <span className="tu-addr">{shortAddr(u.address)}</span>
-            <span className="tu-vol">${Math.round(u.volumeUsd).toLocaleString()}</span>
-            <span className="tu-trades">{u.tradeCount} trades</span>
-          </a>
-        ))}
-      </div>
-    </div>
-  );
-}
+import { TopUsers } from "./TopUsers";
+import { EndRun } from "./EndRun";
 
 export function Market({ data }: { data: MarketData }) {
   const empty = !data.trending.length && !data.fresh.length && !data.graduated.length;
@@ -59,7 +39,8 @@ export function Market({ data }: { data: MarketData }) {
           </>
         )}
       </div>
-      <TopUsers users={data.topUsers} />
+      <TopUsers users={data.topUsers} window={data.topWindow} />
+      <EndRun />
       {!FIXTURE && <NewsPanel stocks={data.stocks} />}
       <LegalLinks />
     </section>

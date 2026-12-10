@@ -72,6 +72,7 @@ export function LegalLinks() {
       <span>@courdotfun</span>
       <span className="lg-sep" />
       <span>COUR is not financial advice. Stock tokens are not shares.</span>
+      <a onClick={() => window.dispatchEvent(new Event("cour:tour"))}>Take the tour</a>
     </div>
   );
 }

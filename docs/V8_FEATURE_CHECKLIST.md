@@ -27,7 +27,7 @@ v8 line refs are into `design/cour-v8.html`. App refs are into `app/`.
 | Connect / wallet button | header right | `WalletModal.tsx` | ✅ same |
 | Risk gate modal (first visit) | `.lg-ov` | `RiskGate.tsx` | ✅ same |
 | **Sound / SFX + mute button** | Web-Audio engine (`SFX`, `eonSfx`, `PIG_SFX`) + header sound toggle (v8 ~6574–6780) | `public/oink-sfx.js` + `#sndBtn` | ✅ **same** (ported; defaults OFF, user-gated) |
-| **Onboarding tour** | coachmark tour (v8 ~7566–7867) | — | ❌ **not-yet** |
+| **Onboarding tour** | coachmark tour (v8 ~7861–7915) | `components/shell/OnboardingTour.tsx` | ✅ done 2026-12-11 — same 3 steps / auto-start rule / Skip·Esc·freeze; footer "Take the tour"; verified 3/3 steps at 1920+390 |
 | Mascot Oink + chat bubble | mascot + typed greeting + chat | `public/oink-mascot.js` | ✅ same (content rewritten per §4) |
 
 ## 2. Home / market
@@ -39,10 +39,10 @@ v8 line refs are into `design/cour-v8.html`. App refs are into `app/`.
 | Stock card price + 24h% + spark | demo values | `StockCard.tsx` | ⚠️ diff §3 (real price; 24h "—" until data) |
 | Market rows (trending/new/graduated) | `MarketRow` | `MarketRow.tsx` | ✅ same; §3 real tokens |
 | Token card + Ava (oink avatar) | `tokenCard` | `TokenCard.tsx`+`Ava.tsx`+`oink-ava.js` | ✅ same |
-| Top traders list | `topUsers` + `tuBob/tuGlow/tuSheen` | `Market.tsx` TopUsers | ⚠️ **check** — list ✅, hover sheen anims (tu*) ❌ not-yet |
+| Top users (podium + list + top-100 + quick profile) | `topUsers` + `tuBob/tuGlow/tuSheen`, `up*`/`tl*` modals | `components/market/TopUsers.tsx` | ✅ done 2026-12-11 — v8 CSS verbatim; REAL data only: rolling 24h volume/trades from the indexer (`/top-users?window=24h`; label follows what the indexer returns), names from profiles, real follow/portfolio/tier; dropped demo-only verified checks, 30d PnL, Joined (§3/§4) |
 | Right rail: Live News | `news-panel` | `NewsPanel.tsx` | ⚠️ diff §3 (empty state, no fake news) |
-| Right rail: Top Movers + flash anims | `movers` `mvUp/mvDown/mrPop` | `NewsPanel.tsx` | ⚠️ real §3; `mrPop`/flash anims ❌ not-yet |
-| **Live-event toasts** | `pushToast` (new launch/trade) | — | ⚠️ §3: mechanism ❌ not-yet; must fire only on REAL indexer events |
+| Right rail: Top Movers + flash anims | `movers` `mvUp/mvDown` | `NewsPanel.tsx` | ⚠️ real §3 (note: `mrPop` belongs to the end-of-page Oink run, not to Top Movers — see below) |
+| **Live-event toasts** | `pushToast` (demo pool) | `components/shell/LiveToasts.tsx` | ✅ done 2026-12-11 — v8 markup/CSS/placement; fires ONLY on real indexer events after page open (new launch, graduation, buy ≥ $1,000), home only; React-rendered (user symbols can't inject HTML) |
 
 ## 3. Token page
 | Item | v8 | App | Status |
@@ -51,7 +51,7 @@ v8 line refs are into `design/cour-v8.html`. App refs are into `app/`.
 | Indexer-lag notice | — (new) | `IndexerLag.tsx` | ✅ added (honest, >2min) |
 | Order panel (buy/sell) | `ex-order` | `OrderPanel.tsx` | ✅ same |
 | Trades / Holders tabs | `TradesHolders` | `TradesHolders.tsx` | ✅ same §3 real |
-| Creator updates | `upIn/upPop` | `Updates.tsx` | ⚠️ list ✅; `up*` enter anims ❌ not-yet |
+| Creator updates | list | `Updates.tsx` | ✅ list (note: `upIn/upPop` are the Top-users modal animations — ported with TopUsers) |
 | ATH toast/chip | `cardAth/athglow/athspark` | — | ⚠️ §3: only on real ATH event ❌ not-yet |
 
 ## 4. Other views
@@ -68,9 +68,9 @@ v8 line refs are into `design/cour-v8.html`. App refs are into `app/`.
 App `public/v8.css` has **114 / 125** v8 keyframes. Missing 11:
 | keyframe | used by | close? |
 |---|---|---|
-| `mrPop` | Top Movers row pop | ❌ not-yet (real movers) |
-| `tuBob` `tuGlow` `tuSheen` | Top traders hover/sheen | ❌ not-yet |
-| `upIn` `upPop` | Updates enter | ❌ not-yet |
+| `mrPop` | end-of-page Oink run (home, desktop) | ✅ `public/end-run.js` (verbatim v8) |
+| `tuBob` `tuGlow` `tuSheen` | Top users podium | ✅ TopUsers |
+| `upIn` `upPop` | Top users modals | ✅ TopUsers |
 | `ocBeam` `ocFloat` `ocGlow` `ocSpin` `ocTw` | Oink Collection | ⚠️ §4 Coming-soon page — low priority |
 
 ## Open items to close (priority)
@@ -87,3 +87,11 @@ App `public/v8.css` has **114 / 125** v8 keyframes. Missing 11:
 excluded `oink-ava.js` by name; `.js` wasn't in the extension exclusion) → "Unexpected token '<'"
 and the mascot/sound scripts were dead on the live site. Fixed by excluding `.js/.mjs/.css` from
 middleware (commit 04dca76). Verified: all three serve `application/javascript`, mascot + sound live.
+
+## 2026-12-11 — remaining items closed
+- Tour, live toasts (real events), Top users podium/modals, end-of-page Oink run: ported (see rows above).
+- **Parity bug found + fixed:** `.navbar` was rendered inside the scaled `#stage`, so its
+  `position:fixed` pinned to the stage bottom (y≈2826 at 1920) instead of the viewport (v8: y=990).
+  Moved to a body child like v8 → desktop bottom nav floats again (measured identical to v8).
+- Favicon (v8 data-URI icon) added — first visits logged a 404.
+- Still out of scope by design: Oink Collection anims (`oc*`, page is Coming soon), ATH chip (needs a real ATH event feed).

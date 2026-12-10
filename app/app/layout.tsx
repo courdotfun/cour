@@ -5,6 +5,8 @@ import "@/styles/globals.css";
 import { Header } from "@/components/shell/Header";
 import { ThemeScript } from "@/components/shell/ThemeScript";
 import { StageFit } from "@/components/shell/StageFit";
+import { LiveToasts } from "@/components/shell/LiveToasts";
+import { OnboardingTour } from "@/components/shell/OnboardingTour";
 import { BottomNav } from "@/components/shell/BottomNav";
 import { RiskGate } from "@/components/shell/RiskGate";
 import { HashRedirect } from "@/components/shell/HashRedirect";
@@ -45,9 +47,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <div id="stage">
           <Header />
           <main>{children}</main>
-          <BottomNav />
         </div>
+        {/* Body child like v8 (.navbar's position:fixed must not sit inside the scaled #stage,
+            or it pins to the stage bottom instead of floating at the viewport bottom). */}
+        <BottomNav />
         <StageFit />
+        <LiveToasts />
+        <OnboardingTour />
         {/* Default token-avatar "Oink" look — dresses un-logo'd `.ava` after hydration,
             exactly like design/cour-v8.html. Not the user-owned Oink Collection. */}
         <Script src="/oink-ava.js" strategy="afterInteractive" nonce={nonce} />
@@ -56,6 +62,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Oink support mascot + chat (bubble greeting). Markup ported from v8; all
             answer content rewritten for accuracy — see docs/FRONTEND_CHANGES.md. */}
         <Script src="/oink-mascot.js" strategy="afterInteractive" nonce={nonce} />
+        {/* v8 end-of-page "Oink run" strip on Home (decorative; verbatim, see public/end-run.js). */}
+        <Script src="/end-run.js" strategy="afterInteractive" nonce={nonce} />
         <RiskGate />
         <WalletModal />
         <ScanModal />

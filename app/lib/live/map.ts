@@ -89,6 +89,8 @@ function changeAndSpark(candles: CandleRow[] | null, lastUsd: number | null): { 
 
 function pairSymbol(t: TokenRow): string {
   // Pair asset symbol from the chain registry (never a hardcoded fallback symbol).
+  // Defensive: a malformed indexer row must never take the whole page down.
+  if (!t.stock) return (t as any).stockSymbol ?? "—";
   const sym = findPairAsset((t as any).chainId ?? DEFAULT_CHAIN_ID, t.stock)?.symbol;
   return sym ?? (t as any).stockSymbol ?? `${t.stock.slice(0, 6)}…`;
 }
