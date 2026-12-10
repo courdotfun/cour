@@ -19,6 +19,37 @@ start **(b)+B — multi-chain HyperIndex indexer**. Read `CLAUDE.md` first (buil
 - Next: 24h gate → stop Ponder service + delete `monitor/src/lagStopgap.ts`; then (later) the
   remaining app wiring of buy/sell UI onto `lib/features/trade.ts` (already guarded).
 
+## 000. UPDATE 2026-12-10 (evening) — rules + open work
+- **RULE: upgrade HyperSync to Starter BEFORE activating Elysium (or any 2nd chain).** The Free
+  quota (15k units/60 s, 1k per query ≈ 15 q/min) is shared by every chain and every tool using
+  `ENVIO_API_TOKEN`; Robinhood alone already uses ~7.6 q/min with `block_throttle: 150`.
+- Done: cour.fun = HEAD 86a29a7 (verified /api/version); rehearsal schemas hxr/hxr2 DROPPED
+  (hx1, cour13, hx_ops, ponder_rpc_cache_1 untouched; temp TCP proxy deleted). 24h gate scheduled.
+- **OPEN (priority):** audit 2026-12-10 — UI wiring status:
+  launch ✅ (CreateForm) · send ✅ (WalletModal) · **buy/buyWithETH/sell ❌** (OrderPanel is
+  visual-only; `lib/features/trade.ts` imported nowhere) · **claim/claimHolder/executeBuyback ❌**
+  (`lib/features/claims.ts` has no UI). Plan:
+  1. `lib/features/quote.ts`: curve → `router.quoteBuy/quoteSell`; graduated → v4 Quoter
+     0x8dC178EFb8111bb0973dd9d722ebEFF267C98f94 `quoteExactInputSingle` with PoolKey
+     {sorted currencies, fee 0, tickSpacing 60, hooks COURHook}; buyWithETH → v3 QuoterV2
+     0x33e885eD0eC9BF04EcFB19341582AAdCB4c8A9E7 `quoteExactInput(router.ethInPath(stock))` then curve/pool.
+     Add both quoters to registry `extra`.
+  2. Wire OrderPanel: balances, 25/50/75/Max, pay ETH|pair asset, sell → receives pair asset only
+     (router.sell is exact-input; relabel "Amount to sell"), slippage 1% + 20-min deadline, ERC-20
+     approve (router has NO Permit2/permit path — contracts frozen), guardAction, status + explorer
+     link + TxTarget. Limit tab = "Coming soon" (out of scope). Remove fake "1 ETH = $3200".
+     Stock pages (StockView reuses OrderPanel) = honest "coming soon" unless stockswap paths fixed
+     (swapEthForStock uses a hardcoded 0.3% single hop — wrong for NVDA).
+  3. Token page: on-chain fallback in `lib/server/token.ts` when the indexer lacks the token
+     (needed for fresh launches and for fork e2e); creator-fee claim (`creatorOwed`), holder claim
+     (`pendingHolder`, HOLDERS mode) and executeBuyback (`buybackOwed`, fee recipient only, modes
+     2/3) on the token page + v8 profile "Created" cf-panel.
+  4. E2E: Playwright + injected EIP-1193/6963 wallet (node-side viem key) against an anvil fork of
+     4663 (NEXT_PUBLIC_RPC_URL/RPC_URL → anvil). Fork-only: impersonate the Safe to allowlist the
+     test account (local state, NOT a Safe tx). Flow: connect → SIWE on 4663 → buy (NVDA + ETH) →
+     sell → launch (mode CREATOR) → buy → claim creator fees.
+  5. Then smoke cour.fun (Chrome + Edge, 1920 & 390, 0 console errors).
+
 ## 0. TL;DR of where we are
 - Contracts are **live on Robinhood Chain (4663)**, frozen (tag `audit-freeze-v1`), owner =
   **Safe 2-of-3**, **launch allowlist still ON** (invite-only; only the deployer can launch).
