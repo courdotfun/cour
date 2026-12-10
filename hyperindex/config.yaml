@@ -93,8 +93,11 @@ chains:
       - name: COURToken
 
   # ---------------------------------------------------------------- Elysium (PREPARED, INACTIVE)
-  # COUR is NOT deployed on Elysium yet. Flip `skip: false` and add the contract
-  # addresses only after the add-a-chain checklist in docs/MULTICHAIN.md passes.
+  # COUR is NOT deployed on Elysium yet (docs/ELYSIUM_DEPLOY_PLAN.md). To activate after the
+  # deploy: start_block = the factory deploy block from deployments/99901.json, add the same
+  # contracts list as 4663 with the Elysium addresses (PoolManager official:
+  # 0xe2e105d3f7209a9da11f83ccf3e7398a753823f1), a block_throttle for the HyperSync budget (the
+  # quota is SHARED with 4663 — upgrade to Starter first), then set skip: false.
   - id: 99901
     skip: true
     start_block: 0

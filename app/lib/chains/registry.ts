@@ -28,7 +28,7 @@ export interface CourContracts {
 export interface PriceSource {
   kind: "v3-twap";
   pool: Hex;
-  quote: "USDG" | "WETH";
+  quote: "USDG" | "USDC" | "WETH";
   quoteDecimals: number;
   feeTier: number;
 }
@@ -110,17 +110,39 @@ export const CHAINS: readonly ChainConfig[] = [
     },
   },
   {
+    // Kinetiq's Elysium (Arbitrum Orbit L2 settling to HyperEVM; gas = HYPE). Facts verified
+    // on-chain 2026-12-11 — see docs/ELYSIUM_DEPLOY_PLAN.md. COUR is NOT deployed here:
+    // contracts stay null and the chain inactive until the user decides to deploy.
     id: 99901,
     key: "elysium",
     name: "Elysium",
     tagline: "Coming soon",
     active: false,
-    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
-    rpcUrl: "",
-    explorer: { name: "Elysium Explorer", url: "" },
-    contracts: null, // not deployed — see docs/MULTICHAIN.md
-    pairAssets: [],
-    extra: {},
+    nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
+    rpcUrl: "https://rpc.elysium.kinetiq.xyz",
+    explorer: { name: "Elysium Explorer", url: "https://elysium.kinetiq.xyz/explorer" },
+    contracts: null, // not deployed — see docs/ELYSIUM_DEPLOY_PLAN.md
+    // Only candidate with an on-chain USD price source (WHYPE/USDC v3 0.05%). Not launchable
+    // until deployed + allowlisted on Elysium's factory.
+    pairAssets: [
+      {
+        symbol: "WHYPE",
+        name: "Wrapped HYPE",
+        address: "0xba876237b0f021a6c6d852d6c26e107997cc5e81",
+        decimals: 18,
+        kind: "stock",
+        launchable: false,
+        price: { kind: "v3-twap", pool: "0xda1d723b149736fd1d33373d5596612070c9efbc", quote: "USDC", quoteDecimals: 6, feeTier: 500 },
+      },
+    ],
+    extra: {
+      usdg: "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65", // USDC (USD-stable role)
+      weth: "0xba876237b0f021a6c6d852d6c26e107997cc5e81", // WHYPE (wrapped-native role)
+      v3SwapRouter02: "0x2d01411773c8c24805306e89a41f7855c3c4fe65",
+      v3QuoterV2: "0x204faca1764b154221e35c0d20abb3c525710498",
+      v4Quoter: "0x379f556c5a748bd7cc9baf0f7a344094ac1814f5",
+      v4StateView: "0x27ed73ae0652fdcf71d6793412a7525f32be9dfe",
+    },
   },
 ];
 

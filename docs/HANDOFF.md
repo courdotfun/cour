@@ -5,6 +5,43 @@ start **(b)+B — multi-chain HyperIndex indexer**. Read `CLAUDE.md` first (buil
 
 ---
 
+## 000. UPDATE 2026-12-11 — trading live, parity closed, Elysium researched
+**Rules (unchanged):** no domain moves, no mainnet Safe txs without the user. **Upgrade HyperSync to
+Starter BEFORE activating Elysium or any 2nd chain** — the Free quota (15k units/60 s, 1k/query ≈ 15
+q/min) is shared by every chain and tool using `ENVIO_API_TOKEN`; Robinhood alone uses ~7.6 q/min.
+
+**A — trading (live on cour.fun):** order panel wired to COURRouter (buy w/ pair asset, buyWithETH, sell →
+pair asset; on-chain quotes curve/v4/v3 with fee, anti-snipe tax, price impact, min received; slippage,
+20-min deadline, ERC-20 approve — the frozen router has no Permit2 path; network guard + per-network SIWE;
+tx status + robin.etherscan.io link). Claims UI (`FeeCard`) on token page + profile: claim, claimHolder,
+executeBuyback (simulated first). Token page falls back to chain reads. Fake numbers removed (1 ETH=$3200,
+MSFT route, Liquidity $0, lifetime volume labelled 24h, Pair ETH). **Wallet E2E: 11/11 PASS Chrome+Edge**
+(`docs/E2E_WALLET.md`, anvil fork 4663). **Prod smoke 32/32 PASS** (`app/test/smoke-prod.mjs`; this
+machine egresses from a geo-blocked region → run with `SMOKE_CRAWLER_UA=1`).
+**B — Vercel:** one project only (`cour-app`); `frontend` git link removed then project deleted.
+Rollback = previous cour-app deployment (`vercel rollback`, see GO_LIVE §8.1).
+**C — v8 parity:** tour, live toasts (real events only), Top users podium/modals, end-of-page Oink run,
+favicon; **navbar fixed-position bug fixed** (was inside the scaled #stage).
+**D — Elysium:** `docs/ELYSIUM_DEPLOY_PLAN.md`. v4 is there (no contract change needed) but only WHYPE is
+usable as pair asset and its reference pool is thin (~$5.6K real vs $155.8K "virtual" that passes our
+guard). Prepared: `script/config/elysium.json`, chain-parameterised `01_DeployCore`, generic
+`02b_ConfigurePairAsset`, registry + indexer entries (inactive). Nothing deployed.
+
+**Deploy sources (checked 2026-12-11):**
+| Platform | Service / project | Source | Auto-build on push? |
+|---|---|---|---|
+| Vercel | `cour-app` (root `app/`) | GitHub `courdotfun/cour` master | yes (only Vercel status on commits) |
+| Vercel | `frontend` | — | **deleted** (was the "20× failed" source) |
+| Railway | `hyperindex` | CLI `railway up` from `hyperindex/` | no (not repo-linked) |
+| Railway | `indexer` (Ponder) | CLI | no — its FAILED deploys were healthcheck failures, not pushes; stopped at the 24h gate |
+| Railway | `monitor` | CLI | no |
+| Railway | `Postgres`, `app-db` | Docker image | no |
+| Railway | `hx-rehearsal` | — | empty (deployment removed) — delete in UI (project token can't) |
+
+**Pending / scheduled (session-only crons):** 24h gate 11 Dec 19:47 WIB (stop Ponder + remove stopgap
+if stable) → 20:23 WIB deploy hyperindex (`/top-users?window=24h` + Elysium prep, committed).
+App-side for Elysium later: "wrap HYPE → WHYPE then buy" step (router can't buyWithETH a wrapped-native pair).
+
 ## 00. UPDATE 2026-12-10 (later the same day) — (b)+B DONE, 24h gate running
 - **HyperIndex live** (`hyperindex/`, Railway service `hyperindex` id `4dd307b4-eb75-4b3f-9f6c-f440a3f96418`,
   https://hyperindex-production-11670b70.up.railway.app, schema `hx1`). **cour.fun reads it**

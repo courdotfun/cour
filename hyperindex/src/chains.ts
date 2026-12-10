@@ -54,8 +54,10 @@ export const CHAINS: Record<number, ChainCfg> = {
     priceReader: ov("ENVIO_PRICE_READER_4663", "0xf7c914e7b7580a7653dcc3b7574bf041f615e359"),
     poolManager: "0x8366a39cc670b4001a1121b8f6a443a643e40951",
   },
-  // Elysium — PREPARED, NOT ACTIVE. COUR is not deployed there yet; addresses are TBD
-  // (zero) until the add-a-chain prerequisite check in docs/MULTICHAIN.md passes.
+  // Elysium — PREPARED, NOT ACTIVE. COUR is not deployed there yet; COUR addresses stay zero
+  // until deployment (docs/ELYSIUM_DEPLOY_PLAN.md). Uniswap v4 PoolManager on Elysium (official):
+  // 0xe2e105d3f7209a9da11f83ccf3e7398a753823f1 — fill poolManager + the rest from
+  // deployments/99901.json after the deploy, set active: true, and flip config.yaml skip:false.
   99901: {
     id: 99901,
     key: "elysium",
@@ -64,6 +66,7 @@ export const CHAINS: Record<number, ChainCfg> = {
     startBlock: 0,
     hypersyncUrl: "https://elysium.hypersync.xyz",
     rpcEnv: "ENVIO_RPC_URL_99901",
+    publicRpc: "https://rpc.elysium.kinetiq.xyz",
     factory: ZERO,
     feeVault: ZERO,
     hook: ZERO,

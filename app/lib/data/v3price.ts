@@ -103,7 +103,7 @@ function priceInQuote(mt: number, e: StockEntry, stockIsToken0: boolean): number
 
 /** USD per whole stock from the quote price. USDG ≈ $1; WETH not yet wired → null. */
 function quoteToUsd(priceQuote: number, e: StockEntry): number | null {
-  if (e.quote === "USDG") return priceQuote;
+  if (e.quote === "USDG" || e.quote === "USDC") return priceQuote; // USD stables ≈ $1
   // WETH-quoted stocks need WETH/USD (wethUsdgPool); no such stock in the registry
   // today, so return null rather than guess.
   return null;

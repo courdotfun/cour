@@ -12,7 +12,7 @@ import type { Hex } from "@/lib/data/types";
 import { activeChains } from "@/lib/chains/registry";
 import { STOCK_LOGOS } from "@/lib/stocks";
 
-export type Quote = "USDG" | "WETH";
+export type Quote = "USDG" | "USDC" | "WETH";
 
 export interface StockEntry {
   /** network the stock token (pair asset) lives on */
@@ -28,7 +28,7 @@ export interface StockEntry {
 }
 
 // USDG = 6 decimals, WETH = 18 (CHAIN_FACTS.md).
-export const QUOTE_DECIMALS: Record<Quote, number> = { USDG: 6, WETH: 18 };
+export const QUOTE_DECIMALS: Record<Quote, number> = { USDG: 6, USDC: 6, WETH: 18 };
 
 // Derived from the chain registry (lib/chains/registry.ts): every pair asset of every
 // LIVE chain with an on-chain price source. Add assets there, not here.

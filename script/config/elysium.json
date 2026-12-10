@@ -1,0 +1,50 @@
+{
+  "chainId": 99901,
+  "status": "DRAFT — prepared 2026-12-11, NOT deployed. See docs/ELYSIUM_DEPLOY_PLAN.md before any use.",
+  "rpc": "https://rpc.elysium.kinetiq.xyz",
+  "explorer": "https://elysium.kinetiq.xyz/explorer",
+  "explorerApi": "https://elysium.kinetiq.xyz/explorer/api",
+  "hypersync": "https://elysium.hypersync.xyz",
+  "nativeSymbol": "HYPE",
+  "source": "Uniswap/contracts deployments/99901.md (official); every address below has bytecode on chain (checked 2026-12-11)",
+  "poolManager": "0xe2e105d3f7209a9da11f83ccf3e7398a753823f1",
+  "positionManager": "0x1d1c51b9d07fd27d36412a2b66cc23d19eb3e518",
+  "stateView": "0x27ed73ae0652fdcf71d6793412a7525f32be9dfe",
+  "v4Quoter": "0x379f556c5a748bd7cc9baf0f7a344094ac1814f5",
+  "universalRouter": "0xa13f7611115752deb2b13813bdde16a5073e4b45",
+  "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+  "v3Factory": "0x1707327f626496a7b5b3872e7e4d2879df7d7a9f",
+  "v3NonfungiblePositionManager": "0xf025e0fe9e331a0ef05c2ad3c4e9c64b625cda6f",
+  "v3SwapRouter02": "0x2d01411773c8c24805306e89a41f7855c3c4fe65",
+  "v3QuoterV2": "0x204faca1764b154221e35c0d20abb3c525710498",
+  "multicall3": "0xcA11bde05977b3631167028862bE2a173976CA11",
+  "weth": "0xba876237b0f021a6c6d852d6c26e107997cc5e81",
+  "wethNote": "WHYPE (wrapped HYPE, 18 dec) plays the 'weth' role in COURPriceReader/COURRouter",
+  "usdg": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+  "usdgNote": "USDC (6 dec) plays the 'usdg' USD-stable role",
+  "wethUsdgPool": "0xda1d723b149736fd1d33373d5596612070c9efbc",
+  "wethUsdgFee": 500,
+  "pairAsset": {
+    "symbol": "WHYPE",
+    "address": "0xba876237b0f021a6c6d852d6c26e107997cc5e81",
+    "decimals": 18,
+    "refPool": "0xda1d723b149736fd1d33373d5596612070c9efbc",
+    "refKind": 1,
+    "ethInPath": "0x",
+    "note": "Only usable pair asset found. ethInPath is empty: the pair IS the wrapped native, so the frozen router's buyWithETH cannot route it — users wrap HYPE->WHYPE then buy (app must do the wrap step)."
+  },
+  "launchParams": {
+    "startMcUsd": 4000,
+    "gradMcUsd": 60000,
+    "minRefLiqUsd": 50000,
+    "note": "Same as Robinhood production. WARNING: refLiquidityUsd uses in-range VIRTUAL reserves (~$155.8K for the WHYPE/USDC pool) while the pool's REAL balances are ~$5.6K — the guard passes but real depth is thin. User decision."
+  },
+  "safe141": {
+    "singleton": "0x41675C099F32341bf84BFc5382aF534df5C7461a",
+    "singletonL2": "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762",
+    "proxyFactory": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
+    "fallbackHandler": "0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99",
+    "multiSendCallOnly": "0x9641d764fc13c8B624c04430C7356C1C7C8102e2"
+  },
+  "create2Deployer": "0x4e59b44847b379578588920cA78FbF26c0B4956C"
+}
