@@ -1,0 +1,25 @@
+{
+  "name": "cour-hyperindex",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.15.0" },
+  "scripts": {
+    "codegen": "envio codegen",
+    "typecheck": "tsc --noEmit",
+    "indexer": "envio start",
+    "start": "node server/start.mjs",
+    "api": "node server/api.mjs",
+    "compare": "node scripts/compare.mjs"
+  },
+  "dependencies": {
+    "envio": "3.19.0",
+    "viem": "2.57.16",
+    "hono": "4.13.16",
+    "@hono/node-server": "2.1.9",
+    "pg": "8.23.1",
+    "typescript": "5.9.3"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2"
+  }
+}

@@ -1,0 +1,102 @@
+# yaml-language-server: $schema=./node_modules/envio/evm.schema.json
+# COUR — Envio HyperIndex (multi-chain). Replaces the Ponder indexer (indexer/).
+# Data source: HyperSync (block data inline → no per-block getBlock, the Ponder
+# realtime bottleneck — see docs/INDEXER_LAG.md). Token: ENVIO_API_TOKEN (runtime env).
+name: cour-hyperindex
+description: COUR launchpad indexer — Robinhood Chain (active), Elysium (prepared)
+
+# Every entity is per-chain: tables get a composite (id, chain_id) primary key, so the
+# same token address on two chains is two rows. `chainId` is therefore on EVERY entity.
+disable_default_cross_chain: true
+address_format: lowercase
+rollback_on_reorg: true
+storage:
+  postgres:
+    column_name_format: snake_case
+
+# tx hash is needed for trade/fee/claim ids (txHash-logIndex, Ponder-compatible).
+field_selection:
+  transaction_fields:
+    - hash
+
+contracts:
+  - name: COURFactory
+    events:
+      - event: "TokenLaunched(address indexed token, address indexed curve, address indexed creator, address stock, uint16 creatorFeeBps, uint8 creatorMode, address feeRecipient, uint256 startPriceX, string metadataURI)"
+      - event: "Graduated(address indexed token, bytes32 indexed poolId, uint256 tokenLiquidity, uint256 stockLiquidity, uint256 positionId)"
+      - event: "StockSet(address indexed stock, bool allowed, address refPool, uint8 refKind)"
+      - event: "LaunchParamsSet(uint256 startMcUsd, uint256 gradMcUsd, uint256 minRefLiqUsd, uint256 launchFee)"
+      - event: "LaunchesPausedSet(bool paused)"
+      - event: "LaunchAllowlistSet(address indexed account, bool allowed)"
+      - event: "LaunchAllowlistEnabledSet(bool enabled)"
+  - name: COURFeeVault
+    events:
+      - event: "FeeTaken(address indexed token, address indexed payer, uint256 stockFee, uint256 toCreatorSide, uint256 toPlatform)"
+      - event: "FeeClaimed(address indexed token, address indexed recipient, uint256 amount)"
+      - event: "HolderClaimed(address indexed token, address indexed holder, uint256 amount)"
+      - event: "PlatformClaimed(address indexed stock, address indexed treasury, uint256 amount)"
+      - event: "BuybackExecuted(address indexed token, uint256 stockIn, uint256 tokensOut, bool burned)"
+      - event: "FeeRecipientChanged(address indexed token, address indexed oldRecipient, address indexed newRecipient)"
+      - event: "TreasurySet(address indexed treasury)"
+  - name: COURHook
+    events:
+      - event: "FeeTaken(address indexed token, address indexed payer, uint256 stockFee, uint256 toCreatorSide, uint256 toPlatform)"
+  - name: COURRouter
+    events:
+      - event: "EthInPathSet(address indexed stock, bytes path)"
+  # Dynamic (registered from TokenLaunched via contractRegister) — no static address.
+  - name: COURCurve
+    events:
+      - event: "CurveTrade(address indexed token, address indexed trader, bool isBuy, uint256 stockAmount, uint256 tokenAmount, uint256 fee, uint256 tax, uint256 vS, uint256 vT)"
+  - name: COURToken
+    events:
+      - event: "Transfer(address indexed from, address indexed to, uint256 value)"
+  # v4 PoolManager — topic-filtered to COUR pool ids only (see src/poolIds.ts).
+  - name: PoolManager
+    events:
+      - event: "Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)"
+      - event: "ModifyLiquidity(bytes32 indexed id, address indexed sender, int24 tickLower, int24 tickUpper, int256 liquidityDelta, bytes32 salt)"
+      - event: "Initialize(bytes32 indexed id, address indexed currency0, address indexed currency1, uint24 fee, int24 tickSpacing, address hooks, uint160 sqrtPriceX96, int24 tick)"
+
+chains:
+  # ---------------------------------------------------------------- Robinhood Chain (ACTIVE)
+  - id: 4663
+    # Address/start-block overrides exist ONLY for rehearsals against an old (paused)
+    # deployment — production never sets them. Keep in sync with src/chains.ts.
+    start_block: ${ENVIO_START_BLOCK_4663:-106215255}
+    hypersync_config:
+      url: https://robinhood.hypersync.xyz
+    # HyperSync Free tier = 15,000 cost units / 60 s and every /query costs 1,000 → ~15
+    # queries/min (measured from x-ratelimit-* headers, 2026-12-10). Unthrottled, realtime
+    # fires a query per new block (~10/s) → 429 → ~60 s wait → 0–60 s sawtooth lag. Fetching
+    # every ~150 blocks (~15 s, 2 partitions → ~8 queries/min) keeps us under budget:
+    # steady ~5–25 s lag (100 was measured too tight: 13.4 q/min, still 429ing). On a paid tier
+    # (Starter+) lower this (e.g. 10) or remove it. Override: ENVIO_BLOCK_THROTTLE_4663.
+    block_throttle: ${ENVIO_BLOCK_THROTTLE_4663:-150}
+    # Alchemy as a fallback data source (takes over if HyperSync stalls). Optional:
+    # an empty URL is skipped (v3.14.1+).
+    rpc:
+      - url: ${ENVIO_FALLBACK_RPC_URL_4663:-}
+        for: fallback
+    contracts:
+      - name: COURFactory
+        address: "${ENVIO_FACTORY_4663:-0x771a90Ff8E9Be8dC9091494D9466C35D162c0f4C}"
+      - name: COURFeeVault
+        address: "${ENVIO_FEE_VAULT_4663:-0x69263a34BebDeF24Db3384bfdf9c52794B3a0C76}"
+      - name: COURHook
+        address: "${ENVIO_HOOK_4663:-0xD516b7F1F5F8556b731c5eaA1F0B0E19b080A0CC}"
+      - name: COURRouter
+        address: "${ENVIO_ROUTER_4663:-0x835Afd54F9BA20b18b6807B44886123E85A586f9}"
+      - name: PoolManager
+        address: "0x8366a39CC670B4001A1121B8F6A443A643e40951"
+      - name: COURCurve
+      - name: COURToken
+
+  # ---------------------------------------------------------------- Elysium (PREPARED, INACTIVE)
+  # COUR is NOT deployed on Elysium yet. Flip `skip: false` and add the contract
+  # addresses only after the add-a-chain checklist in docs/MULTICHAIN.md passes.
+  - id: 99901
+    skip: true
+    start_block: 0
+    hypersync_config:
+      url: https://elysium.hypersync.xyz

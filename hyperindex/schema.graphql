@@ -1,0 +1,176 @@
+# COUR HyperIndex schema — ported 1:1 from indexer/ponder.schema.ts.
+# config.yaml sets `disable_default_cross_chain: true`, so EVERY entity below is per-chain:
+# HyperIndex adds a `chain_id` column and makes the primary key (id, chain_id).
+# Ids keep the Ponder formats so the REST layer (server/api.ts) returns identical shapes:
+#   Token.id = token address · Trade/FeeEvent/Claim/... id = `${txHash}-${logIndex}`
+#   Candle.id = `${token}-${interval}-${bucketTs}` · Holder.id = `${token}-${address}`
+
+type Token @index(fields: ["graduated", ["progressBps", "DESC"]]) {
+  id: ID! # token address
+  curve: String!
+  name: String
+  symbol: String
+  metadataURI: String
+  creator: String! @index
+  stock: String!
+  stockDecimals: Int!
+  feeBps: Int!
+  mode: Int!
+  feeRecipient: String
+  startPriceX: BigInt!
+  launchedAt: Int! @index
+  launchBlock: Int!
+  graduated: Boolean! @index
+  graduatedAt: Int
+  poolId: String
+  positionId: BigInt
+  vS: BigInt!
+  vT: BigInt!
+  vT0: BigInt!
+  vTStop: BigInt!
+  progressBps: Int!
+  lastPriceStock: Float!
+  lastPriceUsd: Float
+  volumeStock: Float!
+  volumeUsd: Float! @index
+  tradeCount: Int!
+  lastTradeAt: Int @index
+}
+
+type Pool {
+  id: ID! # v4 poolId (bytes32)
+  token: String!
+  stock: String!
+  tokenIsCurrency0: Boolean!
+}
+
+type Trade @index(fields: ["token", ["ts", "DESC"]]) {
+  id: ID!
+  token: String!
+  source: String! # "curve" | "pool"
+  side: String! # "buy" | "sell"
+  trader: String! @index
+  stockAmount: BigInt!
+  tokenAmount: BigInt!
+  fee: BigInt!
+  tax: BigInt!
+  priceStock: Float!
+  priceUsd: Float
+  vS: BigInt
+  vT: BigInt
+  txHash: String!
+  logIndex: Int!
+  ts: Int! @index
+  block: Int!
+}
+
+type Candle @index(fields: ["token", "interval", ["bucketTs", "DESC"]]) {
+  id: ID!
+  token: String!
+  interval: String! # "1m" | "5m" | "1h" | "1d"
+  bucketTs: Int!
+  openStock: Float!
+  highStock: Float!
+  lowStock: Float!
+  closeStock: Float!
+  openUsd: Float
+  highUsd: Float
+  lowUsd: Float
+  closeUsd: Float
+  volumeStock: Float!
+  volumeUsd: Float!
+  ts: Int!
+}
+
+type Holder @index(fields: ["token", "isExcluded"]) {
+  id: ID!
+  token: String! @index
+  address: String! @index
+  balance: BigInt!
+  isExcluded: Boolean!
+}
+
+type FeeEvent {
+  id: ID!
+  token: String! @index
+  payer: String!
+  stockFee: BigInt!
+  toCreatorSide: BigInt!
+  toPlatform: BigInt!
+  source: String! # "vault" | "hook"
+  txHash: String!
+  logIndex: Int!
+  ts: Int!
+}
+
+type Claim {
+  id: ID!
+  kind: String! # "creator" | "holder" | "platform"
+  token: String @index
+  stock: String
+  recipient: String! @index
+  amount: BigInt!
+  txHash: String!
+  logIndex: Int!
+  ts: Int!
+}
+
+type Buyback {
+  id: ID!
+  token: String!
+  stockIn: BigInt!
+  tokensOut: BigInt!
+  burned: Boolean!
+  txHash: String!
+  ts: Int!
+}
+
+type StockPrice {
+  id: ID! # `${stock}-${bucketTs}`
+  stock: String!
+  priceUsdX18: BigInt!
+  ts: Int!
+}
+
+type Stock {
+  id: ID! # stock (pair asset) address
+  allowed: Boolean!
+  refPool: String
+  refKind: Int
+}
+
+type UserStats {
+  id: ID! # trader address
+  volumeUsd: Float! @index
+  tradeCount: Int!
+  launchCount: Int!
+}
+
+type GlobalStat {
+  id: ID! # always "global" (one row per chain)
+  totalTokens: Int!
+  totalGraduated: Int!
+  totalTrades: Int!
+  totalVolumeUsd: Float!
+}
+
+type PoolLiquidityEvent {
+  id: ID!
+  poolId: String!
+  token: String!
+  sender: String!
+  tickLower: Int!
+  tickUpper: Int!
+  liquidityDelta: BigInt!
+  txHash: String!
+  ts: Int!
+}
+
+type AdminEvent {
+  id: ID!
+  type: String!
+  data: Json
+  txHash: String!
+  ts: Int!
+  block: Int!
+}
