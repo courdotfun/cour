@@ -242,14 +242,25 @@
   }
   var B = window.__V8BRIDGE__;
   B.fmtK = fmtK;
-  B.tokenPx = function (t) { var d = DET[addrOf(t)]; return (d && d.priceUsd) || t.lastPriceUsd || 0; };
+  B.tokenPx = function (t) { if (t && t.stock) return PX[t.tick] || 0; var d = DET[addrOf(t)]; return (d && d.priceUsd) || t.lastPriceUsd || 0; };
   B.tokenDetail = function (t) {
+    if (t && t.stock) return null; // stock page: stockFill() renders real price stats
     var a = addrOf(t), d = DET[a];
     if (!d || Date.now() - (DET_AT[a] || 0) > 15000) fetchDetail(t, function () { CND[a] = {}; refreshOpen(t); });
     return d || null;
   };
   var TF = { "5M": ["5m", 1], "1H": ["1h", 1], "6H": ["1h", 6], "1D": ["1d", 1], "ALL": ["1d", 1] };
   B.tokenCandles = function (t, tf) {
+    if (t && t.stock) {
+      // stock tokens: hourly OHLC from real price snapshots (no per-trade data for stocks yet)
+      var hs = HIST[t.tick] || [], n = tf === "6H" ? 6 : tf === "1D" || tf === "ALL" ? 24 : 1, out = [];
+      for (var i = 1; i < hs.length; i += n) {
+        var g = hs.slice(i, i + n), k = { o: hs[i - 1], c: g[g.length - 1], h: -Infinity, l: Infinity, v: 0 };
+        g.concat([hs[i - 1]]).forEach(function (x) { k.h = Math.max(k.h, x); k.l = Math.min(k.l, x); });
+        out.push(k);
+      }
+      return out;
+    }
     var a = addrOf(t), cfg = TF[tf] || TF["1H"], c = (CND[a] = CND[a] || {});
     if (c[tf]) return c[tf].slice();
     fetch("/api/ix/candles?token=" + a + "&interval=" + cfg[0] + "&limit=500", { cache: "no-store" })
@@ -267,6 +278,7 @@
     return [];
   };
   B.tradesHTML = function (t) {
+    if (t && t.stock) return '<div class="pf-empty">Trade history for stock tokens is coming soon.</div>';
     var d = DET[addrOf(t)];
     if (!d) { B.tokenDetail(t); return '<div class="pf-empty">Loading trades…</div>'; }
     if (!d.trades.length) return '<div class="pf-empty">No trades yet.</div>';
@@ -277,6 +289,7 @@
     }).join("");
   };
   B.holdersHTML = function (t) {
+    if (t && t.stock) return '<div class="pf-empty">Holder list for stock tokens is coming soon.</div>';
     var d = DET[addrOf(t)];
     if (!d) { B.tokenDetail(t); return '<div class="pf-empty">Loading holders…</div>'; }
     if (!d.holders_.length) return '<div class="pf-empty">No holders yet.</div>';
@@ -298,6 +311,17 @@
     if (!C) throw err("Still loading — try again in a second.");
     if (!C.getWallet().address && cur) await C.connect(cur);
     var chainId = o.tok.chainId || CHAIN, token = o.tok.address;
+    if (o.tok.stock) {
+      // stock token ↔ native ETH through Uniswap v3 SwapRouter02 (lib/features/stockswap.ts)
+      var st = null; (D.stocks || []).forEach(function (x) { if (x.sym === o.tok.tick) st = x; });
+      if (!st) throw err("This stock token isn't tradable here yet.");
+      if (o.payKey !== "C:ETH") throw err("Stock tokens trade against ETH here. Choose ETH.");
+      var side = o.side, inRaw = side === "buy" ? C.toRaw(decStr(o.amount, 18), 18) : C.toRaw(decStr(o.tokens, 18), 18);
+      var out = await C.quoteStock(chainId, st.token, side, inRaw);
+      var h = await C.swapStock({ chainId: chainId, stock: st.token, side: side, amountIn: inRaw, minOut: (out * BigInt(10000 - SLIPPAGE_BPS)) / 10000n, onPhase: o.onPhase });
+      try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: st.token, chainId: chainId, hash: h } })); } catch (x) {}
+      return { hash: h, url: C.explorerTxUrl(chainId, h) };
+    }
     var m = await C.loadMarket(chainId, token);
     var pa = C.findPairAsset(chainId, m.stock), pair = pa ? pa.symbol : "";
     var q, hash;

@@ -7102,7 +7102,7 @@ window.eonQR=(function(){
 <script>
 (function(){
   var OV=document.getElementById('lgOv'), T=document.getElementById('lgT'), B=document.getElementById('lgB'), F=document.getElementById('lgF');
-  var KEY='cour-risk-ok-v1';
+  var KEY='cour-risk-ok-v2'; // v2: attestations (decision K5) — everyone re-attests
   var DRAFT='<span class="lg-draft">Draft, pending legal review</span>';
   var DOCS={
     risk:{t:'Risk disclosure', h:'<p><b>Read this before you use COUR.</b></p><ul>'
@@ -7126,9 +7126,11 @@ window.eonQR=(function(){
   function seen(){ try{ return localStorage.getItem(KEY)==='1'; }catch(e){ return false; } }
   function gate(){
     if(seen()) return;
-    var chk=document.createElement('label'); chk.className='lg-chk'; chk.innerHTML='<input type="checkbox" id="lgChk"><span>I understand the risks, I am of legal age, and I will only use COUR where it is allowed for me.</span>';
+    var ATTEST=['I am not a citizen or resident of the United States, and I will not buy stock tokens as one.','I am not located in, or a resident of, a sanctioned country or region.','I understand the risks, I am of legal age, and I am responsible for following the laws of my country.'];
+    var chks=ATTEST.map(function(txt,i){ var l=document.createElement('label'); l.className='lg-chk'; l.innerHTML='<input type="checkbox" id="lgChk'+(i||'')+'"><span>'+txt+'</span>'; return l; });
     var go=btn('Continue',null,function(){ try{ localStorage.setItem(KEY,'1'); }catch(e){} OV.dataset.lock=''; close(); }); go.disabled=true;
-    chk.querySelector('input').onchange=function(){ go.disabled=!this.checked; };
+    chks.forEach(function(l){ l.querySelector('input').onchange=function(){ go.disabled=!chks.every(function(x){ return x.querySelector('input').checked; }); }; });
+    var chk=document.createDocumentFragment(); chks.forEach(function(l){ chk.appendChild(l); });
     var more=btn('Read terms','ghost',function(){ window.lgDoc('terms'); });
     OV.dataset.lock='1';
     open('Welcome to COUR',DOCS.risk.h,[chk,go]);

@@ -81,6 +81,7 @@ light theme, skins, webview fixes) is copied verbatim.
 |---|---|---|
 | `stockFill` stats/about | `Backing: 1:1 share` | row removed |
 | `stockFill` description | "…is a tokenized debt security… tracks the price of the stock 1:1…" | "…is a stock token on <network>. It is not a share: price exposure only, no ownership or voting rights, and it may not be available in every country." |
+| risk popup (`gate()`) | 1 checkbox | 3 attestations (not US person for stock tokens, not sanctioned region, legal age + own laws) — decision K5, key `cour-risk-ok-v2` |
 | risk / legal / stock notes | "debt securities", "issued by licensed partners", "track the real share price", "tokenized asset… no broker" | neutral disclaimer "Stock tokens are not shares…" |
 
 ## Features without a backend → shown exactly, with empty state / "soon" (no fake numbers)
@@ -94,7 +95,7 @@ unlocks, news (unless a feed is configured).
 |---|---|---|---|---|
 | Home | ✅ verbatim | ✅ tokens, stocks (price/24h/history), top users, toasts (indexer events), news (empty: no feed), movers, wallet connect + balances | ✅ 0.02–0.07% at 375/390/768/1024/1440/1920 (data areas masked) | ⏳ owner phone test |
 | Token | ✅ verbatim | ✅ price, stats (holders/24h vol/liquidity), creator (TokenLaunched), real fee, pair, IPFS description, candles (indexer 5m/1h/1d), trades, holders; no simulated ticks/ATH/live rows; order modal → real buy/buyWithETH/sell (fork E2E 6/6), limit/range = coming soon | ✅ 375/768/1024/1440/1920 ≤0.18%; 390 = 1.58% (real price string is longer → timeframe row wraps; same CSS) | ⏳ owner phone test |
-| Stock | — | — | — | — |
+| Stock | ✅ verbatim (`openStock` + `stockFill`) | ✅ real price/24h (v3 TWAP + snapshots), hourly candles from snapshots, neutral copy (no 1:1 / debt-security), buy/sell NVDA↔ETH via v3 SwapRouter02 (fork E2E); trade/holder tabs for stocks = coming soon | ✅ 0.00–0.20% at all 6 widths | ⏳ owner phone test |
 | Create | — | — | — | — |
 | Earn/Pools | — | — | — | — |
 | Profile | — | — | — | — |

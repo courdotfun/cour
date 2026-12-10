@@ -89,7 +89,13 @@ async function order({ side, pay, amount }) {
     await step("open token page (v8)", async () => {
       await page.goto(`${APP}/token/${CSMOKE}`, { waitUntil: "load" });
       await page.waitForFunction(() => document.body.dataset.view === "token" && window.COURChain, null, { timeout: 30_000 });
-      await page.evaluate(() => document.querySelectorAll(".lg-ov.show").forEach((e) => e.classList.remove("show")));
+      await page.waitForSelector("#lgOv.show", { timeout: 10_000 });
+      const boxes = await page.$$("#lgOv .lg-chk input");
+      assert(boxes.length === 3, "risk popup must have 3 attestations, got " + boxes.length);
+      assert(await page.isDisabled("#lgOv .lg-btn"), "Continue must be disabled until all 3 are ticked");
+      for (const b of boxes) await b.check();
+      await page.click("#lgOv .lg-btn:not(.ghost)");
+      await page.waitForSelector("#lgOv.show", { state: "detached", timeout: 5000 }).catch(() => {});
     });
     await step("connect (v8 modal → MetaMask, one click, no signature)", async () => {
       await page.click("header .btn-connect");
@@ -111,6 +117,22 @@ async function order({ side, pay, amount }) {
       const b0 = await bal(CSMOKE), n0 = await bal(deployment.nvda);
       await order({ side: "sell", pay: "S:NVDA", amount: "0.002" });
       assert((await bal(CSMOKE)) < b0 && (await bal(deployment.nvda)) > n0, "sell not reflected");
+    });
+    await step("stock page /stock/NVDA (v8 stockFill, real price)", async () => {
+      await page.goto(`${APP}/stock/NVDA`, { waitUntil: "load" });
+      await page.waitForFunction(() => document.getElementById("token")?.classList.contains("tk-stock") && /^\$\d/.test(document.getElementById("tkPrice")?.textContent || ""), null, { timeout: 30_000 });
+      await page.waitForFunction(() => window.EON_W && window.EON_W.connected, null, { timeout: 20_000 });
+    });
+    await step("buy NVDA with ETH (v3 SwapRouter02)", async () => {
+      const n0 = await bal(deployment.nvda);
+      await order({ side: "buy", pay: "C:ETH", amount: "0.002" });
+      assert((await bal(deployment.nvda)) > n0, "NVDA balance did not increase");
+    });
+    await step("sell NVDA for ETH (v3 SwapRouter02 + unwrap)", async () => {
+      const n0 = await bal(deployment.nvda), e0 = await pc.getBalance({ address: me.address });
+      await order({ side: "sell", pay: "C:ETH", amount: "0.0005" });
+      assert((await bal(deployment.nvda)) < n0, "NVDA balance did not decrease");
+      void e0;
     });
     await step("header shows real balance after trades", async () => {
       const chip = await page.textContent("header .w-chip");

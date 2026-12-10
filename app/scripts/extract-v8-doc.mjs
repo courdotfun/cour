@@ -130,6 +130,16 @@ const SEAMS = [
   // route fee label: v8's simulated dynamic fee → the token's real creator fee (bps from the indexer)
   ["tok-fee-real", `function tokFee(t){ var f=t.creatorFee>0?t.creatorFee/100:(t.cat==='new'?0.01:(t.cat==='trending'?0.006:0.003)); return f*(1+dynX(t.tick))+(marketOpen().open?0:CLOSED_EXTRA); }`,
     `function tokFee(t){ return (t.creatorFee>0?t.creatorFee:0)/100; }`],
+  // ---- K5 risk popup: v8's own gate, with the 3 eligibility attestations (no geo-blocking) ----
+  ["risk-key", `var KEY='cour-risk-ok-v1';`, `var KEY='cour-risk-ok-v2'; // v2: attestations (decision K5) — everyone re-attests`],
+  ["risk-attest", `    var chk=document.createElement('label'); chk.className='lg-chk'; chk.innerHTML='<input type="checkbox" id="lgChk"><span>I understand the risks, I am of legal age, and I will only use COUR where it is allowed for me.</span>';
+    var go=btn('Continue',null,function(){ try{ localStorage.setItem(KEY,'1'); }catch(e){} OV.dataset.lock=''; close(); }); go.disabled=true;
+    chk.querySelector('input').onchange=function(){ go.disabled=!this.checked; };`,
+    `    var ATTEST=['I am not a citizen or resident of the United States, and I will not buy stock tokens as one.','I am not located in, or a resident of, a sanctioned country or region.','I understand the risks, I am of legal age, and I am responsible for following the laws of my country.'];
+    var chks=ATTEST.map(function(txt,i){ var l=document.createElement('label'); l.className='lg-chk'; l.innerHTML='<input type="checkbox" id="lgChk'+(i||'')+'"><span>'+txt+'</span>'; return l; });
+    var go=btn('Continue',null,function(){ try{ localStorage.setItem(KEY,'1'); }catch(e){} OV.dataset.lock=''; close(); }); go.disabled=true;
+    chks.forEach(function(l){ l.querySelector('input').onchange=function(){ go.disabled=!chks.every(function(x){ return x.querySelector('input').checked; }); }; });
+    var chk=document.createDocumentFragment(); chks.forEach(function(l){ chk.appendChild(l); });`],
   // forbidden claims (docs/V8_PORT_MAP.md "Copy changes")
   ["stock-backing-stat", `['Type','Stock token'],['Backing','1:1 share'],`, `['Type','Stock token'],`],
   ["stock-desc", `is a tokenized debt security on '+courNet()+'. It tracks the price of the stock 1:1. It is not a share: no ownership`,
