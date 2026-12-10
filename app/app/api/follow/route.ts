@@ -4,6 +4,7 @@ import { getDb, dbConfigured, schema } from "@/db/client";
 import { getSession } from "@/lib/server/session";
 import { limitOr429 } from "@/lib/server/ratelimit";
 import { normAddr, eqAddr } from "@/lib/util/address";
+import { chainIdFromRequest } from "@/lib/server/chainParam";
 
 export const dynamic = "force-dynamic";
 
@@ -16,23 +17,26 @@ const Body = z.object({
 export async function GET(req: Request) {
   const address = normAddr(new URL(req.url).searchParams.get("address"));
   if (!address) return Response.json({ error: "bad_address" }, { status: 400 });
+  const chainId = chainIdFromRequest(req);
+  if (chainId == null) return Response.json({ error: "bad_chain" }, { status: 400 });
   if (!dbConfigured()) return Response.json({ followers: 0, following: 0, isFollowing: false });
   const db = getDb();
+  const onChain = eq(schema.follows.chainId, chainId);
   const [followers] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(schema.follows)
-    .where(eq(schema.follows.target, address));
+    .where(and(onChain, eq(schema.follows.target, address)));
   const [following] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(schema.follows)
-    .where(eq(schema.follows.follower, address));
+    .where(and(onChain, eq(schema.follows.follower, address)));
   const session = await getSession();
   let isFollowing = false;
   if (session) {
     const rows = await db
       .select({ follower: schema.follows.follower })
       .from(schema.follows)
-      .where(and(eq(schema.follows.follower, session.address.toLowerCase()), eq(schema.follows.target, address)))
+      .where(and(onChain, eq(schema.follows.follower, session.address.toLowerCase()), eq(schema.follows.target, address)))
       .limit(1);
     isFollowing = rows.length > 0;
   }
@@ -53,13 +57,14 @@ export async function POST(req: Request) {
   const follower = session.address.toLowerCase();
   if (eqAddr(follower, target)) return Response.json({ error: "cannot_follow_self" }, { status: 400 });
 
+  const chainId = session.chainId; // follows are per network the session signed on
   const db = getDb();
   if (parsed.data.action === "follow") {
-    await db.insert(schema.follows).values({ follower, target }).onConflictDoNothing();
+    await db.insert(schema.follows).values({ chainId, follower, target }).onConflictDoNothing();
   } else {
     await db
       .delete(schema.follows)
-      .where(and(eq(schema.follows.follower, follower), eq(schema.follows.target, target)));
+      .where(and(eq(schema.follows.chainId, chainId), eq(schema.follows.follower, follower), eq(schema.follows.target, target)));
   }
   return Response.json({ ok: true });
 }

@@ -43,6 +43,7 @@ const V3_POOL_ABI = [
 const DEFAULT_TWAP_WINDOW = 1800; // 30m fallback if PriceReader.twapWindow() is unreadable
 
 export interface StockPrice {
+  chainId: number;
   sym: string;
   name: string;
   token: Hex;
@@ -109,7 +110,7 @@ function quoteToUsd(priceQuote: number, e: StockEntry): number | null {
 }
 
 export async function priceStock(e: StockEntry): Promise<StockPrice> {
-  const out: StockPrice = { sym: e.sym, name: e.name, token: e.token, logo: e.logo, priceUsd: null, chg24h: null, liquid: false };
+  const out: StockPrice = { chainId: e.chainId, sym: e.sym, name: e.name, token: e.token, logo: e.logo, priceUsd: null, chg24h: null, liquid: false };
   try {
     const [token0, liquidity, slot0] = (await Promise.all([
       publicClient.readContract({ address: e.pool, abi: V3_POOL_ABI, functionName: "token0" }),

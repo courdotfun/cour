@@ -2,11 +2,11 @@ import { SiweMessage } from "siwe";
 import { z } from "zod";
 import { takeNonce, createSession } from "@/lib/server/session";
 import { limitOr429 } from "@/lib/server/ratelimit";
+import { isActiveChainId } from "@/lib/chains/registry";
 
 export const dynamic = "force-dynamic";
 
 const Body = z.object({ message: z.string().max(4000), signature: z.string().max(500) });
-const CHAIN_ID = 4663;
 
 export async function POST(req: Request) {
   const rl = limitOr429(req, "auth", 20, 60_000);
@@ -22,9 +22,13 @@ export async function POST(req: Request) {
     const msg = new SiweMessage(parsed.data.message);
     const res = await msg.verify({ signature: parsed.data.signature, nonce: expectedNonce });
     if (!res.success) return Response.json({ error: "verify_failed" }, { status: 401 });
-    if (msg.chainId !== CHAIN_ID) return Response.json({ error: "wrong_chain" }, { status: 401 });
-    await createSession(msg.address);
-    return Response.json({ ok: true, address: msg.address.toLowerCase() });
+    // The session is bound to the network the user signed on; only live COUR chains.
+    if (!isActiveChainId(msg.chainId)) return Response.json({ error: "wrong_chain" }, { status: 401 });
+    // Domain binding: the message must be for this host (anti-phishing replay).
+    const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+    if (host && msg.domain !== host) return Response.json({ error: "wrong_domain" }, { status: 401 });
+    await createSession(msg.address, msg.chainId);
+    return Response.json({ ok: true, address: msg.address.toLowerCase(), chainId: msg.chainId });
   } catch {
     return Response.json({ error: "verify_failed" }, { status: 401 });
   }

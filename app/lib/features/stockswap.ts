@@ -2,13 +2,19 @@
 // Uniswap SwapRouter02 exactInputSingle. Used by the stock pages and by the
 // Launch flow when a user only holds ETH and needs stock for the initial buy.
 import { erc20Abi, swapRouter02Abi } from "../chain/abi";
-import { deployment, extraAddresses } from "../chain/deployment";
-import { publicClient } from "../chain/client";
-import { ensureChain, getWallet, requireWalletClient } from "../chain/wallet";
+import { publicClientFor } from "../chain/client";
+import { requireWalletClient } from "../chain/wallet";
+import { guardAction } from "../chain/guard";
+import { DEFAULT_CHAIN_ID, requireActiveChain } from "../chains/registry";
 import { erc20Allowance } from "../data/onchain";
 import type { Hex } from "../data/types";
 
-const ROUTER = extraAddresses.v3SwapRouter02;
+/** Uniswap SwapRouter02 + WETH for `chainId` (registry `extra`). */
+function swapAddrs(chainId: number): { router: Hex; weth: Hex } {
+  const c = requireActiveChain(chainId);
+  if (!c.extra.v3SwapRouter02 || !c.extra.weth) throw new Error(`Swaps are not available on ${c.name}`);
+  return { router: c.extra.v3SwapRouter02, weth: c.extra.weth };
+}
 const DEFAULT_FEE = 3000; // 0.3% pool tier; adjust per-pool as needed.
 
 function deadlineUnused() {
@@ -26,10 +32,11 @@ export async function swapEthForStock(
   ethIn: bigint,
   amountOutMin: bigint,
   fee = DEFAULT_FEE,
+  chainId: number = DEFAULT_CHAIN_ID,
 ): Promise<StockSwapResult> {
-  const { address } = getWallet();
-  if (!address) throw new Error("Connect a wallet first");
-  await ensureChain();
+  const { router: ROUTER, weth } = swapAddrs(chainId);
+  const publicClient = publicClientFor(chainId);
+  const { address } = await guardAction({ chainId, to: ROUTER, label: "Swap ETH for pair asset" });
   const wc = requireWalletClient();
   const hash = await wc.writeContract({
     address: ROUTER,
@@ -37,7 +44,7 @@ export async function swapEthForStock(
     functionName: "exactInputSingle",
     args: [
       {
-        tokenIn: deployment.weth,
+        tokenIn: weth,
         tokenOut: stock,
         fee,
         recipient: address,
@@ -62,12 +69,14 @@ export async function swapTokenForStock(
   amountIn: bigint,
   amountOutMin: bigint,
   fee = DEFAULT_FEE,
+  chainId: number = DEFAULT_CHAIN_ID,
 ): Promise<StockSwapResult> {
-  const { address } = getWallet();
-  if (!address) throw new Error("Connect a wallet first");
-  const current = await erc20Allowance(tokenIn, address, ROUTER);
+  const { router: ROUTER } = swapAddrs(chainId);
+  const publicClient = publicClientFor(chainId);
+  const g = await guardAction({ chainId, to: tokenIn, label: "Approve token" });
+  const address = g.address;
+  const current = await erc20Allowance(tokenIn, address, ROUTER, chainId);
   if (current < amountIn) {
-    await ensureChain();
     const wc0 = requireWalletClient();
     const ah = await wc0.writeContract({
       address: tokenIn,
@@ -79,7 +88,7 @@ export async function swapTokenForStock(
     });
     await publicClient.waitForTransactionReceipt({ hash: ah });
   }
-  await ensureChain();
+  await guardAction({ chainId, to: ROUTER, label: "Swap for pair asset" });
   const wc = requireWalletClient();
   const hash = await wc.writeContract({
     address: ROUTER,

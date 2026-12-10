@@ -1,6 +1,7 @@
 import "server-only";
 import { createPublicClient, http, type Hex } from "viem";
-import { robinhoodChain } from "@/lib/chain/client";
+import { robinhoodChain, viemChain } from "@/lib/chain/client";
+import { DEFAULT_CHAIN_ID, requireActiveChain } from "@/lib/chains/registry";
 import { indexerJson } from "./indexer";
 
 const RPC =
@@ -18,12 +19,27 @@ const tokenCreatorAbi = [
   { type: "function", name: "creator", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
 ] as const;
 
-/** On-chain creator of a COUR token. Prefers the indexer, falls back to the token contract. */
-export async function getTokenCreator(token: string): Promise<string | null> {
-  const t = await indexerJson<{ creator?: string }>(`/token/${token.toLowerCase()}`);
+/** Server read client for an active chain (RPC_URL_<id> overrides the registry RPC). */
+const serverClients = new Map<number, ReturnType<typeof createPublicClient>>();
+export function serverClientFor(chainId: number) {
+  if (chainId === DEFAULT_CHAIN_ID) return serverClient;
+  const hit = serverClients.get(chainId);
+  if (hit) return hit;
+  const c = requireActiveChain(chainId);
+  const client = createPublicClient({
+    chain: viemChain(chainId),
+    transport: http(process.env[`RPC_URL_${chainId}`] ?? c.rpcUrl, { batch: true }),
+  });
+  serverClients.set(chainId, client);
+  return client;
+}
+
+/** On-chain creator of a COUR token on `chainId`. Prefers the indexer, falls back to the token contract. */
+export async function getTokenCreator(token: string, chainId: number = DEFAULT_CHAIN_ID): Promise<string | null> {
+  const t = await indexerJson<{ creator?: string }>(`/token/${token.toLowerCase()}?chainId=${chainId}`);
   if (t?.creator) return t.creator.toLowerCase();
   try {
-    const c = await serverClient.readContract({
+    const c = await serverClientFor(chainId).readContract({
       address: token as Hex,
       abi: tokenCreatorAbi,
       functionName: "creator",

@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { deployment } from "@/lib/chain/deployment";
+import { parseUnits } from "viem";
+import { DEFAULT_CHAIN_ID, launchablePairAssets } from "@/lib/chains/registry";
+import { TxTarget } from "@/components/chain/TxTarget";
 import { connect, getWallet } from "@/lib/chain/wallet";
 import { isLaunchAllowed } from "@/lib/data/onchain";
 import { createToken, uploadImageToIpfs, uploadMetadata, randomSalt } from "@/lib/features/launch";
@@ -14,7 +16,14 @@ const MODES = [
   { v: 3, label: "Buyback & burn" },
 ];
 
+// Launches go to the header's network (the active chain); the pairing asset list is that
+// chain's launchable pair assets from the registry (today: NVDA on Robinhood Chain).
+const LAUNCH_CHAIN_ID = DEFAULT_CHAIN_ID;
+const PAIRS = launchablePairAssets(LAUNCH_CHAIN_ID);
+
 export function CreateForm() {
+  const [pairIdx, setPairIdx] = useState(0);
+  const pair = PAIRS[pairIdx];
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState("");
   const [tick, setTick] = useState("");
@@ -85,14 +94,14 @@ export function CreateForm() {
         name,
         symbol: tick.replace(/^\$/, ""),
         metadataURI,
-        stock: deployment.nvda as Hex,
+        stock: pair.address as Hex,
         creatorFeeBps: fee * 100,
         creatorMode: mode,
         feeRecipient: addr as Hex,
-        initialBuyStock: initialBuy ? BigInt(Math.floor(parseFloat(initialBuy) * 1e18)) : 0n,
+        initialBuyStock: initialBuy && parseFloat(initialBuy) > 0 ? parseUnits(initialBuy.trim(), pair.decimals) : 0n,
         minInitialTokens: 0n,
         salt: randomSalt(),
-      });
+      }, LAUNCH_CHAIN_ID);
       setPhase(3);
       setResult({ token: res.token });
       setPhase(4);
@@ -109,6 +118,7 @@ export function CreateForm() {
         {steps.map((s, i) => (
           <div key={i} className={`ct-step${i <= phase ? " on" : ""}`} data-s={i}><b /> {s}</div>
         ))}
+        <TxTarget />
       </div>
     );
   }
@@ -172,10 +182,10 @@ export function CreateForm() {
         <div className="ct-stepwrap" data-step="2">
           <div className="field">
             <label>Pair with</label>
-            <select className="ct-select" disabled>
-              <option>NVDA</option>
+            <select className="ct-select" disabled={PAIRS.length < 2} value={pairIdx} onChange={(e) => setPairIdx(Number(e.target.value))}>
+              {PAIRS.map((p, i) => <option key={p.address} value={i}>{p.symbol}</option>)}
             </select>
-            <small style={{ color: "var(--muted)" }}>More stocks coming soon — beta launches pair with NVDA.</small>
+            <small style={{ color: "var(--muted)" }}>More stocks coming soon — beta launches pair with {PAIRS.map((p) => p.symbol).join(", ")}.</small>
           </div>
           <div className="field">
             <label>Fee mode</label>
@@ -184,7 +194,7 @@ export function CreateForm() {
             </select>
           </div>
           <div className="field">
-            <label>Initial buy (NVDA, optional)</label>
+            <label>Initial buy ({pair.symbol}, optional)</label>
             <input value={initialBuy} onChange={(e) => setInitialBuy(e.target.value)} placeholder="0.00" inputMode="decimal" />
           </div>
           <div className="field">

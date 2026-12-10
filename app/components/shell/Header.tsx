@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toggleTheme, nextThemeLabel } from "@/lib/theme";
 import { BRAND_WM } from "./brandLogo";
-import { NET_LOGO_ROBINHOOD } from "./netLogo";
+import { NetworkChip } from "./NetworkChip";
 
 type SearchResults = {
   tokens: { address: string; name?: string | null; symbol?: string | null }[];
@@ -101,11 +101,7 @@ export function Header() {
           <span className="kbd">⌘K</span>
         </div>
         <div className="spacer" />
-        <div className="chain" id="netChip" data-netbtn="" role="button" tabIndex={0} aria-haspopup="menu">
-          <span className="net-ic" id="netIc" data-k="robinhood" dangerouslySetInnerHTML={{ __html: NET_LOGO_ROBINHOOD }} />
-          <span data-net>Robinhood Chain</span>
-          <b className="net-dd">▾</b>
-        </div>
+        <NetworkChip />
         <button className="theme-btn" title="Switch theme" aria-label="Switch theme" onClick={() => { (window as unknown as { eonSfx?: (n: string) => void }).eonSfx?.("theme"); toggleTheme(); setThemeLbl(nextThemeLabel()); }}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="9" />

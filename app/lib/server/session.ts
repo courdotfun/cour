@@ -19,8 +19,16 @@ const base = {
   path: "/",
 };
 
-export async function createSession(address: string): Promise<void> {
-  const token = await new SignJWT({ address: address.toLowerCase() })
+import { DEFAULT_CHAIN_ID } from "@/lib/chains/registry";
+
+export interface Session {
+  address: string;
+  /** The network the wallet signed the SIWE message on. Actions on another chain need a new signature. */
+  chainId: number;
+}
+
+export async function createSession(address: string, chainId: number): Promise<void> {
+  const token = await new SignJWT({ address: address.toLowerCase(), chainId })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
@@ -28,13 +36,15 @@ export async function createSession(address: string): Promise<void> {
   (await cookies()).set(SESSION_COOKIE, token, { ...base, maxAge: 60 * 60 * 24 * 7 });
 }
 
-export async function getSession(): Promise<{ address: string } | null> {
+export async function getSession(): Promise<Session | null> {
   const c = (await cookies()).get(SESSION_COOKIE);
   if (!c) return null;
   try {
     const { payload } = await jwtVerify(c.value, secret());
     const address = typeof payload.address === "string" ? payload.address : null;
-    return address ? { address } : null;
+    // Sessions issued before multi-chain had no chainId; verify enforced 4663 then.
+    const chainId = typeof payload.chainId === "number" ? payload.chainId : DEFAULT_CHAIN_ID;
+    return address ? { address, chainId } : null;
   } catch {
     return null;
   }

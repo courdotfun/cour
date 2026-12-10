@@ -2,9 +2,11 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { isAddress, parseEther, parseUnits } from "viem";
-import { getWallet, requireWalletClient, ensureChain, connect } from "@/lib/chain/wallet";
-import { publicClient } from "@/lib/chain/client";
-import { deployment } from "@/lib/chain/deployment";
+import { getWallet, requireWalletClient, connect } from "@/lib/chain/wallet";
+import { publicClientFor } from "@/lib/chain/client";
+import { guardAction, clearTxTarget } from "@/lib/chain/guard";
+import { DEFAULT_CHAIN_ID, requireActiveChain } from "@/lib/chains/registry";
+import { TxTarget } from "@/components/chain/TxTarget";
 
 const transferAbi = [
   { type: "function", name: "transfer", stateMutability: "nonpayable", inputs: [{ name: "to", type: "address" }, { name: "amount", type: "uint256" }], outputs: [{ type: "bool" }] },
@@ -12,9 +14,13 @@ const transferAbi = [
 import { shortAddr } from "@/lib/ui/format";
 
 type Tab = "receive" | "send" | "swap";
+// The wallet modal acts on the header's network (the active chain). Assets come from the
+// chain registry: native coin + that chain's pair assets.
+const CHAIN_ID = DEFAULT_CHAIN_ID;
+const CHAIN = requireActiveChain(CHAIN_ID);
 const ASSETS = [
-  { sym: "ETH", address: null as string | null, decimals: 18 },
-  { sym: "NVDA", address: deployment.nvda, decimals: 18 },
+  { sym: CHAIN.nativeCurrency.symbol, address: null as string | null, decimals: CHAIN.nativeCurrency.decimals },
+  ...CHAIN.pairAssets.map((a) => ({ sym: a.symbol, address: a.address as string | null, decimals: a.decimals })),
 ];
 
 export function WalletModal() {
@@ -42,7 +48,7 @@ export function WalletModal() {
   }, []);
 
   if (!tab) return null;
-  const close = () => setTab(null);
+  const close = () => { clearTxTarget(); setTab(null); };
   const title = tab === "receive" ? "Receive" : tab === "send" ? "Send" : "Swap";
 
   async function send() {
@@ -52,17 +58,22 @@ export function WalletModal() {
     if (!isFinite(n) || n <= 0) { setMsg("Enter an amount."); return; }
     setBusy(true);
     try {
-      await ensureChain();
-      const wc = requireWalletClient();
-      const from = getWallet().address as `0x${string}`;
       const a = ASSETS[asset];
+      // Network guard: wallet + signed session must be on this chain (prompts if not).
+      const g = await guardAction({
+        chainId: CHAIN_ID,
+        to: (a.address ?? to) as `0x${string}`,
+        label: `Send ${a.sym}`,
+      });
+      const wc = requireWalletClient();
+      const from = g.address;
       let hash: `0x${string}`;
       if (a.address === null) {
         hash = await wc.sendTransaction({ account: from, to: to as `0x${string}`, value: parseEther(amt), chain: null });
       } else {
         hash = await wc.writeContract({ address: a.address as `0x${string}`, abi: transferAbi, functionName: "transfer", args: [to as `0x${string}`, parseUnits(amt, a.decimals)], account: from, chain: null });
       }
-      await publicClient.waitForTransactionReceipt({ hash });
+      await publicClientFor(CHAIN_ID).waitForTransactionReceipt({ hash });
       setMsg(`Sent · ${hash.slice(0, 10)}…`);
       setTo(""); setAmt("");
     } catch (e) {
@@ -93,6 +104,7 @@ export function WalletModal() {
               <div className="ord-in"><input placeholder="0x…" value={to} onChange={(e) => setTo(e.target.value)} /></div>
               <label className="ord-lab">Amount</label>
               <div className="ord-in"><input placeholder="0.0" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} /><span className="ord-unit">{ASSETS[asset].sym}</span></div>
+              <TxTarget />
               {msg && <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 8 }}>{msg}</div>}
               <button className="ord-submit buy" disabled={busy} onClick={send} style={{ marginTop: 10 }}>{busy ? "Sending…" : "Send"}</button>
             </>

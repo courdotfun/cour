@@ -5,6 +5,8 @@ import {
   serial,
   primaryKey,
   index,
+  uniqueIndex,
+  integer,
   bigint,
   doublePrecision,
 } from "drizzle-orm/pg-core";
@@ -13,8 +15,16 @@ import {
 // Postgres instance with the Ponder indexer without colliding.
 export const app = pgSchema("app");
 
-// One profile per address (address stored lowercase, 0x-prefixed).
+// Multi-chain (docs/MULTICHAIN.md): app rows are keyed by (chain_id, address).
+// EXPAND phase: chain_id (default 4663 = Robinhood) + a (chain_id, …) unique index;
+// the old single-chain primary keys stay until a second chain is activated (CONTRACT
+// phase drops them — see docs/MULTICHAIN.md §App DB). Writes always target the
+// (chain_id, …) unique index.
+const CHAIN_DEFAULT = 4663;
+
+// One profile per (chain, address) (address stored lowercase, 0x-prefixed).
 export const profiles = app.table("profiles", {
+  chainId: integer("chain_id").notNull().default(CHAIN_DEFAULT),
   address: text("address").primaryKey(),
   name: text("name"),
   bio: text("bio"),
@@ -24,12 +34,15 @@ export const profiles = app.table("profiles", {
   telegram: text("telegram"),
   discord: text("discord"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-});
+}, (t) => ({
+  chainAddrUq: uniqueIndex("profiles_chain_address_uq").on(t.chainId, t.address),
+}));
 
 // follower follows target (both lowercase addresses).
 export const follows = app.table(
   "follows",
   {
+    chainId: integer("chain_id").notNull().default(CHAIN_DEFAULT),
     follower: text("follower").notNull(),
     target: text("target").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -37,6 +50,7 @@ export const follows = app.table(
   (t) => ({
     pk: primaryKey({ columns: [t.follower, t.target] }),
     targetIdx: index("follows_target_idx").on(t.target),
+    chainUq: uniqueIndex("follows_chain_follower_target_uq").on(t.chainId, t.follower, t.target),
   }),
 );
 
@@ -46,6 +60,7 @@ export const tokenUpdates = app.table(
   "token_updates",
   {
     id: serial("id").primaryKey(),
+    chainId: integer("chain_id").notNull().default(CHAIN_DEFAULT),
     token: text("token").notNull(),
     author: text("author").notNull(),
     title: text("title"),
@@ -54,6 +69,7 @@ export const tokenUpdates = app.table(
   },
   (t) => ({
     tokenIdx: index("token_updates_token_idx").on(t.token),
+    chainTokenIdx: index("token_updates_chain_token_idx").on(t.chainId, t.token),
   }),
 );
 

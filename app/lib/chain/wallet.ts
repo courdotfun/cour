@@ -4,7 +4,8 @@ import {
   type WalletClient,
   type EIP1193Provider,
 } from "viem";
-import { robinhoodChain, CHAIN_ID } from "./client";
+import { viemChain } from "./client";
+import { DEFAULT_CHAIN_ID, requireChain } from "../chains/registry";
 
 // --- EIP-6963 multi-injected provider discovery -----------------------------
 export interface EIP6963ProviderInfo {
@@ -91,20 +92,51 @@ export function getWallet(): WalletState {
   return { ...state };
 }
 
+// Identity-change listeners (network or account changed in the wallet). The auth layer
+// subscribes to invalidate the signed session, which is bound to (wallet, chainId).
+type IdentityChange = { kind: "chain" | "account"; address: `0x${string}` | null; chainId: number | null };
+const identityListeners = new Set<(c: IdentityChange) => void>();
+export function onIdentityChange(cb: (c: IdentityChange) => void): () => void {
+  identityListeners.add(cb);
+  return () => identityListeners.delete(cb);
+}
+function emitIdentity(kind: IdentityChange["kind"]) {
+  for (const l of identityListeners) l({ kind, address: state.address, chainId: state.chainId });
+}
+
+const bound = new WeakSet<object>();
 function bindProviderEvents(provider: EIP1193Provider) {
+  if (bound.has(provider)) return;
+  bound.add(provider);
   provider.on?.("accountsChanged", (accounts: unknown) => {
     const a = (accounts as string[])[0] as `0x${string}` | undefined;
     state.address = a ?? null;
+    if (a && state.provider) state.walletClient = makeWalletClient(state.provider, a, state.chainId);
     if (!a) {
       state.walletClient = null;
       state.provider = null;
     }
     emitState();
+    emitIdentity("account");
   });
   provider.on?.("chainChanged", (cid: unknown) => {
     state.chainId = Number(cid as string);
+    if (state.provider && state.address) state.walletClient = makeWalletClient(state.provider, state.address, state.chainId);
     emitState();
+    emitIdentity("chain");
   });
+}
+
+function makeWalletClient(provider: EIP1193Provider, address: `0x${string}`, chainId: number | null): WalletClient {
+  // Writes always pass `chain: null`; the guard (lib/chain/guard.ts) has already verified
+  // the wallet's live chain matches the action's chain before anything is signed.
+  let chain;
+  try {
+    chain = viemChain(chainId ?? DEFAULT_CHAIN_ID);
+  } catch {
+    chain = viemChain(DEFAULT_CHAIN_ID);
+  }
+  return createWalletClient({ account: address, chain, transport: custom(provider) });
 }
 
 export async function connect(provider: EIP1193Provider): Promise<WalletState> {
@@ -116,11 +148,7 @@ export async function connect(provider: EIP1193Provider): Promise<WalletState> {
   state.address = address;
   state.chainId = Number(chainIdHex);
   state.provider = provider;
-  state.walletClient = createWalletClient({
-    account: address,
-    chain: robinhoodChain,
-    transport: custom(provider),
-  });
+  state.walletClient = makeWalletClient(provider, address, state.chainId);
   bindProviderEvents(provider);
   emitState();
   return { ...state };
@@ -134,29 +162,40 @@ export function disconnect() {
   emitState();
 }
 
-// Prompt the wallet to add / switch to Robinhood Chain.
-export async function ensureChain(): Promise<void> {
+/** The wallet's LIVE chain id (asks the provider; never trusts cached state). */
+export async function walletChainId(): Promise<number | null> {
+  const provider = state.provider;
+  if (!provider) return null;
+  const hex = (await provider.request({ method: "eth_chainId" })) as string;
+  const id = Number(hex);
+  if (id !== state.chainId) {
+    state.chainId = id;
+    emitState();
+  }
+  return id;
+}
+
+// Prompt the wallet to switch to (or add) `chainId`, then VERIFY it actually did.
+export async function ensureChain(chainId: number = DEFAULT_CHAIN_ID): Promise<void> {
   const provider = state.provider;
   if (!provider) throw new Error("No wallet connected");
-  if (state.chainId === CHAIN_ID) return;
-  const hexId = "0x" + CHAIN_ID.toString(16);
+  const target = requireChain(chainId);
+  if ((await walletChainId()) === chainId) return;
+  const hexId = "0x" + chainId.toString(16);
   try {
-    await provider.request({
-      method: "wallet_switchEthereumChain",
-      params: [{ chainId: hexId }],
-    });
+    await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hexId }] });
   } catch (err: any) {
-    // 4902 = chain not added.
-    if (err?.code === 4902) {
+    // 4902 = chain not added to the wallet yet.
+    if (err?.code === 4902 && target.rpcUrl) {
       await provider.request({
         method: "wallet_addEthereumChain",
         params: [
           {
             chainId: hexId,
-            chainName: robinhoodChain.name,
-            nativeCurrency: robinhoodChain.nativeCurrency,
-            rpcUrls: robinhoodChain.rpcUrls.default.http,
-            blockExplorerUrls: [robinhoodChain.blockExplorers!.default.url],
+            chainName: target.name,
+            nativeCurrency: target.nativeCurrency,
+            rpcUrls: [target.rpcUrl],
+            blockExplorerUrls: target.explorer.url ? [target.explorer.url] : undefined,
           },
         ],
       });
@@ -164,8 +203,9 @@ export async function ensureChain(): Promise<void> {
       throw err;
     }
   }
-  state.chainId = CHAIN_ID;
-  emitState();
+  if ((await walletChainId()) !== chainId) {
+    throw new Error(`Your wallet is not on ${target.name}. Switch network in your wallet and try again.`);
+  }
 }
 
 export function requireWalletClient(): WalletClient {

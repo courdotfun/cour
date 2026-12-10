@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb, dbConfigured, schema } from "@/db/client";
 import { getSession } from "@/lib/server/session";
 import { limitOr429 } from "@/lib/server/ratelimit";
 import { normAddr } from "@/lib/util/address";
+import { chainIdFromRequest } from "@/lib/server/chainParam";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +22,15 @@ const Body = z.object({
 export async function GET(req: Request) {
   const address = normAddr(new URL(req.url).searchParams.get("address"));
   if (!address) return Response.json({ error: "bad_address" }, { status: 400 });
+  const chainId = chainIdFromRequest(req);
+  if (chainId == null) return Response.json({ error: "bad_chain" }, { status: 400 });
   if (!dbConfigured()) return Response.json({ profile: null });
   const db = getDb();
-  const rows = await db.select().from(schema.profiles).where(eq(schema.profiles.address, address)).limit(1);
+  const rows = await db
+    .select()
+    .from(schema.profiles)
+    .where(and(eq(schema.profiles.chainId, chainId), eq(schema.profiles.address, address)))
+    .limit(1);
   return Response.json({ profile: rows[0] ?? null });
 }
 
@@ -37,13 +44,22 @@ export async function PUT(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "bad_request", issues: parsed.error.issues }, { status: 400 });
 
+  // Profile rows are per (chain, address): written on the network the session signed on.
   const address = session.address.toLowerCase();
-  const values = { address, ...parsed.data, updatedAt: new Date() };
+  const chainId = session.chainId;
+  const values = { chainId, address, ...parsed.data, updatedAt: new Date() };
   const db = getDb();
   await db
     .insert(schema.profiles)
     .values(values)
-    .onConflictDoUpdate({ target: schema.profiles.address, set: { ...parsed.data, updatedAt: new Date() } });
-  const rows = await db.select().from(schema.profiles).where(eq(schema.profiles.address, address)).limit(1);
+    .onConflictDoUpdate({
+      target: [schema.profiles.chainId, schema.profiles.address],
+      set: { ...parsed.data, updatedAt: new Date() },
+    });
+  const rows = await db
+    .select()
+    .from(schema.profiles)
+    .where(and(eq(schema.profiles.chainId, chainId), eq(schema.profiles.address, address)))
+    .limit(1);
   return Response.json({ ok: true, profile: rows[0] });
 }

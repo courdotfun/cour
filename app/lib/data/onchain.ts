@@ -1,7 +1,7 @@
 // Direct on-chain reads via viem. Used for critical data (prices, quotes,
 // balances, allowlist status) and as a fallback whenever the indexer is
 // unreachable. No fabricated numbers: every value here comes from a contract.
-import { publicClient } from "../chain/client";
+import { publicClient, publicClientFor } from "../chain/client";
 import {
   curveAbi,
   erc20Abi,
@@ -129,8 +129,9 @@ export async function erc20Balance(token: Hex, owner: Hex): Promise<bigint> {
   })) as bigint;
 }
 
-export async function erc20Allowance(token: Hex, owner: Hex, spender: Hex): Promise<bigint> {
-  return (await publicClient.readContract({
+export async function erc20Allowance(token: Hex, owner: Hex, spender: Hex, chainId?: number): Promise<bigint> {
+  const client = chainId === undefined ? publicClient : publicClientFor(chainId);
+  return (await client.readContract({
     address: token,
     abi: erc20Abi,
     functionName: "allowance",

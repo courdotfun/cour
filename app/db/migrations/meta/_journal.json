@@ -8,6 +8,13 @@
       "when": 1794847833446,
       "tag": "0000_furry_the_hand",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796905823031,
+      "tag": "0001_multichain_expand",
+      "breakpoints": true
     }
   ]
 }

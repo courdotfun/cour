@@ -1,9 +1,12 @@
 // Buy / sell COUR curve tokens via COURRouter. Quotes are on-chain; slippage +
 // deadline applied client-side; ERC-20 approve handled before buy with stock.
+// Multi-chain: every action takes the token's chainId (default: Robinhood) and runs the
+// network guard first (wallet chain == session chain == chainId, else prompt/block).
 import { erc20Abi, routerAbi } from "../chain/abi";
-import { deployment } from "../chain/deployment";
-import { publicClient } from "../chain/client";
-import { ensureChain, requireWalletClient, getWallet } from "../chain/wallet";
+import { publicClientFor } from "../chain/client";
+import { requireWalletClient } from "../chain/wallet";
+import { guardAction } from "../chain/guard";
+import { DEFAULT_CHAIN_ID, requireActiveChain } from "../chains/registry";
 import { quoteBuy, quoteSell, erc20Allowance } from "../data/onchain";
 import type { Hex } from "../data/types";
 
@@ -31,23 +34,22 @@ export async function previewSell(token: Hex, tokensIn: bigint, slippageBps = 10
   return { amountOut, minOut: applySlippage(amountOut, slippageBps), slippageBps };
 }
 
-// Ensure the router can pull `amount` of `stock` from the connected wallet.
-export async function ensureAllowance(stock: Hex, amount: bigint): Promise<Hex | null> {
-  const { address } = getWallet();
-  if (!address) throw new Error("Connect a wallet first");
-  const current = await erc20Allowance(stock, address, deployment.router);
+// Ensure the router can pull `amount` of `stock` (pair asset) from the connected wallet.
+export async function ensureAllowance(stock: Hex, amount: bigint, chainId: number = DEFAULT_CHAIN_ID): Promise<Hex | null> {
+  const { contracts } = requireActiveChain(chainId);
+  const { address } = await guardAction({ chainId, to: stock, label: "Approve pair asset" });
+  const current = await erc20Allowance(stock, address, contracts.router, chainId);
   if (current >= amount) return null;
-  await ensureChain();
   const wc = requireWalletClient();
   const hash = await wc.writeContract({
     address: stock,
     abi: erc20Abi,
     functionName: "approve",
-    args: [deployment.router, amount],
+    args: [contracts.router, amount],
     account: address,
     chain: null,
   });
-  await publicClient.waitForTransactionReceipt({ hash });
+  await publicClientFor(chainId).waitForTransactionReceipt({ hash });
   return hash;
 }
 
@@ -57,21 +59,21 @@ export async function buy(
   stockIn: bigint,
   minOut: bigint,
   deadlineSecs = 1200,
+  chainId: number = DEFAULT_CHAIN_ID,
 ): Promise<Hex> {
-  const { address } = getWallet();
-  if (!address) throw new Error("Connect a wallet first");
-  await ensureAllowance(stock, stockIn);
-  await ensureChain();
+  const { contracts } = requireActiveChain(chainId);
+  await ensureAllowance(stock, stockIn, chainId);
+  const { address } = await guardAction({ chainId, to: contracts.router, label: "Buy" });
   const wc = requireWalletClient();
   const hash = await wc.writeContract({
-    address: deployment.router,
+    address: contracts.router,
     abi: routerAbi,
     functionName: "buy",
     args: [token, stockIn, minOut, deadlineFrom(deadlineSecs)],
     account: address,
     chain: null,
   });
-  await publicClient.waitForTransactionReceipt({ hash });
+  await publicClientFor(chainId).waitForTransactionReceipt({ hash });
   return hash;
 }
 
@@ -80,13 +82,13 @@ export async function buyWithETH(
   ethIn: bigint,
   minOut: bigint,
   deadlineSecs = 1200,
+  chainId: number = DEFAULT_CHAIN_ID,
 ): Promise<Hex> {
-  const { address } = getWallet();
-  if (!address) throw new Error("Connect a wallet first");
-  await ensureChain();
+  const { contracts } = requireActiveChain(chainId);
+  const { address } = await guardAction({ chainId, to: contracts.router, label: "Buy with ETH" });
   const wc = requireWalletClient();
   const hash = await wc.writeContract({
-    address: deployment.router,
+    address: contracts.router,
     abi: routerAbi,
     functionName: "buyWithETH",
     args: [token, minOut, deadlineFrom(deadlineSecs)],
@@ -94,7 +96,7 @@ export async function buyWithETH(
     account: address,
     chain: null,
   });
-  await publicClient.waitForTransactionReceipt({ hash });
+  await publicClientFor(chainId).waitForTransactionReceipt({ hash });
   return hash;
 }
 
@@ -103,28 +105,29 @@ export async function sell(
   tokensIn: bigint,
   minOut: bigint,
   deadlineSecs = 1200,
+  chainId: number = DEFAULT_CHAIN_ID,
 ): Promise<Hex> {
-  const { address } = getWallet();
-  if (!address) throw new Error("Connect a wallet first");
+  const { contracts } = requireActiveChain(chainId);
+  const publicClient = publicClientFor(chainId);
   // The COUR token must approve the router to pull tokens.
-  const current = await erc20Allowance(token, address, deployment.router);
+  const g = await guardAction({ chainId, to: token, label: "Approve token" });
+  const current = await erc20Allowance(token, g.address, contracts.router, chainId);
   if (current < tokensIn) {
-    await ensureChain();
     const wc0 = requireWalletClient();
     const ah = await wc0.writeContract({
       address: token,
       abi: erc20Abi,
       functionName: "approve",
-      args: [deployment.router, tokensIn],
-      account: address,
+      args: [contracts.router, tokensIn],
+      account: g.address,
       chain: null,
     });
     await publicClient.waitForTransactionReceipt({ hash: ah });
   }
-  await ensureChain();
+  const { address } = await guardAction({ chainId, to: contracts.router, label: "Sell" });
   const wc = requireWalletClient();
   const hash = await wc.writeContract({
-    address: deployment.router,
+    address: contracts.router,
     abi: routerAbi,
     functionName: "sell",
     args: [token, tokensIn, minOut, deadlineFrom(deadlineSecs)],
