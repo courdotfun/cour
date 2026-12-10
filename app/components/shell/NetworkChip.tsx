@@ -1,16 +1,15 @@
 "use client";
 // Header network chip + menu (v8 #netChip / .net-menu markup and classes, verbatim CSS in
 // public/v8.css). Driven by the chain registry — no hardcoded chains here.
-//  • Active chains are selectable. Selecting one REQUIRES signing: the wallet is switched
-//    (wallet_switchEthereumChain / addEthereumChain) and a SIWE message for that chainId
-//    is signed; the session is bound to (wallet, chainId).
+//  • Active chains are selectable. Selecting one switches the wallet network
+//    (wallet_switchEthereumChain / addEthereumChain) — no signature (decision K4).
 //  • Prepared-but-inactive chains (Elysium) are shown honestly as "Coming soon" and
 //    cannot be selected.
 import { useEffect, useRef, useState } from "react";
 import { CHAINS, DEFAULT_CHAIN_ID, getChain, type ChainConfig } from "@/lib/chains/registry";
-import { getWallet, onWalletChange } from "@/lib/chain/wallet";
-import { getClientSession, onSessionChange, siweSignIn } from "@/lib/auth-client";
+import { ensureChain, getWallet, onWalletChange } from "@/lib/chain/wallet";
 import { NET_LOGO_ROBINHOOD } from "./netLogo";
+import { friendlyError } from "@/lib/ui/errors";
 
 const LOGO: Record<string, string> = { robinhood: NET_LOGO_ROBINHOOD };
 // v8 NETS[k].col fallback dots for chains without a logo asset.
@@ -30,16 +29,11 @@ function NetIcon({ c, id }: { c: ChainConfig; id?: string }) {
 export function NetworkChip() {
   const [open, setOpen] = useState(false);
   const [walletChain, setWalletChain] = useState<number | null>(null);
-  const [sessionChain, setSessionChain] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const current = getChain(DEFAULT_CHAIN_ID)!; // the app's network (only active chain today)
 
   useEffect(() => onWalletChange((s) => setWalletChain(s.chainId)), []);
-  useEffect(() => {
-    getClientSession().then((s) => setSessionChain(s?.chainId ?? null));
-    return onSessionChange((s) => setSessionChain(s?.chainId ?? null));
-  }, []);
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
@@ -63,10 +57,10 @@ export function NetworkChip() {
       return;
     }
     try {
-      await siweSignIn(c.id); // switch wallet network + sign for this chainId
+      await ensureChain(c.id); // wallet network switch/add popup only — no signature
       setOpen(false);
     } catch (e) {
-      setErr(e instanceof Error ? e.message.slice(0, 90) : "Network switch failed");
+      setErr(friendlyError(e, "Switching network").message);
     }
   }
 
@@ -74,9 +68,7 @@ export function NetworkChip() {
   const mismatch = walletChain != null && walletChain !== current.id;
   const title = mismatch
     ? `Your wallet is on another network — select ${current.name} to switch`
-    : sessionChain === current.id
-      ? `Signed in on ${current.name}`
-      : current.name;
+    : current.name;
 
   return (
     <div
@@ -120,7 +112,7 @@ export function NetworkChip() {
             <NetIcon c={c} />
             <span>
               {c.name}
-              <small>{c.active ? (mismatch && c.id === current.id ? "Switch wallet & sign in" : c.tagline) : "Coming soon"}</small>
+              <small>{c.active ? (mismatch && c.id === current.id ? "Switch wallet network" : c.tagline) : "Coming soon"}</small>
             </span>
             <span className="ck">{c.id === current.id ? "✓" : ""}</span>
           </button>

@@ -7,11 +7,13 @@ import { publicClientFor } from "@/lib/chain/client";
 import { guardAction, clearTxTarget } from "@/lib/chain/guard";
 import { DEFAULT_CHAIN_ID, requireActiveChain } from "@/lib/chains/registry";
 import { TxTarget } from "@/components/chain/TxTarget";
+import { useBalances } from "@/lib/useBalances";
 
 const transferAbi = [
   { type: "function", name: "transfer", stateMutability: "nonpayable", inputs: [{ name: "to", type: "address" }, { name: "amount", type: "uint256" }], outputs: [{ type: "bool" }] },
 ] as const;
 import { shortAddr } from "@/lib/ui/format";
+import { friendlyError } from "@/lib/ui/errors";
 
 type Tab = "receive" | "send" | "swap";
 // The wallet modal acts on the header's network (the active chain). Assets come from the
@@ -24,6 +26,7 @@ const ASSETS = [
 ];
 
 export function WalletModal() {
+  const { balances } = useBalances();
   const [tab, setTab] = useState<Tab | null>(null);
   const [addr, setAddr] = useState<string | null>(null);
   const [qr, setQr] = useState<string>("");
@@ -75,9 +78,10 @@ export function WalletModal() {
       }
       await publicClientFor(CHAIN_ID).waitForTransactionReceipt({ hash });
       setMsg(`Sent · ${hash.slice(0, 10)}…`);
+      window.dispatchEvent(new CustomEvent("cour:tx-done"));
       setTo(""); setAmt("");
     } catch (e) {
-      setMsg(e instanceof Error ? e.message.slice(0, 120) : "Send failed");
+      setMsg(friendlyError(e, "Send").message);
     } finally { setBusy(false); }
   }
 
@@ -104,6 +108,16 @@ export function WalletModal() {
               <div className="ord-in"><input placeholder="0x…" value={to} onChange={(e) => setTo(e.target.value)} /></div>
               <label className="ord-lab">Amount</label>
               <div className="ord-in"><input placeholder="0.0" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} /><span className="ord-unit">{ASSETS[asset].sym}</span></div>
+              {(() => {
+                const a = ASSETS[asset];
+                const b = !balances ? null : a.address === null ? balances.native.balance : balances.pairAssets.find((p) => p.address.toLowerCase() === a.address!.toLowerCase())?.balance ?? null;
+                return (
+                  <div className="wm-hint" style={{ margin: "4px 0 0" }}>
+                    <span>Balance {b == null ? "—" : `${b.toLocaleString(undefined, { maximumFractionDigits: 6 })} ${a.sym}`}</span>
+                    {b != null && b > 0 && <button type="button" className="wl-mini" onClick={() => setAmt(String(a.address === null ? Math.max(0, b - 0.001) : b))}>Max</button>}
+                  </div>
+                );
+              })()}
               <TxTarget />
               {msg && <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 8 }}>{msg}</div>}
               <button className="ord-submit buy" disabled={busy} onClick={send} style={{ marginTop: 10 }}>{busy ? "Sending…" : "Send"}</button>

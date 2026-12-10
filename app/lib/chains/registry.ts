@@ -54,19 +54,21 @@ export interface ChainConfig {
   tagline: string;
   active: boolean;
   nativeCurrency: { name: string; symbol: string; decimals: number };
-  /** public RPC (browser). Server may override per chain via RPC_URL_<id>. */
+  /** official public RPC — for wallet_addEthereumChain only (reads go through /api/rpc). */
   rpcUrl: string;
   explorer: { name: string; url: string };
   /** null = COUR not deployed on this chain yet. */
   contracts: CourContracts | null;
   pairAssets: PairAsset[];
   /** well-known non-COUR addresses used by the UI */
-  extra: Partial<Record<"usdg" | "weth" | "v3SwapRouter02" | "v3QuoterV2" | "v4Quoter" | "v4StateView", Hex>>;
+  extra: Partial<Record<"usdg" | "weth" | "v3SwapRouter02" | "v3QuoterV2" | "v4Quoter" | "v4StateView" | "nativeUsdPool", Hex>>;
 }
 
 const d = deploymentJson as Record<string, any>;
-const ROBINHOOD_RPC =
-  (typeof process !== "undefined" && process.env.NEXT_PUBLIC_RPC_URL) || "https://rpc.mainnet.chain.robinhood.com";
+// Official PUBLIC RPC — only handed to wallets (wallet_addEthereumChain). The browser never reads
+// through it: all app reads go via the same-origin proxy /api/rpc (server-side upstreams, paid keys
+// stay server-only). Never put a keyed URL here or in any NEXT_PUBLIC_* variable.
+const ROBINHOOD_RPC = "https://rpc.mainnet.chain.robinhood.com";
 
 export const CHAINS: readonly ChainConfig[] = [
   {
@@ -107,6 +109,7 @@ export const CHAINS: readonly ChainConfig[] = [
       v3QuoterV2: "0x33e885eD0Ec9bF04EcfB19341582aADCb4c8A9E7",
       v4Quoter: "0x8Dc178eFB8111BB0973Dd9d722ebeFF267c98F94",
       v4StateView: "0xF3334192D15450CdD385c8B70e03f9A6bD9E673b",
+      nativeUsdPool: "0x52e65B17fB6E5BA00Ed806f37Afcd2DaA50271Ca", // WETH/USDG 0.01% (native ETH price)
     },
   },
   {
@@ -142,6 +145,7 @@ export const CHAINS: readonly ChainConfig[] = [
       v3QuoterV2: "0x204faca1764b154221e35c0d20abb3c525710498",
       v4Quoter: "0x379f556c5a748bd7cc9baf0f7a344094ac1814f5",
       v4StateView: "0x27ed73ae0652fdcf71d6793412a7525f32be9dfe",
+      nativeUsdPool: "0xda1d723b149736fd1d33373d5596612070c9efbc", // WHYPE/USDC 0.05% (native HYPE price)
     },
   },
 ];

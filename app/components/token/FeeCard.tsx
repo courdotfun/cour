@@ -14,6 +14,7 @@ import type { TxPhase } from "@/lib/features/trade";
 import { TxTarget } from "@/components/chain/TxTarget";
 import { fromRaw } from "@/lib/ui/format";
 import type { Hex } from "@/lib/data/types";
+import { friendlyError } from "@/lib/ui/errors";
 
 const fmt = (n: number) => (n === 0 ? "0" : n < 1e-6 ? n.toExponential(2) : Number(n.toFixed(6)).toString());
 const usd = (n: number | null) => (n == null ? "—" : "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -68,9 +69,10 @@ export function FeeCard({
     try {
       await fn();
       load();
+      window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token, chainId } }));
     } catch (e: any) {
       setPhase("error");
-      setMsg(/user rejected|denied/i.test(String(e?.message)) ? "Rejected in wallet." : String(e?.shortMessage ?? e?.message ?? e).slice(0, 160));
+      setMsg(friendlyError(e, "Claim").message);
     }
   }
   const on = (p: TxPhase, i?: { hash?: Hex }) => {

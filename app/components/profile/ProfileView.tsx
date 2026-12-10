@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { connect, getWallet, disconnect } from "@/lib/chain/wallet";
-import { nativeBalance } from "@/lib/data/onchain";
+import { useBalances, fmtUsdShort } from "@/lib/useBalances";
 import { fromRaw, shortAddr } from "@/lib/ui/format";
 import { EditProfileModal } from "./EditProfileModal";
 import { LegalLinks } from "@/components/shell/RiskGate";
@@ -17,11 +17,11 @@ type Portfolio = {
 type Profile = { name: string | null; bio: string | null; avatarCid: string | null };
 
 export function ProfileView() {
+  const { balances } = useBalances();
   const [addr, setAddr] = useState<string | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [follow, setFollow] = useState({ followers: 0, following: 0 });
   const [pf, setPf] = useState<Portfolio | null>(null);
-  const [eth, setEth] = useState<bigint>(0n);
   const [tab, setTab] = useState("tokens");
   const [edit, setEdit] = useState(false);
   const [created, setCreated] = useState<Created[] | null>(null);
@@ -42,7 +42,6 @@ export function ProfileView() {
       .then((r) => r.json())
       .then((j) => setCreated((j.tokens ?? []).filter((t: any) => String(t.creator).toLowerCase() === lc)))
       .catch(() => setCreated([]));
-    try { setEth(await nativeBalance(a as `0x${string}`)); } catch {}
   }
 
   async function doConnect() {
@@ -138,7 +137,14 @@ export function ProfileView() {
                       <FeeCard chainId={(p as any).chainId ?? DEFAULT_CHAIN_ID} token={p.token as `0x${string}`} tick={(p.symbol ?? "").toUpperCase()} pairSym="" variant="holder" />
                     </div>
                   )))}
-                {tab === "cash" && <div className="pf-row"><div><div className="pf-rname">Ether</div><div className="pf-rtick">{fromRaw(eth, 18).toLocaleString(undefined, { maximumFractionDigits: 5 })} ETH</div></div></div>}
+                {tab === "cash" && (!balances ? <div className="pf-empty">Loading balances…</div> : (
+                  <>
+                    <div className="pf-row"><div><div className="pf-rname">{balances.native.symbol}</div><div className="pf-rtick">{(balances.native.balance ?? 0).toLocaleString(undefined, { maximumFractionDigits: 5 })} {balances.native.symbol}</div></div><div className="pf-rval"><div className="v">{fmtUsdShort(balances.native.valueUsd)}</div></div></div>
+                    {balances.pairAssets.map((a) => (
+                      <div className="pf-row" key={a.address}><div><div className="pf-rname">{a.symbol}</div><div className="pf-rtick">{(a.balance ?? 0).toLocaleString(undefined, { maximumFractionDigits: 5 })} {a.symbol}</div></div><div className="pf-rval"><div className="v">{fmtUsdShort(a.valueUsd)}</div></div></div>
+                    ))}
+                  </>
+                ))}
                 {tab === "created" &&
                   (!created || created.length === 0 ? (
                     <div className="pf-empty">Tokens you launch appear here.</div>
@@ -168,7 +174,7 @@ export function ProfileView() {
               <h3>Your keys, your stocks</h3>
               <ul className="wl-sec">
                 <li>COUR never holds your assets. Every send and swap is signed by your wallet.</li>
-                <li>Stock tokens are issued by licensed partners and track the real share price.</li>
+                <li>Stock tokens are not shares: price exposure only, no ownership or voting rights.</li>
                 <li>Tokens trade 24/7; the underlying price updates during market hours.</li>
               </ul>
             </div>

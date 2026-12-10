@@ -6,6 +6,7 @@ import { toggleTheme, nextThemeLabel } from "@/lib/theme";
 import { BRAND_WM } from "./brandLogo";
 import { NetworkChip } from "./NetworkChip";
 import { connect as walletConnect, onWalletChange } from "@/lib/chain/wallet";
+import { useBalances, fmtUsdShort } from "@/lib/useBalances";
 
 type SearchResults = {
   tokens: { address: string; name?: string | null; symbol?: string | null }[];
@@ -20,6 +21,7 @@ export function Header() {
   const [account, setAccount] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
+  const { balances } = useBalances();
 
   useEffect(() => setThemeLbl(nextThemeLabel()), []);
   // One wallet state for the whole app (lib/chain/wallet): connects made anywhere show here.
@@ -117,9 +119,18 @@ export function Header() {
           <svg className="snd-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6" /><path d="M18.3 6.5a7.5 7.5 0 0 1 0 11" /></svg>
           <svg className="snd-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="m16 9.5 5 5M21 9.5l-5 5" /></svg>
         </button>
-        <button className="btn-connect" onClick={connect}>
-          {short ?? "Connect"}
-        </button>
+        {account ? (
+          // v8 renderHeader(): connected wallet chip — real total value + short address → profile
+          <button className="w-chip" onClick={() => router.push("/profile")} aria-label="Open your profile">
+            <span className="w-chip-ava">{account.slice(2, 4).toUpperCase()}</span>
+            <span className="w-chip-txt">
+              <b>{balances ? fmtUsdShort(balances.totalUsd) : "…"}</b>
+              <span>{short}</span>
+            </span>
+          </button>
+        ) : (
+          <button className="btn-connect" onClick={connect}>Connect</button>
+        )}
       </div>
     </header>
   );

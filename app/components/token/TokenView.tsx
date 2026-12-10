@@ -110,14 +110,16 @@ export function TokenView({ d }: { d: TokenDetail }) {
 
           <div className="tk-card">
             <h3 className="tk-h3">About</h3>
-            <p className="tk-desc">{`${t.name} ($${t.tick}) is a tokenized asset trading 24/7 on Robinhood Chain — no broker, no market hours, settled fully on-chain.`}</p>
+            {/* Creator-written description from the launch metadata (IPFS); nothing generic. */}
+            {d.description ? <p className="tk-desc">{d.description}</p> : null}
             <div className="tk-abgrid" id="tkAbout">
-              <AbItem label="Creator" value={t.addr} />
+              {/* creator = the launching wallet from the TokenLaunched event (indexer) / chain fallback */}
+              <AbItem label="Creator" value={<Link href={`/u/${d.raw.creator}`}>{`${d.raw.creator.slice(0, 6)}…${d.raw.creator.slice(-4)}`}</Link>} />
               <AbItem label="Contract" value={t.addr} />
               <AbItem label="Total supply" value="1,000,000,000" />
               <AbItem label="Pair" value={`${t.pair} / ${t.tick}`} />
-              <AbItem label="Launched" value={`${t.age} ago`} />
-              <AbItem label="Creator fee" value={`${(t.creatorFee > 0 ? t.creatorFee : 1).toFixed(2)}%`} />
+              <AbItem label="Launched" value={t.age === "now" ? "just now" : `${t.age} ago`} />
+              <AbItem label="Creator fee" value={`${(d.raw.feeBps / 100).toFixed(2)}%`} />
             </div>
             {/* v8's tokNote() appends this inside the About card. */}
             <div className="lg-note"><b>Community token.</b> Launched by its creator and not audited by COUR. The creator fee is set at launch and cannot be changed. Never invest more than you can lose.</div>

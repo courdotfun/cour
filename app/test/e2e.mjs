@@ -38,7 +38,7 @@ function resolveChrome() {
   const results = [];
   for (const v of VIEWS) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 900 } });
-    await ctx.addInitScript(() => { try { localStorage.setItem("cour-risk-ok-v1", "1"); } catch {} });
+    await ctx.addInitScript(() => { try { localStorage.setItem("cour-risk-ok-v2", "1"); } catch {} });
     const page = await ctx.newPage();
     const errors = [];
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 140)); });

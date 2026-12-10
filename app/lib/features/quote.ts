@@ -13,6 +13,7 @@
 import { publicClientFor } from "../chain/client";
 import { curveAbi, factoryAbi, routerAbi } from "../chain/abi";
 import { requireActiveChain, type Hex } from "../chains/registry";
+import { userError } from "../ui/errors";
 
 const POOL_FEE = 0;
 const POOL_TICK_SPACING = 60;
@@ -203,7 +204,7 @@ async function ethPath(m: TokenMarket): Promise<Hex> {
     functionName: "ethInPath",
     args: [m.stock],
   })) as Hex;
-  if (!p || p === "0x") throw new Error("Buying with ETH isn't configured for this pair asset");
+  if (!p || p === "0x") throw userError("Buying with ETH isn't available for this token — pay with the pair asset instead.");
   return p;
 }
 
@@ -250,7 +251,7 @@ export async function quoteTrade(opts: {
 }): Promise<TradeQuote> {
   const { market: m, side, amountIn, slippageBps } = opts;
   const pay: Pay = side === "sell" ? "pair" : opts.pay; // router.sell always pays out the pair asset
-  if (amountIn <= 0n) throw new Error("Enter an amount");
+  if (amountIn <= 0n) throw userError("Enter an amount");
   const path = side === "buy" && pay === "native" ? await ethPath(m) : null;
 
   const small = amountIn / 1000n;
@@ -258,7 +259,7 @@ export async function quoteTrade(opts: {
     // Anti-snipe: the launch tax starts at 99% and decays to 0 over 5 s; in the launch second
     // tax + creator fee exceed 100% and the curve reverts. Say so instead of a raw revert.
     if (side === "buy" && !m.graduated && Math.floor(Date.now() / 1000) - m.launchedAt < 10) {
-      throw new Error("Launch protection is active for the first seconds after launch — try again in a moment.");
+      throw userError("Launch protection is active for the first seconds after launch — try again in a moment.");
     }
     throw e;
   });

@@ -21,9 +21,9 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
 // from the token page's .tk-ab-l/.tk-ab-v). Match that structure so the labels align.
 function AbItem({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="tk-ab">
-      <span>{label}</span>
-      <b>{value}</b>
+    <div>
+      <div className="tk-ab-l">{label}</div>
+      <div className="tk-ab-v">{value}</div>
     </div>
   );
 }

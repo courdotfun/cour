@@ -5,9 +5,9 @@ import { parseUnits } from "viem";
 import { DEFAULT_CHAIN_ID, launchablePairAssets } from "@/lib/chains/registry";
 import { TxTarget } from "@/components/chain/TxTarget";
 import { connect, getWallet } from "@/lib/chain/wallet";
-import { isLaunchAllowed } from "@/lib/data/onchain";
 import { createToken, uploadImageToIpfs, uploadMetadata, randomSalt } from "@/lib/features/launch";
 import type { Hex } from "@/lib/data/types";
+import { friendlyError } from "@/lib/ui/errors";
 
 const MODES = [
   { v: 0, label: "Creator (you get 80%)" },
@@ -34,7 +34,6 @@ export function CreateForm() {
   const [initialBuy, setInitialBuy] = useState("");
   const [links, setLinks] = useState({ website: "", x: "", telegram: "", discord: "" });
   const [account, setAccount] = useState<string | null>(null);
-  const [allowed, setAllowed] = useState<boolean | null>(null);
   const [bad, setBad] = useState({ name: false, tick: false, img: false });
   const [phase, setPhase] = useState<number>(-1); // -1 idle, 0..3 steps, 4 done
   const [result, setResult] = useState<{ token: string } | null>(null);
@@ -44,7 +43,7 @@ export function CreateForm() {
 
   useEffect(() => {
     const a = getWallet().address;
-    if (a) { setAccount(a); isLaunchAllowed(a as Hex).then(setAllowed); }
+    if (a) setAccount(a);
   }, []);
 
   async function ensureWallet(): Promise<string> {
@@ -55,7 +54,6 @@ export function CreateForm() {
     const s = await connect(eth);
     if (!s.address) throw new Error("Connect failed");
     setAccount(s.address);
-    setAllowed(await isLaunchAllowed(s.address as Hex));
     return s.address;
   }
 
@@ -75,10 +73,6 @@ export function CreateForm() {
     setErr(null);
     try {
       const addr = await ensureWallet();
-      if (!(await isLaunchAllowed(addr as Hex))) {
-        setErr("Launches are invite-only during beta — your address is not allowlisted yet.");
-        return;
-      }
       setPhase(0);
       let image: string | undefined;
       if (file) image = await uploadImageToIpfs(file);
@@ -104,9 +98,10 @@ export function CreateForm() {
       }, LAUNCH_CHAIN_ID);
       setPhase(3);
       setResult({ token: res.token });
+      window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: res.token } }));
       setPhase(4);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Launch failed");
+      setErr(friendlyError(e, "Launch").message);
       setPhase(-1);
     }
   }
@@ -142,12 +137,6 @@ export function CreateForm() {
         <i className="cp-line" />
         <span className={`cp${step === 2 ? " on" : ""}`} data-p="2"><b>2</b> Launch</span>
       </div>
-
-      {account && allowed === false && (
-        <div className="ct-gate" style={{ color: "var(--warn, #ffcf5c)", margin: "8px 0", fontSize: 13 }}>
-          Launches are invite-only during beta — your address is not allowlisted yet.
-        </div>
-      )}
 
       {step === 1 ? (
         <div className="ct-stepwrap" data-step="1">

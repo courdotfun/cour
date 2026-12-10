@@ -20,6 +20,15 @@ function geoRegion(request: NextRequest): string | null {
 // 'unsafe-inline' in script-src, injected inline event handlers (onerror=…) and
 // injected <script> tags cannot execute — closing the classic XSS path even if a
 // string ever slipped past escaping.
+// WalletConnect relay + verify/explorer endpoints (only external hosts the browser may reach).
+const WC_CONNECT = [
+  "wss://relay.walletconnect.com",
+  "wss://relay.walletconnect.org",
+  "https://*.walletconnect.com",
+  "https://*.walletconnect.org",
+  "https://*.reown.com",
+].join(" ");
+
 export function middleware(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV !== "production";
@@ -29,23 +38,13 @@ export function middleware(request: NextRequest) {
   // list is a legal decision). Fails open on unknown geo. API routes and ALLOW_PATHS
   // stay reachable. NEXT_PUBLIC_DISABLE_GEOBLOCK=1 bypasses it (local/preview testing).
   const { pathname } = request.nextUrl;
-  const geoDisabled = process.env.NEXT_PUBLIC_DISABLE_GEOBLOCK === "1";
-  const exempt =
-    pathname.startsWith("/api/") ||
-    pathname.startsWith("/_next/") ||
-    ALLOW_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
-  // Never geo-block search/preview crawlers (SEO + link previews must work from any DC).
-  const crawler = isCrawler(request.headers.get("user-agent"));
-  if (!geoDisabled && !exempt && !crawler && isBlocked(geoCountry(request), geoRegion(request))) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/blocked";
-    return NextResponse.rewrite(url);
-  }
+  // Decision K5 (2026-12-11): no country is blocked. Users attest eligibility in the risk
+  // popup (components/shell/RiskGate.tsx) instead. Risk recorded in docs/RISKS.md.
+  void pathname;
 
-  // Local fork testing only: a loopback http RPC (anvil) must be reachable and not upgraded.
-  // Production RPCs are https, so this is a no-op there.
-  const rpc = process.env.NEXT_PUBLIC_RPC_URL ?? "";
-  const localRpc = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(rpc) ? new URL(rpc).origin : null;
+  // Local http serving (fork E2E, test/e2e-wallet/serve-fork.sh sets COUR_LOCAL_HTTP=1): don't
+  // upgrade same-origin http requests. Production is https, so this is a no-op there.
+  const localHttp = process.env.COUR_LOCAL_HTTP === "1";
   const csp = [
     "default-src 'self'",
     // Next's inline bootstrap + our ThemeScript carry the nonce; same-origin chunks
@@ -58,13 +57,14 @@ export function middleware(request: NextRequest) {
     // Token/profile images come from IPFS gateways + data URIs (extracted v8 assets).
     "img-src 'self' data: blob: https:",
     // RPC (Robinhood Chain), the indexer, IPFS gateways, wallet RPCs.
-    `connect-src 'self' https: wss:${localRpc ? " " + localRpc : ""}`,
+    // Browser talks ONLY to our origin (RPC reads via /api/rpc, indexer via /api/ix) + WalletConnect.
+    `connect-src 'self' ${WC_CONNECT}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
     "manifest-src 'self'",
-    ...(isDev || localRpc ? [] : ["upgrade-insecure-requests"]),
+    ...(isDev || localHttp ? [] : ["upgrade-insecure-requests"]),
   ].join("; ");
 
   const requestHeaders = new Headers(request.headers);

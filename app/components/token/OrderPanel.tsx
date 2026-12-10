@@ -20,6 +20,7 @@ import { clearTxTarget } from "@/lib/chain/guard";
 import { TxTarget } from "@/components/chain/TxTarget";
 import { STOCK_LOGOS } from "@/lib/stocks";
 import { fromRaw, toRaw } from "@/lib/ui/format";
+import { friendlyError } from "@/lib/ui/errors";
 import type { Hex } from "@/lib/data/types";
 
 const SLIPPAGES = [50, 100, 200, 500]; // bps; user cycles through them
@@ -71,6 +72,9 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
   const [phase, setPhase] = useState<TxPhase | "error" | null>(null);
   const [txHash, setTxHash] = useState<Hex | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [canRetry, setCanRetry] = useState(false);
+  const [marketTry, setMarketTry] = useState(0);
+  const [quoteTry, setQuoteTry] = useState(0);
   const qSeq = useRef(0);
 
   const busy = phase !== null && phase !== "done" && phase !== "error";
@@ -86,7 +90,7 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
     let live = true;
     loadMarket(chainId, t.address)
       .then((m) => live && setMarket(m))
-      .catch((e) => live && setMarketErr(e instanceof Error ? e.message : "Market unavailable"));
+      .catch((e) => live && setMarketErr(friendlyError(e, "Loading this market").message));
     const c = requireActiveChain(chainId);
     publicClientFor(chainId)
       .readContract({ address: c.contracts.priceReader, abi: priceReaderAbi, functionName: "stockUsd", args: [t.pairedStock] })
@@ -95,7 +99,7 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
     return () => {
       live = false;
     };
-  }, [chainId, t.address, t.pairedStock, kind, chain?.active]);
+  }, [chainId, t.address, t.pairedStock, kind, chain?.active, marketTry]);
 
   // ---- wallet + balances
   const refreshBalances = useCallback(
@@ -135,7 +139,7 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
       setQuoting(true);
       quoteTrade({ market, side, pay: effPay, amountIn: amountRaw, slippageBps: slip, tick: t.tick })
         .then((q) => seq === qSeq.current && (setQuote(q), setQuoteErr(null)))
-        .catch((e) => seq === qSeq.current && (setQuote(null), setQuoteErr(e instanceof Error ? e.message.slice(0, 120) : "Quote failed")))
+        .catch((e) => seq === qSeq.current && (setQuote(null), setQuoteErr(friendlyError(e, "Getting a quote").message)))
         .finally(() => seq === qSeq.current && setQuoting(false));
     };
     const d = setTimeout(run, 350);
@@ -145,7 +149,7 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
       clearInterval(iv);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [market, side, effPay, amountRaw, slip, type, t.tick]);
+  }, [market, side, effPay, amountRaw, slip, type, t.tick, quoteTry]);
 
   function pct(p: number) {
     if (balanceIn == null) return;
@@ -156,13 +160,16 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
 
   async function submit() {
     setMsg(null);
+    setCanRetry(false);
     if (!account) {
       try {
         const eth = (window as any).ethereum;
         if (!eth) throw new Error("No wallet found — install a wallet extension.");
         await connect(eth);
       } catch (e) {
-        setMsg(e instanceof Error ? e.message : "Connect failed");
+        const f = friendlyError(e, "Connecting");
+        setMsg(f.message);
+        setCanRetry(f.retry);
       }
       return;
     }
@@ -189,8 +196,9 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
     } catch (e: any) {
       setPhase("error");
       if (e?.hash) setTxHash(e.hash);
-      const m = e?.shortMessage || e?.message || "Transaction failed";
-      setMsg(/user rejected|denied/i.test(m) ? "Rejected in wallet." : String(m).slice(0, 160));
+      const f = friendlyError(e, side === "sell" ? "Sell" : "Buy");
+      setMsg(f.message);
+      setCanRetry(f.retry);
     }
   }
 
@@ -226,7 +234,7 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
   else if (!chain?.active) [btn, disabled] = [`${chain?.name ?? "Network"} is not live yet`, true];
   else if (type === "limit") [btn, disabled] = ["Limit orders coming soon", true];
   else if (!account) btn = "Connect wallet";
-  else if (marketErr) [btn, disabled] = [marketErr, true];
+  else if (marketErr) [btn, disabled] = ["Unavailable", true];
   else if (amountRaw <= 0n) [btn, disabled] = ["Enter an amount", true];
   else if (insufficient) [btn, disabled] = [`Insufficient ${inSym}`, true];
   else if (quoting && !quote) [btn, disabled] = ["Fetching quote…", true];
@@ -340,7 +348,12 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
         </div>
         <button className={`ord-submit ${side}`} id="ordBtn" disabled={disabled} onClick={submit}>{btn}</button>
         <div className="ord-meta"><span id="ordVenue">{type === "limit" ? "Limit order" : "Market order"}</span><span data-net="">{chain?.name ?? ""}</span></div>
-        {quoteErr && !busy && <div className="ord-hint" data-quote-error="" style={{ marginTop: 8 }}>{quoteErr}</div>}
+        {(quoteErr || marketErr) && !busy && (
+          <div className="ord-hint" data-quote-error="" style={{ marginTop: 8 }}>
+            {marketErr ?? quoteErr}{" "}
+            <button type="button" className="wl-mini" onClick={() => (marketErr ? (setMarketErr(null), setMarketTry((n) => n + 1)) : setQuoteTry((n) => n + 1))}>Try again</button>
+          </div>
+        )}
         <TxTarget active={phase !== null} />
         {(phase === "done" || phase === "error" || txHash || msg) && (
           <div className="ord-hint" id="ordStatus" data-phase={phase ?? ""} style={{ marginTop: 8 }}>
@@ -352,6 +365,12 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
                 <a href={explorerTxUrl(chainId, txHash)} target="_blank" rel="noreferrer" data-tx-link="">
                   View on explorer ↗
                 </a>
+              </>
+            )}
+            {phase === "error" && canRetry && (
+              <>
+                {" "}
+                <button type="button" className="wl-mini" onClick={submit}>Try again</button>
               </>
             )}
           </div>

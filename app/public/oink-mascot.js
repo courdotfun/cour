@@ -20,9 +20,8 @@ var OINK_MASCOT_HTML="<div class=\"mascot\">\n  <div class=\"mascot-inner\">\n  
     x: { label: "X · @courdotfun", url: "https://x.com/courdotfun" },
   };
   var SHARES_DISCLAIMER =
-    "Stock tokens are not shares. They're tokenized debt securities issued by a " +
-    "third party: price exposure only, no ownership or voting rights, and they may " +
-    "not be available in every country.";
+    "Stock tokens are not shares: price exposure only, no ownership, dividends or " +
+    "voting rights, and they may not be available in every country.";
 
   function launchLine() {
     return LAUNCH.allowlistEnabled

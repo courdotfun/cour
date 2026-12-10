@@ -1,7 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 
-const KEY = "cour-risk-ok-v1";
+// v2 (2026-12-11): eligibility attestations replace geo-blocking (decision K5) — everyone re-attests.
+const KEY = "cour-risk-ok-v2";
+const ATTEST = [
+  "I am not a citizen or resident of the United States, and I will not buy stock tokens as one.",
+  "I am not located in, or a resident of, a sanctioned country or region.",
+  "I understand the risks, I am of legal age, and I am responsible for following the laws of my country.",
+];
 const DRAFT = <span className="lg-draft">Draft, pending legal review</span>;
 
 const RISK = (
@@ -10,7 +16,7 @@ const RISK = (
     <ul>
       <li><b>Not financial advice.</b> Nothing on COUR is investment, legal or tax advice.</li>
       <li><b>You can lose everything.</b> Community tokens can drop to zero. Prices move fast and liquidity can disappear.</li>
-      <li><b>Stock tokens are not shares.</b> They are tokenized debt securities issued by a third party. You get price exposure only: no ownership, no voting rights. Redemption and availability depend on the issuer.</li>
+      <li><b>Stock tokens are not shares.</b> You get price exposure only: no ownership, dividends or voting rights. Availability depends on the issuer and your country.</li>
       <li><b>Regional limits.</b> Stock tokens are not available everywhere. You are responsible for using COUR only where it is allowed for you.</li>
       <li><b>Community tokens are not audited by COUR.</b> Anyone can launch one. Check the creator, the contract and the fee before you buy.</li>
       <li><b>Smart contract risk.</b> Contracts can have bugs. On-chain transactions cannot be reversed.</li>
@@ -27,7 +33,7 @@ const DOCS: Record<string, { t: string; body: React.ReactNode }> = {
 export function RiskGate() {
   const [gate, setGate] = useState(false);
   const [doc, setDoc] = useState<string | null>(null);
-  const [agree, setAgree] = useState(false);
+  const [agree, setAgree] = useState<boolean[]>(ATTEST.map(() => false));
 
   useEffect(() => {
     try { if (localStorage.getItem(KEY) !== "1") setGate(true); } catch {}
@@ -49,8 +55,13 @@ export function RiskGate() {
         <div className="lg-foot" id="lgF">
           {gate ? (
             <>
-              <label className="lg-chk"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /><span>I understand the risks, I am of legal age, and I will only use COUR where it is allowed for me.</span></label>
-              <button className="lg-btn" disabled={!agree} onClick={accept}>Continue</button>
+              {ATTEST.map((txt, i) => (
+                <label key={i} className="lg-chk">
+                  <input type="checkbox" checked={agree[i]} onChange={(e) => setAgree((a) => a.map((v, j) => (j === i ? e.target.checked : v)))} />
+                  <span>{txt}</span>
+                </label>
+              ))}
+              <button className="lg-btn" disabled={!agree.every(Boolean)} onClick={accept}>Continue</button>
             </>
           ) : (
             <button className="lg-btn ghost" onClick={() => setDoc(null)}>Close</button>

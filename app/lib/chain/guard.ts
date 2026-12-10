@@ -1,20 +1,19 @@
 "use client";
 
 // Network guard — runs before EVERY on-chain action (launch, buy/sell, approve, claim,
-// send). Enforces walletChainId == sessionChainId == target chainId:
-//   1. wallet connected
+// send). Decision 2026-12-11 (K4): connecting is ONE click, no signature. The guard therefore:
+//   1. wallet connected (eth_requestAccounts only)
 //   2. target chain is a live COUR chain (registry), else BLOCK
-//   3. wallet's LIVE chain == target, else prompt switch/add and re-verify (BLOCK on fail)
-//   4. signed session for (this wallet, target chain), else prompt SIWE re-sign
+//   3. wallet's LIVE chain == target, else wallet switch/add popup and re-verify (BLOCK on fail)
+// SIWE is only used for off-chain writes (edit profile, follow, post update) — see auth-client.
 // Returns what the tx UI shows: network badge + the exact contract being called.
 import { getWallet, ensureChain, walletChainId, connect } from "./wallet";
-import { getClientSession, siweSignIn } from "../auth-client";
 import { requireActiveChain, type ChainConfig, type CourContracts } from "../chains/registry";
 
 export class NetworkGuardError extends Error {
   constructor(
     message: string,
-    public code: "no_wallet" | "chain_inactive" | "wrong_network" | "not_signed",
+    public code: "no_wallet" | "chain_inactive" | "wrong_network",
   ) {
     super(message);
   }
@@ -66,16 +65,7 @@ export async function guardAction(opts: {
       throw new NetworkGuardError(`Switch your wallet to ${chain.name} to continue.`, "wrong_network");
     }
   }
-  // 4. signed session bound to (wallet, chain)
-  const s = await getClientSession();
-  if (!s || s.chainId !== chain.id || s.address !== address.toLowerCase()) {
-    try {
-      await siweSignIn(chain.id);
-    } catch {
-      throw new NetworkGuardError(`Sign in on ${chain.name} to continue.`, "not_signed");
-    }
-  }
-  // Re-check after the prompts: the user may have switched again meanwhile.
+  // Re-check after the prompt: the user may have switched again meanwhile.
   if ((await walletChainId()) !== chain.id) {
     throw new NetworkGuardError(`Your wallet left ${chain.name}. Switch back and try again.`, "wrong_network");
   }

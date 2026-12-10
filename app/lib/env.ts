@@ -1,7 +1,6 @@
 // Public (client-exposed) config. Only NEXT_PUBLIC_* values appear in the browser
 // bundle — never secrets. Server-only values live in app/lib/server/*.
-export const RPC_URL =
-  process.env.NEXT_PUBLIC_RPC_URL ?? "https://rpc.mainnet.chain.robinhood.com";
+// No browser RPC URL: browser reads go through /api/rpc (see lib/chain/client.ts).
 
 export const WC_PROJECT_ID = process.env.NEXT_PUBLIC_WC_PROJECT_ID;
 

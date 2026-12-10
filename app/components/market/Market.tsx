@@ -16,7 +16,7 @@ export function Market({ data }: { data: MarketData }) {
       <div className="head-row">
         <div>
           <h1>
-            Market <span className="count" id="tokCount">{FIXTURE ? `${data.totalTokens} tokens · 8 stocks` : `${data.totalTokens} tokens`}</span>
+            Market <span className="count" id="tokCount">{FIXTURE ? `${data.totalTokens} tokens · 8 stocks` : `${data.totalTokens} ${data.totalTokens === 1 ? "token" : "tokens"}`}</span>
           </h1>
           <p>
             Tokenized stocks and community tokens on <span data-net>Robinhood Chain</span>. Buy with ETH or a stock token.
@@ -26,9 +26,7 @@ export function Market({ data }: { data: MarketData }) {
       <div id="sections">
         {empty ? (
           <p style={{ color: "var(--muted)", padding: "30px 0" }}>
-            {data.allowlistEnabled
-              ? "No tokens yet. Launches are invite-only during beta."
-              : "No tokens yet. Be the first to launch one."}
+            No tokens yet. Be the first to launch one.
           </p>
         ) : (
           <>

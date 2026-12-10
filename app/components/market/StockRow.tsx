@@ -26,7 +26,7 @@ export function StockRow({ syms, stocks }: { syms?: string[]; stocks?: StockPric
         </div>
       </div>
       <div className="lg-note lg-stk">
-        <b>Stock tokens are not shares.</b> They are tokenized debt securities issued by a third party: price exposure only, no ownership or voting rights. Not available in every country.
+        <b>Stock tokens are not shares.</b> Price exposure only: no ownership, dividends or voting rights. Not available in every country.
       </div>
       <div className="hscroll" id="stkRow" ref={ref}>
         {useReal

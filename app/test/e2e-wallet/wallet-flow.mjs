@@ -130,7 +130,7 @@ const INJECT = () => {
   window.addEventListener("eip6963:requestProvider", announce);
   announce();
   try {
-    localStorage.setItem("cour-risk-ok-v1", "1");
+    localStorage.setItem("cour-risk-ok-v2", "1");
   } catch {}
 };
 

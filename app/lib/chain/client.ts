@@ -18,13 +18,22 @@ export function viemChain(chainId: number): Chain {
   return def;
 }
 
+/** Where reads go: the same-origin proxy in the browser, a server-side RPC on the server. */
+function readUrl(chainId: number, publicRpc: string): string {
+  if (typeof window !== "undefined") return `${window.location.origin}/api/rpc?chain=${chainId}`;
+  return process.env[`RPC_URL_${chainId}`] || (chainId === 4663 ? process.env.RPC_URL : undefined) || publicRpc;
+}
+
 /** Read-only client for an ACTIVE chain (throws for chains COUR isn't live on). */
 const clients = new Map<number, PublicClient>();
 export function publicClientFor(chainId: number): PublicClient {
   const hit = clients.get(chainId);
   if (hit) return hit;
   const c = requireActiveChain(chainId);
-  const client = createPublicClient({ chain: viemChain(chainId), transport: http(c.rpcUrl, { batch: true }) }) as PublicClient;
+  const client = createPublicClient({
+    chain: viemChain(chainId),
+    transport: http(readUrl(chainId, c.rpcUrl), { batch: { batchSize: 40, wait: 16 }, retryCount: 2, timeout: 15_000 }),
+  }) as PublicClient;
   clients.set(chainId, client);
   return client;
 }
