@@ -108,15 +108,23 @@ graduationImpl `0xD98f73470D88CDFaCc55a63D34A341bC53efFCc7`.
   brief, list final = keputusan legal — langkah 6). Indikator lag indexer tampil di chart bila > 2 menit.
 - **Gate lag indexer di-LONGGARKAN** oleh user (harga & trading baca on-chain langsung; allowlist masih
   tertutup). Perbaikan lag menyusul sebelum allowlist dibuka (langkah 10).
-- **Rollback (jika perlu, instan — DNS tak berubah):**
+- **Project `frontend` (Vite lama) DIHAPUS 2026-12-11** atas instruksi user, setelah trading/claims live,
+  e2e wallet 11/11 PASS (fork 4663, Chrome+Edge) dan smoke prod 32/32 PASS. Vercel kini hanya punya
+  **satu project: `cour-app`** (root `app/`, git-connected ke `master`). Sebelumnya `frontend` masih
+  tersambung ke repo dan gagal build di setiap push (sumber "20× failed"); sambungan itu diputus dulu,
+  lalu project dihapus.
+- **Rollback (instan, DNS tak berubah) = deployment sebelumnya di `cour-app`:**
   ```
-  npx vercel domains add cour.fun frontend --force --scope cour1
-  npx vercel domains add www.cour.fun frontend --force --scope cour1
+  cd app
+  npx vercel ls cour-app --prod --scope cour1          # pilih deployment Ready yang terakhir sehat
+  npx vercel rollback <deployment-url> --scope cour1   # alias cour.fun + www pindah ke deployment itu
+  curl -s https://cour.fun/api/version                 # cek sha = commit deployment itu
   ```
-- **Hapus project `frontend`**: project Vercel `frontend` (Vite lama) **boleh dihapus paling cepat
-  2026-12-23** (14 hari setelah promote 2026-12-09) **bila tidak ada rollback** dan `cour.fun` tetap
-  sehat di `cour-app`. Sampai tanggal itu, `frontend` disimpan sebagai target rollback instan (lihat
-  perintah rollback di atas). Jangan hapus lebih awal.
+  Catatan: setelah `vercel rollback`, auto-promote push berikutnya ditahan Vercel sampai
+  `npx vercel promote <url-terbaru> --scope cour1` (atau undo rollback di dashboard). Untuk rollback
+  kode yang permanen: `git revert <sha> && git push` (Vercel build ulang dari master).
+  Rollback indexer (bila HyperIndex bermasalah): set env `INDEXER_URL` cour-app ke URL Ponder lama
+  (selama service Ponder masih ada) lalu `npx vercel redeploy <url-prod> --target production --scope cour1`.
 
 ## 9. [WAJIB] Monitoring & respons insiden — 🧑/🤖
 - **Apa**: alert on-chain (graduasi, buyback, deviasi harga, fee), dashboard treasury, runbook insiden,
