@@ -74,9 +74,16 @@ App `public/v8.css` has **114 / 125** v8 keyframes. Missing 11:
 | `ocBeam` `ocFloat` `ocGlow` `ocSpin` `ocTw` | Oink Collection | ⚠️ §4 Coming-soon page — low priority |
 
 ## Open items to close (priority)
-1. ❌ **Sound/SFX engine + mute button** (shell) — biggest; port the Web-Audio engine + header toggle.
-2. ❌ **Onboarding tour** — port the coachmark tour.
-3. ❌ **Live-event toasts** — port the toast UI; wire to REAL indexer events only (§3), else dormant.
-4. ❌ **Missing real animations** — `mrPop`, `tu*`, `up*` (+ `oc*` only when Oink Collection ships).
+1. ✅ **Sound/SFX engine + mute button** — DONE (`public/oink-sfx.js` + `#sndBtn`; verified live, `eonSfx` defined).
+2. ❌ **Onboarding tour** — port the coachmark tour (v8 ~7566–7867). *Remaining.*
+3. ❌ **Live-event toasts** — port the toast UI; wire to REAL indexer events only (§3), else dormant. *Remaining — low value while indexer lags + allowlist closed.*
+4. ❌ **Missing real animations** — `mrPop`, `tu*`, `up*` hover/enter effects (+ `oc*` only when Oink Collection ships). *Remaining — polish.*
 
-Recordings to capture (app vs v8): hero orbit, promo carousel, Oink mascot, risk/chat modal, toast.
+## Recordings — `docs/visual-diff/animations/`
+✅ Captured (app vs v8, Chrome 1280×800): **orbit, carousel, oink, modal**. Toast pending its port.
+
+## Bug fixed during this pass
+`oink-mascot.js` + `oink-sfx.js` were served as the app HTML shell (middleware `matcher` only
+excluded `oink-ava.js` by name; `.js` wasn't in the extension exclusion) → "Unexpected token '<'"
+and the mascot/sound scripts were dead on the live site. Fixed by excluding `.js/.mjs/.css` from
+middleware (commit 04dca76). Verified: all three serve `application/javascript`, mascot + sound live.
