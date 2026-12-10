@@ -26,7 +26,7 @@ v8 line refs are into `design/cour-v8.html`. App refs are into `app/`.
 | Bottom nav (mobile) | `BottomNav` | `BottomNav.tsx` | ✅ same |
 | Connect / wallet button | header right | `WalletModal.tsx` | ✅ same |
 | Risk gate modal (first visit) | `.lg-ov` | `RiskGate.tsx` | ✅ same |
-| **Sound / SFX + mute button** | Web-Audio engine (`SFX`, `eonSfx`, `PIG_SFX`) + header sound toggle (v8 ~6574–6780) | — | ❌ **not-yet** |
+| **Sound / SFX + mute button** | Web-Audio engine (`SFX`, `eonSfx`, `PIG_SFX`) + header sound toggle (v8 ~6574–6780) | `public/oink-sfx.js` + `#sndBtn` | ✅ **same** (ported; defaults OFF, user-gated) |
 | **Onboarding tour** | coachmark tour (v8 ~7566–7867) | — | ❌ **not-yet** |
 | Mascot Oink + chat bubble | mascot + typed greeting + chat | `public/oink-mascot.js` | ✅ same (content rewritten per §4) |
 
