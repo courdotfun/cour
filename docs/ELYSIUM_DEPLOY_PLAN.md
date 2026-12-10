@@ -83,7 +83,7 @@ App-side gap: when the pair asset **is** the wrapped native (WHYPE), the frozen 
 - App registry `app/lib/chains/registry.ts`: Elysium filled (RPC, explorer, HYPE, Uniswap
   periphery, WHYPE candidate) and still **inactive** (`active:false`, `contracts:null`, not launchable).
 - HyperIndex: `src/chains.ts` + `config.yaml` Elysium entry still `skip: true`, with activation notes.
-- Dry-run of the full deploy + config against an Elysium fork: see §7.
+- Full rehearsal on a LOCAL anvil fork of Elysium (chainId 99901): see §6b.
 
 ## 5. Deploy checklist (when you decide to go)
 Owner = you, run from your machine; nothing here runs without you.
@@ -121,6 +121,22 @@ Owner = you, run from your machine; nothing here runs without you.
 | Contract verification | free (explorer API) |
 | HyperSync | **Starter ≈ $70/month** (required: Free 15 q/min is shared with Robinhood, which already uses ~7.6 q/min) |
 | RPC for eth_call effects | public RPC works; a paid Elysium RPC (QuickNode/Chainstack/Alchemy list 99901) recommended for prod |
+
+## 6b. Rehearsal on a local Elysium fork (2026-12-11) — ALL OK
+Run on `anvil --fork-url https://rpc.elysium.kinetiq.xyz --chain-id 99901` with a dev key; every
+transaction stayed on the local fork (nothing sent to Elysium; fork artifacts deleted afterwards).
+| Step | Result |
+|---|---|
+| `01_DeployCore` with `COUR_DEPLOY_CONFIG=script/config/elysium.json` | ✅ ONCHAIN EXECUTION COMPLETE & SUCCESSFUL — hook mined via the CREATE2 deployer; est. **25.88M gas** |
+| `02b_ConfigurePairAsset` | ✅ 0.33M gas — `stockAllowed(WHYPE)=true`, `stockUsd(WHYPE)=$62.93`, **`refLiquidityUsd=$155,729`** (> $50K guard although real balances ≈ $5.6K), allowlist ON |
+| Wrap HYPE → WHYPE, `createToken` (pair WHYPE, 1% fee, CREATOR) | ✅ token + curve deployed |
+| `router.buy` 2 WHYPE (after the 5 s anti-snipe window) / `router.sell` 50% | ✅ / ✅ |
+| Buy 350 WHYPE → **graduation** (v4 pool on Elysium's official PoolManager with the COUR hook, LP via PositionManager/Permit2 → burned) | ✅ `graduated=true`, poolId `0x6474…512a` |
+| Post-graduation `router.buy` 1 WHYPE / `router.sell` 1M tokens on the v4 pool | ✅ +1,043,052 tokens / ✅ +0.939 WHYPE |
+Conclusion: the frozen contracts work unchanged on Elysium. The open issues are economic (thin
+reference pool) and product ones (pair-asset choice, wrap step), not technical.
+Gas estimate updated: ≈ 26.2M gas (deploy 25.88M + configure 0.33M) + Safe/handover ≈ 0.5M → at
+0.503 gwei ≈ **0.0134 HYPE (~$0.85)**; fund 1 HYPE.
 
 ## 7. What you need to prepare / decide
 - **Decision:** pair asset & risk acceptance (WHYPE thin pool) — or wait for liquidity.
