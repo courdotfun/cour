@@ -5,7 +5,7 @@ type Candle = { o: number; h: number; l: number; c: number; v: number };
 
 // Real-data candlestick (SVG). A faithful stand-in for the v8 canvas chart: same
 // container classes + candle/line toggle; draws real OHLC from the indexer.
-export function Chart({ candles }: { candles: Candle[] }) {
+export function Chart({ candles, empty = "No trades yet — chart appears after the first trade." }: { candles: Candle[]; empty?: string }) {
   const [mode, setMode] = useState<"candle" | "line">("candle");
   const W = 760;
   const H = 320;
@@ -14,7 +14,7 @@ export function Chart({ candles }: { candles: Candle[] }) {
     return (
       <div className="tk-chartwrap" id="tkChartWrap">
         <div className="tk-chart" id="tkChart" style={{ display: "flex", alignItems: "center", justifyContent: "center", color: "var(--muted)" }}>
-          No trades yet — chart appears after the first trade.
+          {empty}
         </div>
       </div>
     );

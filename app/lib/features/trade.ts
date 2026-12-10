@@ -15,17 +15,17 @@ export type OnPhase = (phase: TxPhase, info?: { hash?: Hex }) => void;
 
 export const DEFAULT_DEADLINE_SECS = 20 * 60;
 
-function deadlineFrom(secs: number): bigint {
+export function deadlineFrom(secs: number): bigint {
   return BigInt(Math.floor(Date.now() / 1000) + secs);
 }
 
-async function waitOk(chainId: number, hash: Hex): Promise<void> {
+export async function waitOk(chainId: number, hash: Hex): Promise<void> {
   const r = await publicClientFor(chainId).waitForTransactionReceipt({ hash });
   if (r.status !== "success") throw Object.assign(new Error("Transaction reverted"), { hash });
 }
 
 /** Approve `spender` for `amount` of `asset` if the current allowance is lower. */
-async function ensureAllowance(chainId: number, asset: Hex, owner: Hex, spender: Hex, amount: bigint, on?: OnPhase): Promise<Hex | null> {
+export async function ensureAllowance(chainId: number, asset: Hex, owner: Hex, spender: Hex, amount: bigint, on?: OnPhase): Promise<Hex | null> {
   const current = await erc20Allowance(asset, owner, spender, chainId);
   if (current >= amount) return null;
   on?.("approve");

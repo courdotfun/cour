@@ -21,6 +21,7 @@ import { TxTarget } from "@/components/chain/TxTarget";
 import { STOCK_LOGOS } from "@/lib/stocks";
 import { fromRaw, toRaw } from "@/lib/ui/format";
 import { friendlyError } from "@/lib/ui/errors";
+import { quoteStock, swapStock } from "@/lib/features/stockSwap";
 import type { Hex } from "@/lib/data/types";
 
 const SLIPPAGES = [50, 100, 200, 500]; // bps; user cycles through them
@@ -55,6 +56,11 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
   const pairAsset = findPairAsset(chainId, t.pairedStock);
   const pairSym = pairAsset?.symbol ?? t.pair;
   const native = chain?.nativeCurrency.symbol ?? "ETH";
+  // Stock page (v8 stockFill): same panel, the asset is the stock token itself, traded
+  // against the native coin through Uniswap v3 SwapRouter02 (lib/features/stockSwap.ts).
+  const isStock = kind === "stock";
+  const TL = isStock ? t.tick : `$${t.tick}`; // v8 TL(): stocks have no "$" prefix
+  const outSym = isStock ? native : pairSym; // what a sell pays out
 
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [type, setType] = useState<"market" | "limit">("market");
@@ -78,19 +84,20 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
   const qSeq = useRef(0);
 
   const busy = phase !== null && phase !== "done" && phase !== "error";
-  const effPay: Pay = side === "sell" ? "pair" : pay;
-  const inDecimals = side === "sell" ? 18 : effPay === "native" ? 18 : market?.stockDecimals ?? pairAsset?.decimals ?? 18;
-  const inSym = side === "sell" ? `$${t.tick}` : effPay === "native" ? native : pairSym;
+  const effPay: Pay = side === "sell" ? "pair" : isStock ? "native" : pay;
+  const inDecimals = side === "sell" ? (isStock ? t.stockDecimals ?? 18 : 18) : effPay === "native" ? 18 : market?.stockDecimals ?? pairAsset?.decimals ?? 18;
+  const inSym = side === "sell" ? TL : effPay === "native" ? native : pairSym;
   const amountRaw = useMemo(() => toRaw(amount || "0", inDecimals), [amount, inDecimals]);
   const balanceIn = !bal ? null : side === "sell" ? bal.token : effPay === "native" ? bal.native : bal.pair;
 
   // ---- market (curve/graduation/fee) + pair-asset USD price, from chain
   useEffect(() => {
-    if (kind !== "token" || !chain?.active) return;
+    if (!chain?.active) return;
     let live = true;
-    loadMarket(chainId, t.address)
-      .then((m) => live && setMarket(m))
-      .catch((e) => live && setMarketErr(friendlyError(e, "Loading this market").message));
+    if (!isStock)
+      loadMarket(chainId, t.address)
+        .then((m) => live && setMarket(m))
+        .catch((e) => live && setMarketErr(friendlyError(e, "Loading this market").message));
     const c = requireActiveChain(chainId);
     publicClientFor(chainId)
       .readContract({ address: c.contracts.priceReader, abi: priceReaderAbi, functionName: "stockUsd", args: [t.pairedStock] })
@@ -133,11 +140,18 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
   useEffect(() => {
     setQuote(null);
     setQuoteErr(null);
-    if (!market || type !== "market" || amountRaw <= 0n) return;
+    if ((!isStock && !market) || type !== "market" || amountRaw <= 0n) return;
     const seq = ++qSeq.current;
     const run = () => {
       setQuoting(true);
-      quoteTrade({ market, side, pay: effPay, amountIn: amountRaw, slippageBps: slip, tick: t.tick })
+      (isStock
+        ? quoteStock(chainId, t.address, side, amountRaw).then((out): TradeQuote => ({
+            side, pay: effPay, route: "pool", amountIn: amountRaw, amountOut: out,
+            minOut: (out * BigInt(10_000 - slip)) / 10_000n, slippageBps: slip,
+            stockIn: side === "buy" ? out : amountRaw, fee: 0n, feeBps: 0, tax: 0n, priceImpactBps: null,
+            path: side === "buy" ? [native, t.tick] : [t.tick, native], v3FeesBps: [],
+          }))
+        : quoteTrade({ market: market!, side, pay: effPay, amountIn: amountRaw, slippageBps: slip, tick: t.tick }))
         .then((q) => seq === qSeq.current && (setQuote(q), setQuoteErr(null)))
         .catch((e) => seq === qSeq.current && (setQuote(null), setQuoteErr(friendlyError(e, "Getting a quote").message)))
         .finally(() => seq === qSeq.current && setQuoting(false));
@@ -173,7 +187,7 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
       }
       return;
     }
-    if (!quote || !market) return;
+    if (!quote || (!isStock && !market)) return;
     setTxHash(null);
     setPhase("confirm");
     const onPhase = (p: TxPhase, info?: { hash?: Hex }) => {
@@ -181,12 +195,14 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
       if (info?.hash) setTxHash(info.hash);
     };
     try {
-      if (side === "sell") {
+      if (isStock) {
+        await swapStock({ chainId, stock: t.address, side, amountIn: amountRaw, minOut: quote.minOut, onPhase });
+      } else if (side === "sell") {
         await sell({ chainId, token: t.address, tokensIn: amountRaw, minOut: quote.minOut, onPhase });
       } else if (effPay === "native") {
         await buyWithETH({ chainId, token: t.address, ethIn: amountRaw, minOut: quote.minOut, onPhase });
       } else {
-        await buy({ chainId, token: t.address, stock: market.stock, stockIn: amountRaw, minOut: quote.minOut, onPhase });
+        await buy({ chainId, token: t.address, stock: market!.stock, stockIn: amountRaw, minOut: quote.minOut, onPhase });
       }
       setAmount("");
       await refreshBalances(account);
@@ -203,12 +219,14 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
   }
 
   // ---- derived display values
-  const outDecimals = side === "sell" ? market?.stockDecimals ?? 18 : 18;
+  const outDecimals = isStock ? (side === "sell" ? 18 : t.stockDecimals ?? 18) : side === "sell" ? market?.stockDecimals ?? 18 : 18;
   const outWhole = quote ? fromRaw(quote.amountOut, outDecimals) : null;
   const pairDec = market?.stockDecimals ?? pairAsset?.decimals ?? 18;
   const spendUsd =
     quote && stockUsd != null
-      ? side === "sell"
+      ? isStock
+        ? fromRaw(quote.stockIn ?? 0n, t.stockDecimals ?? 18) * stockUsd
+        : side === "sell"
         ? fromRaw(quote.amountOut, pairDec) * stockUsd
         : quote.stockIn != null
           ? fromRaw(quote.stockIn, pairDec) * stockUsd
@@ -228,10 +246,9 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
         : "";
   const insufficient = balanceIn != null && amountRaw > balanceIn;
 
-  let btn = side === "sell" ? `Sell $${t.tick}` : `Buy $${t.tick}`;
+  let btn = side === "sell" ? `Sell ${TL}` : `Buy ${TL}`;
   let disabled = false;
-  if (kind === "stock") [btn, disabled] = ["Stock token trading coming soon", true];
-  else if (!chain?.active) [btn, disabled] = [`${chain?.name ?? "Network"} is not live yet`, true];
+  if (!chain?.active) [btn, disabled] = [`${chain?.name ?? "Network"} is not live yet`, true];
   else if (type === "limit") [btn, disabled] = ["Limit orders coming soon", true];
   else if (!account) btn = "Connect wallet";
   else if (marketErr) [btn, disabled] = ["Unavailable", true];
@@ -274,17 +291,17 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
           type="button"
           className="ap-btn"
           data-pay={effPay}
-          title={side === "sell" ? `Sales pay out in ${pairSym}` : `Pay with ${effPay === "native" ? pairSym : native} instead`}
+          title={isStock ? (side === "sell" ? `You receive ${native}` : `Pay with ${native}`) : side === "sell" ? `Sales pay out in ${pairSym}` : `Pay with ${effPay === "native" ? pairSym : native} instead`}
           aria-label={side === "sell" ? pairSym : effPay === "native" ? native : pairSym}
-          disabled={side === "sell" || busy}
+          disabled={isStock || side === "sell" || busy}
           onClick={() => {
             setPay((p) => (p === "native" ? "pair" : "native"));
             setAmount("");
           }}
         >
           {payLogo}
-          <span style={{ fontWeight: 700, marginLeft: 6 }}>{side === "sell" ? pairSym : effPay === "native" ? native : pairSym}</span>
-          {side === "buy" && (
+          <span style={{ fontWeight: 700, marginLeft: 6 }}>{side === "sell" ? outSym : effPay === "native" ? native : pairSym}</span>
+          {side === "buy" && !isStock && (
             <svg className="ap-car" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
           )}
         </button>
@@ -312,33 +329,33 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
         <div className="ord-sum">
           <span>{side === "sell" ? "You receive" : "You get"}</span>
           <span className="ord-sum-v" id="ordCost">
-            {quote ? `≈ ${fmtAmt(outWhole)} ${side === "sell" ? pairSym : `$${t.tick}`}  (${fmtUsd(spendUsd)})` : quoting ? "…" : `≈ 0 ${side === "sell" ? pairSym : `$${t.tick}`}`}
+            {quote ? `≈ ${fmtAmt(outWhole)} ${side === "sell" ? outSym : TL}  (${fmtUsd(spendUsd)})` : quoting ? "…" : `≈ 0 ${side === "sell" ? outSym : TL}`}
           </span>
         </div>
         {quote && (
           <div className="ord-break" data-quote="">
-            <div className="ord-sum"><span>Creator fee ({(quote.feeBps / 100).toFixed(2)}%)</span><span className="ord-sum-v">{fmtAmt(fromRaw(quote.fee, pairDec))} {pairSym}</span></div>
+            {!isStock && <div className="ord-sum"><span>Creator fee ({(quote.feeBps / 100).toFixed(2)}%)</span><span className="ord-sum-v">{fmtAmt(fromRaw(quote.fee, pairDec))} {pairSym}</span></div>}
             {quote.tax > 0n && (
               <div className="ord-sum"><span>Anti-snipe tax</span><span className="ord-sum-v" style={{ color: "var(--down, #ff5c5c)" }}>{fmtAmt(fromRaw(quote.tax, pairDec))} {pairSym}</span></div>
             )}
-            <div className="ord-sum">
+            {quote.priceImpactBps != null && <div className="ord-sum">
               <span>Price impact</span>
               <span className="ord-sum-v" style={quote.priceImpactBps != null && quote.priceImpactBps > 500 ? { color: "var(--down, #ff5c5c)" } : undefined}>
-                {quote.priceImpactBps == null ? "—" : `${(quote.priceImpactBps / 100).toFixed(2)}%`}
+                {`${(quote.priceImpactBps / 100).toFixed(2)}%`}
               </span>
-            </div>
-            <div className="ord-sum"><span>Min received</span><span className="ord-sum-v">{fmtAmt(fromRaw(quote.minOut, outDecimals))} {side === "sell" ? pairSym : `$${t.tick}`}</span></div>
+            </div>}
+            <div className="ord-sum"><span>Min received</span><span className="ord-sum-v">{fmtAmt(fromRaw(quote.minOut, outDecimals))} {side === "sell" ? outSym : TL}</span></div>
           </div>
         )}
         <div id="ordRoute">
           <div className="rt">
             <span className="rt-path">
-              {(quote?.path ?? (side === "sell" ? [`$${t.tick}`, pairSym] : effPay === "native" ? [native, pairSym, `$${t.tick}`] : [pairSym, `$${t.tick}`])).map((p, i, a) => (
+              {(quote?.path ?? (isStock ? (side === "sell" ? [t.tick, native] : [native, t.tick]) : side === "sell" ? [`$${t.tick}`, pairSym] : effPay === "native" ? [native, pairSym, `$${t.tick}`] : [pairSym, `$${t.tick}`])).map((p, i, a) => (
                 <span key={i}><b>{p.replace(/^\$/, "")}</b>{i < a.length - 1 && <i>→</i>}</span>
               ))}
             </span>
             <span className="rt-meta">
-              {market ? (market.graduated ? "Uniswap v4 pool" : "Bonding curve") : "—"}
+              {isStock ? "Uniswap v3" : market ? (market.graduated ? "Uniswap v4 pool" : "Bonding curve") : "—"}
               {" · "}
               <button type="button" className="ord-slip" data-slippage={slip} onClick={() => setSlip((s) => SLIPPAGES[(SLIPPAGES.indexOf(s) + 1) % SLIPPAGES.length])} style={{ background: "none", border: 0, color: "inherit", font: "inherit", cursor: "pointer", padding: 0, textDecoration: "underline dotted" }}>
                 slippage {(slip / 100).toFixed(slip % 100 ? 1 : 0)}%

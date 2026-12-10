@@ -53,7 +53,7 @@ const v4QuoterAbi = [
   },
 ] as const;
 
-const v3QuoterAbi = [
+export const v3QuoterAbi = [
   {
     type: "function",
     name: "quoteExactInput",
@@ -196,7 +196,7 @@ export function decodeV3Path(path: Hex): { tokens: Hex[]; fees: number[] } {
   return { tokens, fees };
 }
 
-async function ethPath(m: TokenMarket): Promise<Hex> {
+export async function ethPath(m: TokenMarket): Promise<Hex> {
   const c = requireActiveChain(m.chainId);
   const p = (await publicClientFor(m.chainId).readContract({
     address: c.contracts.router,

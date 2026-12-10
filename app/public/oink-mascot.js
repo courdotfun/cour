@@ -208,6 +208,111 @@ var OINK_MASCOT_HTML="<div class=\"mascot\">\n  <div class=\"mascot-inner\">\n  
     [face, document.querySelector(".mascot-bubble"), document.getElementById("mascotHint")].forEach(function (el) {
       if (el) { el.style.cursor = "pointer"; el.addEventListener("click", open); }
     });
+
+    // ---- drag Oink (ported from design/cour-v8.html): it rolls, leaves a trail, can be thrown
+    // (bounces off the walls) and snaps to the nearest side; the spot is remembered.
+    // v8 enabled this on phones only; COUR enables it on every screen size (owner request
+    // 2026-12-11), so desktop / tablet / webviews all get the same behaviour.
+    (function () {
+      var wrap = mascot, KEY = "eon-oink-pos", pos = null, drag = null, moved = false, rot = 0, fling = null;
+      var calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      try { pos = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) {}
+      function size() { return wrap.offsetWidth || 72; }
+      function minY() { return 8; }
+      function maxY() { return Math.max(minY(), window.innerHeight - wrap.offsetHeight - (window.innerWidth <= 820 ? 96 : 8)); }
+      function clampY(y) { return Math.max(minY(), Math.min(maxY(), y)); }
+      function sideX(side) { return side === "left" ? 8 : Math.max(8, window.innerWidth - size() - 8); }
+      function put(left, top, side) {
+        wrap.style.left = left + "px"; wrap.style.top = top + "px"; wrap.style.right = "auto"; wrap.style.bottom = "auto"; wrap.style.transform = "none";
+        wrap.classList.toggle("at-left", side === "left"); wrap.classList.toggle("at-right", side !== "left");
+      }
+      function puff(x, y, dx, dy) {
+        if (calm) return;
+        var d = document.createElement("div"), sz = 12 + Math.random() * 10; d.className = "oink-puff k-smoke";
+        d.style.cssText = "left:" + x + "px;top:" + y + "px;width:" + sz + "px;height:" + sz + "px;--dx:" + dx + "px;--dy:" + dy + "px";
+        document.body.appendChild(d); setTimeout(function () { d.remove(); }, 750);
+      }
+      function trail(x, y, tx, ty) { var L = Math.hypot(tx, ty) || 1; puff(x - tx / L * 14 + (Math.random() - .5) * 8, y - ty / L * 14 + (Math.random() - .5) * 8, -tx / L * 18 + (Math.random() - .5) * 10, -ty / L * 18 - 8); }
+      function save(side, y) { pos = { side: side, y: y }; try { localStorage.setItem(KEY, JSON.stringify(pos)); } catch (x) {} }
+      function squash() { wrap.classList.remove("landed"); void wrap.offsetWidth; wrap.classList.add("landed"); setTimeout(function () { wrap.classList.remove("landed"); }, 420); }
+      function apply() { if (!pos || drag || fling || panel.classList.contains("open")) return; put(sideX(pos.side), clampY(pos.y), pos.side); }
+      function snap() {
+        var r = wrap.getBoundingClientRect(), side = (r.left + size() / 2) < window.innerWidth / 2 ? "left" : "right", y = clampY(r.top);
+        wrap.style.transition = "left .32s cubic-bezier(.2,.85,.25,1), top .32s ease";
+        var tl = sideX(side), run = tl - r.left;
+        if (!calm && face) {
+          var tr = Math.round((rot + run / (size() / 2) * 57.3) / 360) * 360;
+          face.style.transition = "transform .32s cubic-bezier(.2,.85,.25,1)"; face.style.transform = "rotate(" + tr + "deg)";
+        }
+        put(tl, y, side);
+        setTimeout(function () {
+          wrap.style.transition = ""; if (face) { face.style.transition = "none"; face.style.transform = ""; rot = 0; }
+          squash();
+          var rr = wrap.getBoundingClientRect(), dir = side === "left" ? 1 : -1;
+          [[-12, -10], [0, -18], [12, -10]].forEach(function (o, i) { puff(rr.left + size() / 2 + (side === "left" ? -14 : 14), rr.top + rr.height * 0.8, dir * (8 + i * 6), o[1]); });
+          moved = false;
+        }, 330);
+        save(side, y);
+        if (window.eonSfx) window.eonSfx("snort");
+      }
+      function throwIt(vx, vy) {
+        var r = wrap.getBoundingClientRect(), x = r.left, y = r.top, last = performance.now(), travelled = 0, bounces = 0;
+        fling = {}; wrap.style.transition = "none";
+        function frame(now) {
+          var dt = Math.min(32, now - last); last = now;
+          x += vx * dt; y += vy * dt;
+          var maxX = window.innerWidth - size(), hit = false;
+          if (x < 0) { x = 0; vx = Math.abs(vx) * 0.72; hit = true; } else if (x > maxX) { x = maxX; vx = -Math.abs(vx) * 0.72; hit = true; }
+          if (y < minY()) { y = minY(); vy = Math.abs(vy) * 0.72; hit = true; } else if (y > maxY()) { y = maxY(); vy = -Math.abs(vy) * 0.72; hit = true; }
+          var fr = Math.pow(0.9935, dt); vx *= fr; vy *= fr;
+          travelled += Math.hypot(vx * dt, vy * dt);
+          if (!calm && face) { rot += (vx * dt + vy * dt * 0.35) / (size() / 2) * 57.3; face.style.transform = "rotate(" + rot.toFixed(1) + "deg)"; }
+          put(x, y, (x + size() / 2) < window.innerWidth / 2 ? "left" : "right");
+          if (travelled > 18) { travelled = 0; trail(x + size() / 2, y + size() * 0.72, vx, vy); }
+          if (hit && ++bounces <= 6) { squash(); if (window.eonSfx) window.eonSfx("snort"); }
+          if (Math.hypot(vx, vy) < 0.06 || bounces > 6) { fling = null; wrap.classList.remove("dragging"); snap(); return; }
+          fling.raf = requestAnimationFrame(frame);
+        }
+        fling.raf = requestAnimationFrame(frame);
+      }
+      var inner2 = inner || wrap;
+      inner2.addEventListener("dragstart", function (e) { e.preventDefault(); });
+      inner2.addEventListener("pointerdown", function (e) {
+        if (panel.classList.contains("open") || (e.pointerType === "mouse" && e.button !== 0)) return;
+        if (fling) { cancelAnimationFrame(fling.raf); fling = null; wrap.classList.add("dragging"); }
+        var r = wrap.getBoundingClientRect();
+        drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, lx: e.clientX, ly: e.clientY, px: e.clientX, py: e.clientY, hist: [[performance.now(), e.clientX, e.clientY]] }; moved = false; rot = 0;
+        try { inner2.setPointerCapture(e.pointerId); } catch (x) {}
+      });
+      inner2.addEventListener("pointermove", function (e) {
+        if (!drag || e.pointerId !== drag.id) return;
+        var dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+        if (!moved) { if (Math.abs(dx) + Math.abs(dy) < 8) return; moved = true; wrap.classList.add("dragging"); wrap.classList.add("tucked"); wrap.style.transition = "none"; }
+        var x = Math.max(0, Math.min(window.innerWidth - size(), drag.ox + dx)), y = clampY(drag.oy + dy);
+        put(x, y, (x + size() / 2) < window.innerWidth / 2 ? "left" : "right");
+        var mx = e.clientX - drag.lx, my = e.clientY - drag.ly; drag.lx = e.clientX; drag.ly = e.clientY;
+        if (!calm && face) { rot += (mx + my * 0.35) / (size() / 2) * 57.3; face.style.transform = "rotate(" + rot.toFixed(1) + "deg)"; }
+        var tx = e.clientX - drag.px, ty = e.clientY - drag.py;
+        if (Math.hypot(tx, ty) > 18) { trail(x + size() / 2, y + size() * 0.72, tx, ty); drag.px = e.clientX; drag.py = e.clientY; }
+        var now = performance.now(); drag.hist.push([now, e.clientX, e.clientY]); while (drag.hist.length > 2 && now - drag.hist[0][0] > 90) drag.hist.shift();
+        e.preventDefault();
+      });
+      function end(e) {
+        if (!drag || (e && e.pointerId !== drag.id)) return;
+        var d = drag; drag = null;
+        try { inner2.releasePointerCapture(d.id); } catch (x) {}
+        if (!moved) return;
+        var h = d.hist, a = h[0], b = h[h.length - 1], dt = Math.max(1, b[0] - a[0]), vx = (b[1] - a[1]) / dt, vy = (b[2] - a[2]) / dt;
+        if (performance.now() - b[0] > 80) { vx = 0; vy = 0; }
+        if (Math.hypot(vx, vy) > 0.7) throwIt(Math.max(-3, Math.min(3, vx)), Math.max(-3, Math.min(3, vy)));
+        else { wrap.classList.remove("dragging"); snap(); }
+      }
+      inner2.addEventListener("pointerup", end); inner2.addEventListener("pointercancel", end);
+      // a drag must not count as a tap (that would open the chat)
+      wrap.addEventListener("click", function (e) { if (moved || fling) { e.stopPropagation(); e.preventDefault(); } }, true);
+      window.addEventListener("resize", apply);
+      apply();
+    })();
     if (closeBtn) closeBtn.addEventListener("click", close);
     if (backdrop) backdrop.addEventListener("click", close);
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
