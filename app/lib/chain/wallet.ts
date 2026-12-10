@@ -139,6 +139,10 @@ function makeWalletClient(provider: EIP1193Provider, address: `0x${string}`, cha
   return createWalletClient({ account: address, chain, transport: custom(provider) });
 }
 
+// Remember which wallet the user connected so a page load can restore the connection
+// silently (eth_accounts never prompts). Cleared on disconnect.
+const LAST_KEY = "cour-wallet-v1";
+
 export async function connect(provider: EIP1193Provider): Promise<WalletState> {
   const accounts = (await provider.request({
     method: "eth_requestAccounts",
@@ -151,10 +155,43 @@ export async function connect(provider: EIP1193Provider): Promise<WalletState> {
   state.walletClient = makeWalletClient(provider, address, state.chainId);
   bindProviderEvents(provider);
   emitState();
+  try {
+    const rdns = [...discovered.values()].find((d) => d.provider === provider)?.info.rdns ?? "legacy";
+    localStorage.setItem(LAST_KEY, rdns);
+  } catch {}
   return { ...state };
 }
 
+/** Restore a previous connection without prompting (EIP-1193 eth_accounts). */
+async function restore(): Promise<void> {
+  let rdns: string | null = null;
+  try {
+    rdns = localStorage.getItem(LAST_KEY);
+  } catch {}
+  if (!rdns || state.address) return;
+  const provider =
+    [...discovered.values()].find((d) => d.info.rdns === rdns)?.provider ?? ((window as any).ethereum as EIP1193Provider | undefined);
+  if (!provider) return;
+  try {
+    const accounts = (await provider.request({ method: "eth_accounts" })) as string[];
+    if (!accounts?.[0] || state.address) return;
+    const address = accounts[0] as `0x${string}`;
+    state.address = address;
+    state.chainId = Number((await provider.request({ method: "eth_chainId" })) as string);
+    state.provider = provider;
+    state.walletClient = makeWalletClient(provider, address, state.chainId);
+    bindProviderEvents(provider);
+    emitState();
+  } catch {
+    /* wallet locked / revoked — stay disconnected */
+  }
+}
+if (typeof window !== "undefined") setTimeout(() => void restore(), 0);
+
 export function disconnect() {
+  try {
+    localStorage.removeItem(LAST_KEY);
+  } catch {}
   state.address = null;
   state.walletClient = null;
   state.provider = null;

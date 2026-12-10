@@ -53,6 +53,7 @@ export const FIXTURE_TOKEN_DETAIL: TokenDetail = {
   },
   holderCount: 4600,
   liquidityUsd: 2_462_500,
+  volume24hUsd: 9_850_000, // same v8 value as raw.volumeUsd (fixture only)
   // A few fixed candles so the chart card lays out (masked in the diff).
   candles: Array.from({ length: 24 }, (_, i) => {
     const base = 0.015 + i * 0.0002;

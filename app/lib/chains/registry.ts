@@ -61,7 +61,7 @@ export interface ChainConfig {
   contracts: CourContracts | null;
   pairAssets: PairAsset[];
   /** well-known non-COUR addresses used by the UI */
-  extra: Partial<Record<"usdg" | "weth" | "v3SwapRouter02", Hex>>;
+  extra: Partial<Record<"usdg" | "weth" | "v3SwapRouter02" | "v3QuoterV2" | "v4Quoter" | "v4StateView", Hex>>;
 }
 
 const d = deploymentJson as Record<string, any>;
@@ -99,7 +99,15 @@ export const CHAINS: readonly ChainConfig[] = [
         price: { kind: "v3-twap", pool: d.nvdaUsdgPool, quote: "USDG", quoteDecimals: 6, feeTier: 500 },
       },
     ],
-    extra: { usdg: d.usdg, weth: d.weth, v3SwapRouter02: "0xCaf681a66D020601342297493863E78C959E5cb2" },
+    // docs/CHAIN_FACTS.md (verified on-chain): Uniswap periphery used for quotes.
+    extra: {
+      usdg: d.usdg,
+      weth: d.weth,
+      v3SwapRouter02: "0xCaf681a66D020601342297493863E78C959E5cb2",
+      v3QuoterV2: "0x33e885eD0Ec9bF04EcfB19341582aADCb4c8A9E7",
+      v4Quoter: "0x8Dc178eFB8111BB0973Dd9d722ebeFF267c98F94",
+      v4StateView: "0xF3334192D15450CdD385c8B70e03f9A6bD9E673b",
+    },
   },
   {
     id: 99901,

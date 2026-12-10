@@ -4,6 +4,7 @@
 // array — no fabricated numbers, honest empty states.
 import type { TokenRow, CandleRow } from "../data/types";
 import { shortAddr } from "../ui/format";
+import { DEFAULT_CHAIN_ID, findPairAsset } from "@/lib/chains/registry";
 
 const SUPPLY = 1e9;
 
@@ -38,6 +39,8 @@ export interface UiToken {
   progressBps: number;
   lastPriceUsd: number | null;
   priceStock: number;
+  /** network the token lives on (indexer row chainId; default Robinhood) */
+  chainId: number;
 }
 
 function fmtMc(v: number): string {
@@ -85,9 +88,9 @@ function changeAndSpark(candles: CandleRow[] | null, lastUsd: number | null): { 
 }
 
 function pairSymbol(t: TokenRow): string {
-  // Phase-1 beta only configures NVDA as the paired stock; surface the symbol
-  // when the indexer carries it, else fall back to NVDA.
-  return (t as any).stockSymbol || "NVDA";
+  // Pair asset symbol from the chain registry (never a hardcoded fallback symbol).
+  const sym = findPairAsset((t as any).chainId ?? DEFAULT_CHAIN_ID, t.stock)?.symbol;
+  return sym ?? (t as any).stockSymbol ?? `${t.stock.slice(0, 6)}…`;
 }
 
 export function mapToken(
@@ -132,6 +135,7 @@ export function mapToken(
     progressBps: t.progressBps,
     lastPriceUsd: priceUsd,
     priceStock: t.lastPriceStock,
+    chainId: (t as any).chainId ?? DEFAULT_CHAIN_ID,
   };
 }
 

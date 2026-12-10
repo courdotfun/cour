@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toggleTheme, nextThemeLabel } from "@/lib/theme";
 import { BRAND_WM } from "./brandLogo";
 import { NetworkChip } from "./NetworkChip";
+import { connect as walletConnect, onWalletChange } from "@/lib/chain/wallet";
 
 type SearchResults = {
   tokens: { address: string; name?: string | null; symbol?: string | null }[];
@@ -21,6 +22,8 @@ export function Header() {
   const router = useRouter();
 
   useEffect(() => setThemeLbl(nextThemeLabel()), []);
+  // One wallet state for the whole app (lib/chain/wallet): connects made anywhere show here.
+  useEffect(() => onWalletChange((w) => setAccount(w.address)), []);
 
   // ⌘K / Ctrl-K focuses search
   useEffect(() => {
@@ -60,8 +63,7 @@ export function Header() {
       return;
     }
     try {
-      const accs: string[] = await eth.request({ method: "eth_requestAccounts" });
-      if (accs?.[0]) setAccount(accs[0]);
+      await walletConnect(eth);
     } catch {}
   }
   const short = account ? account.slice(0, 6) + "…" + account.slice(-4) : null;

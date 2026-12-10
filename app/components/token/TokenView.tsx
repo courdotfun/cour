@@ -6,6 +6,7 @@ import { TradesHolders } from "./TradesHolders";
 import { Updates } from "./Updates";
 import { IndexerLag } from "@/components/shell/IndexerLag";
 import { OrderPanel } from "./OrderPanel";
+import { FeeCard } from "./FeeCard";
 import { feeModeLabel } from "@/lib/data/types";
 import { explorerAddress, explorerToken, DEAD_ADDRESS } from "@/lib/chain/deployment";
 
@@ -33,7 +34,15 @@ function AbItem({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 // v8's "$X.XXM" money format for the Volume/Liquidity stats.
-const moneyM = (n: number) => "$" + (n / 1e6).toFixed(2) + "M";
+// Real values only; "—" when the chain/indexer can't provide one (never a placeholder number).
+const moneyM = (n: number | null | undefined) =>
+  n == null || !isFinite(n)
+    ? "—"
+    : n >= 1e6
+      ? "$" + (n / 1e6).toFixed(2) + "M"
+      : n >= 1e3
+        ? "$" + (n / 1e3).toFixed(1) + "K"
+        : "$" + n.toFixed(2);
 
 export function TokenView({ d }: { d: TokenDetail }) {
   const t = d.ui;
@@ -91,7 +100,7 @@ export function TokenView({ d }: { d: TokenDetail }) {
           <div className="tk-stats" id="tkStats">
             <Stat label="Market cap" value={`$${t.mc}`} />
             <Stat label="FDV" value={t.fdv === "—" ? "—" : `$${t.fdv}`} />
-            <Stat label="24h Volume" value={moneyM(d.raw.volumeUsd)} />
+            <Stat label="24h Volume" value={moneyM(d.volume24hUsd)} />
             <Stat label="Holders" value={d.holderCount.toLocaleString()} />
             <Stat label="Liquidity" value={moneyM(d.liquidityUsd)} />
             <Stat label="Supply" value="1B" />
@@ -106,7 +115,7 @@ export function TokenView({ d }: { d: TokenDetail }) {
               <AbItem label="Creator" value={t.addr} />
               <AbItem label="Contract" value={t.addr} />
               <AbItem label="Total supply" value="1,000,000,000" />
-              <AbItem label="Pair" value={`ETH / ${t.tick}`} />
+              <AbItem label="Pair" value={`${t.pair} / ${t.tick}`} />
               <AbItem label="Launched" value={`${t.age} ago`} />
               <AbItem label="Creator fee" value={`${(t.creatorFee > 0 ? t.creatorFee : 1).toFixed(2)}%`} />
             </div>
@@ -117,7 +126,9 @@ export function TokenView({ d }: { d: TokenDetail }) {
           <Updates token={t.address} creator={d.raw.creator} />
         </div>
 
-        <OrderPanel t={t} />
+        <OrderPanel t={t}>
+          <FeeCard chainId={t.chainId} token={t.address} tick={t.tick} pairSym={t.pair} variant="token" />
+        </OrderPanel>
       </div>
     </section>
   );

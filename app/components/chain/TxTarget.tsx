@@ -8,10 +8,11 @@ import { explorerAddressUrl } from "@/lib/chains/registry";
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
-export function TxTarget() {
+/** `active`: only the tx UI that is currently signing shows the target (several can coexist). */
+export function TxTarget({ active = true }: { active?: boolean }) {
   const [t, setT] = useState<GuardedTarget | null>(null);
   useEffect(() => onTxTarget(setT), []);
-  if (!t) return null;
+  if (!t || !active) return null;
   const href = explorerAddressUrl(t.chain.id, t.to);
   return (
     <div className="ord-meta" data-tx-target="" style={{ marginTop: 8 }}>

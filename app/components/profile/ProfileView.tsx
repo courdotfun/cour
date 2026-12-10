@@ -5,6 +5,10 @@ import { nativeBalance } from "@/lib/data/onchain";
 import { fromRaw, shortAddr } from "@/lib/ui/format";
 import { EditProfileModal } from "./EditProfileModal";
 import { LegalLinks } from "@/components/shell/RiskGate";
+import { FeeCard } from "@/components/token/FeeCard";
+import { DEFAULT_CHAIN_ID, findPairAsset } from "@/lib/chains/registry";
+
+type Created = { address: string; symbol: string | null; stock: string; mode: number; chainId?: number };
 
 type Portfolio = {
   totalValueUsd: number;
@@ -20,6 +24,7 @@ export function ProfileView() {
   const [eth, setEth] = useState<bigint>(0n);
   const [tab, setTab] = useState("tokens");
   const [edit, setEdit] = useState(false);
+  const [created, setCreated] = useState<Created[] | null>(null);
 
   useEffect(() => {
     const a = getWallet().address;
@@ -32,6 +37,11 @@ export function ProfileView() {
     fetch(`/api/profile?address=${lc}`).then((r) => r.json()).then((j) => setProfile(j.profile));
     fetch(`/api/follow?address=${lc}`).then((r) => r.json()).then(setFollow);
     fetch(`/api/ix/portfolio/${lc}`).then((r) => r.json()).then(setPf).catch(() => {});
+    // Tokens this wallet launched (indexer has no creator filter → filter the list client-side).
+    fetch(`/api/ix/tokens?filter=new&limit=500`)
+      .then((r) => r.json())
+      .then((j) => setCreated((j.tokens ?? []).filter((t: any) => String(t.creator).toLowerCase() === lc)))
+      .catch(() => setCreated([]));
     try { setEth(await nativeBalance(a as `0x${string}`)); } catch {}
   }
 
@@ -119,13 +129,31 @@ export function ProfileView() {
               <div id="wlList">
                 {tab === "tokens" && (positions.length === 0 ? <div className="pf-empty">No holdings yet — buy a token to start your portfolio.</div> :
                   positions.map((p) => (
-                    <a key={p.token} className="pf-row" href={`/token/${p.token}`}>
-                      <div><div className="pf-rname">{p.name ?? shortAddr(p.token)}</div><div className="pf-rtick">{p.balanceWhole.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${p.symbol}</div></div>
-                      <div className="pf-rval"><div className="v">{p.valueUsd != null ? `$${p.valueUsd.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : "—"}</div></div>
-                    </a>
+                    <div key={p.token} className="cf-wrap">
+                      <a className="pf-row" href={`/token/${p.token}`}>
+                        <div><div className="pf-rname">{p.name ?? shortAddr(p.token)}</div><div className="pf-rtick">{p.balanceWhole.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${p.symbol}</div></div>
+                        <div className="pf-rval"><div className="v">{p.valueUsd != null ? `${p.valueUsd.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : "—"}</div></div>
+                      </a>
+                      {/* HOLDERS-mode tokens: pending dividends + Claim (renders nothing for other modes) */}
+                      <FeeCard chainId={(p as any).chainId ?? DEFAULT_CHAIN_ID} token={p.token as `0x${string}`} tick={(p.symbol ?? "").toUpperCase()} pairSym="" variant="holder" />
+                    </div>
                   )))}
                 {tab === "cash" && <div className="pf-row"><div><div className="pf-rname">Ether</div><div className="pf-rtick">{fromRaw(eth, 18).toLocaleString(undefined, { maximumFractionDigits: 5 })} ETH</div></div></div>}
-                {tab === "created" && <div className="pf-empty">Tokens you launch appear here.</div>}
+                {tab === "created" &&
+                  (!created || created.length === 0 ? (
+                    <div className="pf-empty">Tokens you launch appear here.</div>
+                  ) : (
+                    created.map((c) => {
+                      const cid = c.chainId ?? DEFAULT_CHAIN_ID;
+                      const sym = findPairAsset(cid, c.stock)?.symbol ?? "";
+                      return (
+                        <div key={c.address} className="cf-wrap">
+                          <a className="pf-row" href={`/token/${c.address}`}><div><div className="pf-rname">${(c.symbol ?? "").toUpperCase()}</div><div className="pf-rtick">{shortAddr(c.address)}</div></div></a>
+                          <FeeCard chainId={cid} token={c.address as `0x${string}`} tick={(c.symbol ?? "").toUpperCase()} pairSym={sym} variant="creator" />
+                        </div>
+                      );
+                    })
+                  ))}
                 {tab === "orders" && <div className="pf-empty">Limit orders are coming soon.</div>}
               </div>
             </div>

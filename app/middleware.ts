@@ -42,6 +42,10 @@ export function middleware(request: NextRequest) {
     return NextResponse.rewrite(url);
   }
 
+  // Local fork testing only: a loopback http RPC (anvil) must be reachable and not upgraded.
+  // Production RPCs are https, so this is a no-op there.
+  const rpc = process.env.NEXT_PUBLIC_RPC_URL ?? "";
+  const localRpc = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(rpc) ? new URL(rpc).origin : null;
   const csp = [
     "default-src 'self'",
     // Next's inline bootstrap + our ThemeScript carry the nonce; same-origin chunks
@@ -54,13 +58,13 @@ export function middleware(request: NextRequest) {
     // Token/profile images come from IPFS gateways + data URIs (extracted v8 assets).
     "img-src 'self' data: blob: https:",
     // RPC (Robinhood Chain), the indexer, IPFS gateways, wallet RPCs.
-    "connect-src 'self' https: wss:",
+    `connect-src 'self' https: wss:${localRpc ? " " + localRpc : ""}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
     "manifest-src 'self'",
-    ...(isDev ? [] : ["upgrade-insecure-requests"]),
+    ...(isDev || localRpc ? [] : ["upgrade-insecure-requests"]),
   ].join("; ");
 
   const requestHeaders = new Headers(request.headers);

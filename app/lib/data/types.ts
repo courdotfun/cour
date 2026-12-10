@@ -33,6 +33,8 @@ export interface TokenRow {
   tradeCount: number;
   lastTradeAt: number | null;
   holderCount?: number;
+  /** HyperIndex adds the network id to every row */
+  chainId?: number;
 }
 
 export interface TradeRow {

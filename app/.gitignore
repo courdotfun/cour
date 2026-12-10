@@ -24,3 +24,4 @@ drizzle/.cache
 
 .vercel
 .env*
+test/e2e-wallet/out/

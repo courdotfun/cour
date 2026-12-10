@@ -33,6 +33,7 @@ export function fixtureStockDetail(symbol: string): TokenDetail | null {
     logo: null,
     creatorFee: 0,
     pair: sym,
+    chainId: 4663,
     _mc: 0,
     _p0: 0,
     address: NVDA_STOCK,
@@ -57,6 +58,7 @@ export function fixtureStockDetail(symbol: string): TokenDetail | null {
     },
     holderCount: 0,
     liquidityUsd: 0,
+    volume24hUsd: null,
     candles: Array.from({ length: 24 }, (_, i) => {
       const base = 150 + i * 0.5;
       return { o: base, h: base + 1, l: base - 1, c: base + 0.2, v: 1000 + i * 10 };

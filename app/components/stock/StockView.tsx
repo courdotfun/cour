@@ -91,7 +91,7 @@ export function StockView({ d }: { d: TokenDetail }) {
           <Updates token={t.address} creator="0x0000000000000000000000000000000000000000" />
         </div>
 
-        <OrderPanel t={t} />
+        <OrderPanel t={t} kind="stock" />
       </div>
     </section>
   );
