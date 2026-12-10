@@ -5,6 +5,20 @@ start **(b)+B — multi-chain HyperIndex indexer**. Read `CLAUDE.md` first (buil
 
 ---
 
+## 00. UPDATE 2026-12-10 (later the same day) — (b)+B DONE, 24h gate running
+- **HyperIndex live** (`hyperindex/`, Railway service `hyperindex` id `4dd307b4-eb75-4b3f-9f6c-f440a3f96418`,
+  https://hyperindex-production-11670b70.up.railway.app, schema `hx1`). **cour.fun reads it**
+  (Vercel `INDEXER_URL`). Lag ~5–25 s (was ~80 min–8.5 h). Ponder still running until the 24h gate.
+  Details + Free-tier numbers: `docs/INDEXER_LAG.md` (top section). Multi-chain: `docs/MULTICHAIN.md`.
+- App multi-chain foundation committed (registry, guard + per-network SIWE, chain filter, app-db
+  `chain_id` expand migration APPLIED). **Not yet deployed — user pushes master.**
+- Leftovers: empty Railway service `hx-rehearsal` (33dac871…) — deployment removed, delete in UI
+  (project token can't delete services); schemas `hxr`/`hxr2` in the indexer Postgres are rehearsal
+  data and can be dropped. Railway warns `railway.json` (config-as-code) is deprecated — the
+  hyperindex healthcheck/start command were ALSO set via the API so they don't depend on it.
+- Next: 24h gate → stop Ponder service + delete `monitor/src/lagStopgap.ts`; then (later) the
+  remaining app wiring of buy/sell UI onto `lib/features/trade.ts` (already guarded).
+
 ## 0. TL;DR of where we are
 - Contracts are **live on Robinhood Chain (4663)**, frozen (tag `audit-freeze-v1`), owner =
   **Safe 2-of-3**, **launch allowlist still ON** (invite-only; only the deployer can launch).

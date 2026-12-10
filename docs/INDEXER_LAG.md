@@ -1,5 +1,29 @@
 # Indexer realtime lag — analysis + options (2026-12-10)
 
+## RESOLVED 2026-12-10 — (b) HyperIndex is live (read this first)
+- `hyperindex/` (Envio HyperIndex 3.19.0) runs as Railway service **hyperindex**
+  (https://hyperindex-production-11670b70.up.railway.app, schema `hx1`, same Postgres).
+  **cour.fun reads it since 2026-12-10 ~12:03 UTC** (Vercel `INDEXER_URL` switched, same commit
+  6cf03af redeployed; rollback = set `INDEXER_URL` back to the Ponder URL + redeploy, or
+  `vercel rollback`). Ponder (`cour13`) still runs in parallel until the 24h gate.
+- Backfill 106.2M → 134.7M blocks: seconds, ~10 HyperSync queries, **no 429 during backfill**.
+- **HyperSync Free tier limit (measured from `x-ratelimit-*` headers): 15,000 units / 60 s,
+  1,000 units per `/query` → ~15 queries/min.** Realtime fires a query per new block (~10/s,
+  2 partitions) → 429 → Envio waits for the window reset (~60 s) → 0–60 s sawtooth lag
+  (`envio_indexing_source_rate_limited_seconds` ≈ 100% of wall time). Fix on Free:
+  `block_throttle: 150` (~15 s) → ~7.6 queries/min, rate-limited time ≈ 0 after boot,
+  **steady lag ~5–25 s**. On Starter (~$70/mo) the throttle can drop to ~10 blocks (~1–3 s lag).
+- Parity vs Ponder: identical on-chain fields; only backfill USD drifts (both value
+  historical trades at "price at indexing time"). Rehearsal on the paused dep2 deployment
+  (launch + graduation + v4 pool swaps): matches on-chain state exactly
+  (`hyperindex/scripts/verify-onchain.mjs`).
+- Deploy healthcheck FIXED: `/health` answers as soon as the API binds (envio runs as a
+  supervised child) → deploys end SUCCESS and rollouts swap containers. A Postgres advisory
+  lock keeps a single writer during rollout overlap.
+- 24h gate: `GET /lag-history?hours=24` → `stable: true` (full window, ≥95% minute coverage,
+  no sample > 60 s). Clock effectively started 2026-12-10 ~12:26 UTC (throttle 150 deploy).
+  When stable: stop Ponder + remove the monitor lag stopgap (c).
+
 ## Symptom
 Ponder's realtime engine keeps pace at only **~5 blocks/s**, but Robinhood Chain
 produces **~10 blocks/s**, so realtime lag grows unbounded (minutes behind, rising).
