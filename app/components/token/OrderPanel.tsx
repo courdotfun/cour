@@ -21,7 +21,7 @@ import { TxTarget } from "@/components/chain/TxTarget";
 import { STOCK_LOGOS } from "@/lib/stocks";
 import { fromRaw, toRaw } from "@/lib/ui/format";
 import { friendlyError } from "@/lib/ui/errors";
-import { quoteStock, swapStock } from "@/lib/features/stockSwap";
+import { quoteStock, swapStock } from "@/lib/features/stockswap";
 import type { Hex } from "@/lib/data/types";
 
 const SLIPPAGES = [50, 100, 200, 500]; // bps; user cycles through them
@@ -57,7 +57,7 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
   const pairSym = pairAsset?.symbol ?? t.pair;
   const native = chain?.nativeCurrency.symbol ?? "ETH";
   // Stock page (v8 stockFill): same panel, the asset is the stock token itself, traded
-  // against the native coin through Uniswap v3 SwapRouter02 (lib/features/stockSwap.ts).
+  // against the native coin through Uniswap v3 SwapRouter02 (lib/features/stockswap.ts).
   const isStock = kind === "stock";
   const TL = isStock ? t.tick : `$${t.tick}`; // v8 TL(): stocks have no "$" prefix
   const outSym = isStock ? native : pairSym; // what a sell pays out

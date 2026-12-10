@@ -1,113 +1,87 @@
-// Buy / sell the underlying STOCK tokens (NVDA, ...) with ETH or USDG via
-// Uniswap SwapRouter02 exactInputSingle. Used by the stock pages and by the
-// Launch flow when a user only holds ETH and needs stock for the initial buy.
-import { erc20Abi, swapRouter02Abi } from "../chain/abi";
+// Stock tokens (pair assets such as NVDA) bought / sold with the native coin through the
+// chain's Uniswap v3 SwapRouter02 — the same route COURRouter.buyWithETH uses on-chain:
+// path = COURRouter.ethInPath(stock) (WETH → … → stock). Sell = that path reversed, then
+// unwrapWETH9 so the wallet receives native ETH. Quotes: v3 QuoterV2.quoteExactInput.
+import { encodeFunctionData, concat, pad, toHex } from "viem";
+import { routerAbi } from "../chain/abi";
 import { publicClientFor } from "../chain/client";
 import { requireWalletClient } from "../chain/wallet";
 import { guardAction } from "../chain/guard";
-import { DEFAULT_CHAIN_ID, requireActiveChain } from "../chains/registry";
-import { erc20Allowance } from "../data/onchain";
+import { requireActiveChain } from "../chains/registry";
 import type { Hex } from "../data/types";
+import { decodeV3Path, v3QuoterAbi } from "./quote";
+import { ensureAllowance, waitOk, deadlineFrom, DEFAULT_DEADLINE_SECS, type OnPhase } from "./trade";
+import { userError } from "../ui/errors";
 
-/** Uniswap SwapRouter02 + WETH for `chainId` (registry `extra`). */
-function swapAddrs(chainId: number): { router: Hex; weth: Hex } {
+const swapRouter02Abi = [
+  {
+    type: "function", name: "exactInput", stateMutability: "payable",
+    inputs: [{ name: "params", type: "tuple", components: [
+      { name: "path", type: "bytes" }, { name: "recipient", type: "address" },
+      { name: "amountIn", type: "uint256" }, { name: "amountOutMinimum", type: "uint256" },
+    ] }],
+    outputs: [{ name: "amountOut", type: "uint256" }],
+  },
+  { type: "function", name: "unwrapWETH9", stateMutability: "payable", inputs: [{ name: "amountMinimum", type: "uint256" }, { name: "recipient", type: "address" }], outputs: [] },
+  { type: "function", name: "multicall", stateMutability: "payable", inputs: [{ name: "deadline", type: "uint256" }, { name: "data", type: "bytes[]" }], outputs: [{ name: "results", type: "bytes[]" }] },
+] as const;
+
+/** SwapRouter02 "this contract" sentinel recipient (Constants.ADDRESS_THIS). */
+const ADDRESS_THIS = "0x0000000000000000000000000000000000000002" as Hex;
+
+export type StockSide = "buy" | "sell";
+
+async function buyPath(chainId: number, stock: Hex): Promise<Hex> {
   const c = requireActiveChain(chainId);
-  if (!c.extra.v3SwapRouter02 || !c.extra.weth) throw new Error(`Swaps are not available on ${c.name}`);
-  return { router: c.extra.v3SwapRouter02, weth: c.extra.weth };
-}
-const DEFAULT_FEE = 3000; // 0.3% pool tier; adjust per-pool as needed.
-
-function deadlineUnused() {
-  // SwapRouter02 dropped the deadline arg from exactInputSingle params.
+  const p = (await publicClientFor(chainId).readContract({ address: c.contracts.router, abi: routerAbi, functionName: "ethInPath", args: [stock] })) as Hex;
+  if (!p || p === "0x") throw userError("This stock token can't be swapped with ETH right now.");
+  return p;
 }
 
-export interface StockSwapResult {
-  txHash: Hex;
-  amountOut: bigint;
+function reversePath(path: Hex): Hex {
+  const { tokens, fees } = decodeV3Path(path);
+  const t = [...tokens].reverse(), f = [...fees].reverse();
+  const parts: Hex[] = [t[0]];
+  for (let i = 0; i < f.length; i++) parts.push(pad(toHex(f[i]), { size: 3 }), t[i + 1]);
+  return concat(parts);
 }
 
-// ETH -> stock (via WETH). amountOutMin from a caller-supplied quote + slippage.
-export async function swapEthForStock(
-  stock: Hex,
-  ethIn: bigint,
-  amountOutMin: bigint,
-  fee = DEFAULT_FEE,
-  chainId: number = DEFAULT_CHAIN_ID,
-): Promise<StockSwapResult> {
-  const { router: ROUTER, weth } = swapAddrs(chainId);
-  const publicClient = publicClientFor(chainId);
-  const { address } = await guardAction({ chainId, to: ROUTER, label: "Swap ETH for pair asset" });
-  const wc = requireWalletClient();
-  const hash = await wc.writeContract({
-    address: ROUTER,
-    abi: swapRouter02Abi,
-    functionName: "exactInputSingle",
-    args: [
-      {
-        tokenIn: weth,
-        tokenOut: stock,
-        fee,
-        recipient: address,
-        amountIn: ethIn,
-        amountOutMinimum: amountOutMin,
-        sqrtPriceLimitX96: 0n,
-      },
-    ],
-    value: ethIn,
-    account: address,
-    chain: null,
-  });
-  const receipt = await publicClient.waitForTransactionReceipt({ hash });
-  void receipt;
-  return { txHash: hash, amountOut: amountOutMin };
+export async function stockPath(chainId: number, stock: Hex, side: StockSide): Promise<Hex> {
+  const p = await buyPath(chainId, stock);
+  return side === "buy" ? p : reversePath(p);
 }
 
-// ERC20 -> stock (e.g. USDG -> NVDA). Approves the router if needed.
-export async function swapTokenForStock(
-  tokenIn: Hex,
-  stock: Hex,
-  amountIn: bigint,
-  amountOutMin: bigint,
-  fee = DEFAULT_FEE,
-  chainId: number = DEFAULT_CHAIN_ID,
-): Promise<StockSwapResult> {
-  const { router: ROUTER } = swapAddrs(chainId);
-  const publicClient = publicClientFor(chainId);
-  const g = await guardAction({ chainId, to: tokenIn, label: "Approve token" });
-  const address = g.address;
-  const current = await erc20Allowance(tokenIn, address, ROUTER, chainId);
-  if (current < amountIn) {
-    const wc0 = requireWalletClient();
-    const ah = await wc0.writeContract({
-      address: tokenIn,
-      abi: erc20Abi,
-      functionName: "approve",
-      args: [ROUTER, amountIn],
-      account: address,
-      chain: null,
-    });
-    await publicClient.waitForTransactionReceipt({ hash: ah });
-  }
-  await guardAction({ chainId, to: ROUTER, label: "Swap for pair asset" });
-  const wc = requireWalletClient();
-  const hash = await wc.writeContract({
-    address: ROUTER,
-    abi: swapRouter02Abi,
-    functionName: "exactInputSingle",
-    args: [
-      {
-        tokenIn,
-        tokenOut: stock,
-        fee,
-        recipient: address,
-        amountIn,
-        amountOutMinimum: amountOutMin,
-        sqrtPriceLimitX96: 0n,
-      },
-    ],
-    account: address,
-    chain: null,
-  });
-  await publicClient.waitForTransactionReceipt({ hash });
-  return { txHash: hash, amountOut: amountOutMin };
+/** Exact-input quote: buy = native in → stock out; sell = stock in → native out. */
+export async function quoteStock(chainId: number, stock: Hex, side: StockSide, amountIn: bigint): Promise<bigint> {
+  const c = requireActiveChain(chainId);
+  if (!c.extra.v3QuoterV2) throw userError("Stock swaps aren't available on this network yet.");
+  const path = await stockPath(chainId, stock, side);
+  const { result } = await publicClientFor(chainId).simulateContract({ address: c.extra.v3QuoterV2, abi: v3QuoterAbi, functionName: "quoteExactInput", args: [path, amountIn] });
+  return (result as readonly [bigint, ...unknown[]])[0];
+}
+
+export async function swapStock(a: { chainId: number; stock: Hex; side: StockSide; amountIn: bigint; minOut: bigint; deadlineSecs?: number; onPhase?: OnPhase }): Promise<Hex> {
+  const c = requireActiveChain(a.chainId);
+  const router = c.extra.v3SwapRouter02;
+  if (!router) throw userError("Stock swaps aren't available on this network yet.");
+  const path = await stockPath(a.chainId, a.stock, a.side);
+  const g = await guardAction({ chainId: a.chainId, to: router, label: a.side === "buy" ? "Buy" : "Sell" });
+  if (a.side === "sell") await ensureAllowance(a.chainId, a.stock, g.address, router, a.amountIn, a.onPhase);
+  const deadline = deadlineFrom(a.deadlineSecs ?? DEFAULT_DEADLINE_SECS);
+  const calls: Hex[] =
+    a.side === "buy"
+      ? [encodeFunctionData({ abi: swapRouter02Abi, functionName: "exactInput", args: [{ path, recipient: g.address, amountIn: a.amountIn, amountOutMinimum: a.minOut }] })]
+      : [
+          encodeFunctionData({ abi: swapRouter02Abi, functionName: "exactInput", args: [{ path, recipient: ADDRESS_THIS, amountIn: a.amountIn, amountOutMinimum: a.minOut }] }),
+          encodeFunctionData({ abi: swapRouter02Abi, functionName: "unwrapWETH9", args: [a.minOut, g.address] }),
+        ];
+  const value = a.side === "buy" ? a.amountIn : 0n;
+  // simulate first: a revert becomes a friendly message without spending gas
+  await publicClientFor(a.chainId).simulateContract({ address: router, abi: swapRouter02Abi, functionName: "multicall", args: [deadline, calls], value, account: g.address });
+  a.onPhase?.("confirm");
+  const hash = await requireWalletClient().writeContract({ address: router, abi: swapRouter02Abi, functionName: "multicall", args: [deadline, calls], value, account: g.address, chain: null });
+  a.onPhase?.("pending", { hash });
+  await waitOk(a.chainId, hash);
+  a.onPhase?.("done", { hash });
+  return hash;
 }
