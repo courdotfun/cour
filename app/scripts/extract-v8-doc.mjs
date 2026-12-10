@@ -17,7 +17,7 @@ let html = readFileSync(src, "utf8").replace(/\r\n/g, "\n"); // seams are writte
 const SEAMS = [
   // server-injected real data + the bridge, before any v8 script runs
   ["inject-head", `<head><script>window.__initHash=location.hash||"";</script>`,
-    `<head><script>window.__initHash=location.hash||"";</script>\n<!--V8DATA-->\n<script src="/v8/bridge.js"></script>`],
+    `<head><script>window.__initHash=location.hash||"";</script>\n<!--V8DATA-->\n<script src="/v8/bridge.js"></script>\n<script src="/v8/cour-chain.js" defer></script>`],
   // token list: 20 hard-coded tokens → real tokens from the indexer / chain
   ["tokens", /const tokens = \[\r?\n[\s\S]*?\r?\n  \];\r?\n/, `const tokens = window.__V8BRIDGE__.tokens();\r\n`],
   // ---- stocks: real on-chain stock tokens, real prices / 24h / history (no random walk) ----
@@ -72,6 +72,64 @@ const SEAMS = [
         document.getElementById('cwWaitT').textContent=window.__V8BRIDGE__.friendly(e,'Connecting');
         setTimeout(function(){ document.getElementById('cwWait').classList.remove('on'); document.getElementById('cwList').style.display=''; },2200);
       });`],
+  // ---- token page: real price / stats / about / candles / trades / holders ----
+  ["tok-price", `var up=t.chg>=0, mcNum=parseFloat(t.mc)*1e6, price=mcNum/1e9; _tkPrice=price;
+    var holders=Math.floor(600+Math.random()*8000);
+    var vol=(mcNum*(0.2+Math.random()*0.6)/1e6).toFixed(2)+'M';
+    var liq=(mcNum*(0.05+Math.random()*0.15)/1e6).toFixed(2)+'M';`,
+    `var up=t.chg>=0, price=window.__V8BRIDGE__.tokenPx(t); _tkPrice=price;
+    var _D=window.__V8BRIDGE__.tokenDetail(t), _F=window.__V8BRIDGE__.fmtK;
+    var holders=_D?_D.holders:null;
+    var vol=_D&&_D.vol24!=null?_F(_D.vol24):'\\u2014';
+    var liq=_D&&_D.liq!=null?_F(_D.liq):'\\u2014';`],
+  ["tok-stats-holders", `['Holders',holders.toLocaleString()]`, `['Holders',holders==null?'\\u2014':holders.toLocaleString()]`],
+  ["tok-stats-dollar", `['24h Volume','$'+vol]`, `['24h Volume',vol==='\\u2014'?vol:'$'+vol]`],
+  ["tok-stats-liq", `['Liquidity','$'+liq]`, `['Liquidity',liq==='\\u2014'?liq:'$'+liq]`],
+  ["tok-about", `[['Creator',t.addr],['Contract',t.addr],['Total supply','1,000,000,000'],['Pair','ETH / '+t.tick],['Launched',t.age+' ago'],['Creator fee',((t.creatorFee>0?t.creatorFee:1)).toFixed(2)+'%']]`,
+    `[['Creator',_D?_D.creator.slice(0,6)+'\\u2026'+_D.creator.slice(-4):'\\u2014'],['Contract',t.addr],['Total supply','1,000,000,000'],['Pair',(_D?_D.pair:t.pair)+' / '+t.tick],['Launched',t.age==='now'?'just now':t.age+' ago'],['Creator fee',_D?(_D.feeBps/100).toFixed(2)+'%':'\\u2014']]`],
+  ["tok-candles", `_tkPts=tkPoints(cfg[0],_tkUp,cfg[1]);
+    _tkCandles=tkGenCandles(cfg[2],_tkUp,cfg[1]*1.3);`,
+    `_tkCandles=window.__V8BRIDGE__.tokenCandles(_tkTok,tf); _tkPts=_tkCandles.map(function(k){return k.c;}); void cfg;`],
+  ["tok-chart-empty", `function renderChart(burst){var host=document.getElementById("tkChart");if(!host)return;`,
+    `function renderChart(burst){var host=document.getElementById("tkChart");if(!host)return;if(!_tkCandles||!_tkCandles.length){var _eh=_tkMode==="candle"?196+(_tkInd.vol?56:0)+(_tkInd.rsi?68:0):300;host.innerHTML='<svg viewBox="0 0 800 '+_eh+'" preserveAspectRatio="none" style="width:100%;height:'+_eh+'px;display:block;overflow:visible"></svg><div style="position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:var(--muted);font:500 13px var(--sans);pointer-events:none">No trades yet. The chart appears after the first trade.</div>';host.style.position='relative';return;}`],
+  ["tok-trades-tab", `which==='holders'?tkGenHolders(_tkTok.tick,12):tkGenTrades(_tkTok.tick,12);`,
+    `which==='holders'?window.__V8BRIDGE__.holdersHTML(_tkTok):window.__V8BRIDGE__.tradesHTML(_tkTok);`],
+  ["tok-sim-ticks", `    if(window._ctScript && _ctScript.tick===_tkTok.tick) return; // scripted launch drives this token\n`,
+    `    if(window._ctScript && _ctScript.tick===_tkTok.tick) return; // scripted launch drives this token\n    return; /* COUR: no simulated ticks — the chart moves only on real trades (bridge polls the indexer) */\n`],
+  // ---- price engine: EON_PX = real prices only (no random walk, no catch-up simulation) ----
+  ["px-init", `tokens.forEach(function(t){ EON_PX[t.tick]=parseFloat(t.mc)*(/K/i.test(t.mc)?1e3:1e6)/SUPPLY; });`,
+    `tokens.forEach(function(t){ EON_PX[t.tick]=window.__V8BRIDGE__.tokenPx(t); });`],
+  ["px-new-token", `if(!EON_PX[t.tick]) EON_PX[t.tick]=parseFloat(t.mc)*(/K/i.test(t.mc)?1e3:1e6)/SUPPLY||0.0001;`,
+    `if(!EON_PX[t.tick]) EON_PX[t.tick]=window.__V8BRIDGE__.tokenPx(t);`],
+  ["px-step", `else if(window.EON_SIM&&EON_SIM.dt) pxStep(t,dt);`, `else { var _rp=window.__V8BRIDGE__.tokenPx(t); if(_rp) EON_PX[t.tick]=_rp; }`],
+  ["px-catchup", `gap=Math.min(gap||0,30*86400); if(!(gap>60)) return null;`, `return null; /* COUR: no simulated catch-up */`],
+  // ---- order modal Confirm: real transaction (bridge.trade) instead of crediting fake balances ----
+  ["ord-confirm", /    var s=ordState\(\), t=s\.t, msg, sub;\n    if\(s\.waiting\)\{[\s\S]*?renderTokOrders\(\); \},1400\);\n  \};/,
+    `    var s=ordState(), t=s.t, msg, sub, go=document.getElementById('ocGo');
+    if(go.disabled) return;
+    // COUR: limit / range orders have no on-chain backend yet → no fake order is placed
+    if(s.waiting){ var g0=go.textContent; go.textContent='Limit and range orders are coming soon'; go.disabled=true; setTimeout(function(){ go.disabled=false; go.textContent=g0; },2600); return; }
+    var go0=go.textContent; go.disabled=true;
+    window.__V8BRIDGE__.trade({tok:t,side:s.sell?'sell':'buy',payKey:s.a.key,amount:s.amt,tokens:s.tq,onPhase:function(p){ go.textContent=window.__V8BRIDGE__.phaseText(p); }}).then(function(r){
+      go.disabled=false; go.textContent=go0;
+      W.vol+=s.usd;
+      log({type:s.sell?'out':'in',title:(s.sell?'Sold ':'Bought ')+ordQtyFmt(s.tq)+' '+TL(t),sub:(s.sell?'for ':'with ')+qty(s.amt,4)+' '+s.a.sym,amt:(s.sell?'+':'-')+qty(s.amt,4)+' '+s.a.sym});
+      msg=(s.sell?'Sold ':'Bought ')+ordQtyFmt(s.tq)+' '+TL(t); sub=(s.sell?'received ':'paid ')+qty(s.amt,4)+' '+s.a.sym+' · '+usd(s.usd);
+      document.getElementById('ocBody').style.display='none';
+      if(window.eonSfx) eonSfx('ok');
+      document.getElementById('ocSmsg').textContent=msg; document.getElementById('ocSsub').textContent=sub;
+      document.getElementById('ocSuccess').classList.add('on');
+      clearTimeout(window._ordCloseT); window._ordCloseT=setTimeout(function(){ closeOrdModal(); document.getElementById('ordAmt').value=''; refreshAll(); ordCalc(); renderTokOrders(); },1400);
+    }).catch(function(e){ go.textContent=window.__V8BRIDGE__.friendly(e,s.sell?'Sell':'Buy'); setTimeout(function(){ go.disabled=false; go.textContent=go0; },2600); });
+  };`],
+  // fake "live" trade rows every 2.3 s → none (real new trades re-render the list via the bridge poll)
+  ["tok-fake-live-trades", `var list=document.getElementById('tkTradeList');if(!list)return;var buy=Math.random()>0.45;`,
+    `var list=document.getElementById('tkTradeList');if(!list||window.__V8BRIDGE__)return;var buy=Math.random()>0.45;`],
+  // favicon (v8 had none → browsers request /favicon.ico → 404)
+  ["favicon", `<title>COUR Launchpad</title>`, `<title>COUR Launchpad</title>\n<link rel="icon" href="/icon.svg" type="image/svg+xml">`],
+  // route fee label: v8's simulated dynamic fee → the token's real creator fee (bps from the indexer)
+  ["tok-fee-real", `function tokFee(t){ var f=t.creatorFee>0?t.creatorFee/100:(t.cat==='new'?0.01:(t.cat==='trending'?0.006:0.003)); return f*(1+dynX(t.tick))+(marketOpen().open?0:CLOSED_EXTRA); }`,
+    `function tokFee(t){ return (t.creatorFee>0?t.creatorFee:0)/100; }`],
   // forbidden claims (docs/V8_PORT_MAP.md "Copy changes")
   ["stock-backing-stat", `['Type','Stock token'],['Backing','1:1 share'],`, `['Type','Stock token'],`],
   ["stock-desc", `is a tokenized debt security on '+courNet()+'. It tracks the price of the stock 1:1. It is not a share: no ownership`,
@@ -85,7 +143,7 @@ const SEAMS = [
     `a:"A stock token gives on-chain price exposure to a stock, like NVDA. It sits in your wallet, trades 24/7, and you can grab a small amount. The price comes from on-chain pools.`],
   ["token-desc-generic", /document\.getElementById\('tkDesc'\)\.textContent=t\.name\+' \(\$'\+t\.tick\+'\) is a tokenized asset trading 24\/7 on '\+courNet\(\)\+' \\u2014 no broker, no market hours, settled fully on-chain\.';/,
     // the creator's own description (launch metadata) or nothing — never generic copy
-    `document.getElementById('tkDesc').textContent=(t.desc||'');`],
+    `document.getElementById('tkDesc').textContent=(_D&&_D.desc)||'';`],
   ["stock-card-1to1", `:'Tokenized · 1:1 share')`, `:'Stock token')`],
   ["stock-row-note", `<b>Stock tokens are not shares.</b> They are tokenized debt securities issued by a third party: price exposure only, no ownership or voting rights.`,
     `<b>Stock tokens are not shares.</b> Price exposure only: no ownership, dividends or voting rights.`],

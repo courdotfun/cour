@@ -40,6 +40,12 @@ export async function GET(req: NextRequest) {
     ),
     indexerJson<{ totalValueUsd: number; positions: unknown[] }>(`/portfolio/${address}?chainId=${chainId}`, { revalidate: 5 }),
   ]);
+  // optional on-chain balances for specific COUR tokens (?tokens=0x..,0x.., max 20): the indexer
+  // can lag a few seconds behind a fresh trade, the chain never does. COUR tokens are 18 decimals.
+  const tokList = (req.nextUrl.searchParams.get("tokens") ?? "").split(",").map((t) => normAddr(t)).filter((t): t is string => !!t).slice(0, 20);
+  const tokBal = await Promise.all(
+    tokList.map((t) => (pc.readContract({ address: t as Hex, abi: erc20Abi, functionName: "balanceOf", args: [address] }) as Promise<bigint>).then((b) => [t, Number(b) / 1e18] as const).catch(() => [t, null] as const)),
+  );
   const nativeWhole = nativeRaw === null ? null : Number(nativeRaw) / 1e18;
   const nativeValue = nativeWhole !== null && nUsd !== null ? nativeWhole * nUsd : null;
   const parts = [nativeValue, ...pairs.map((p) => p.valueUsd), pf?.totalValueUsd ?? null];
@@ -52,6 +58,7 @@ export async function GET(req: NextRequest) {
       native: { symbol: chain.nativeCurrency.symbol, raw: nativeRaw?.toString() ?? null, balance: nativeWhole, priceUsd: nUsd, valueUsd: nativeValue },
       pairAssets: pairs,
       tokensUsd: pf?.totalValueUsd ?? null,
+      tokenBalances: Object.fromEntries(tokBal),
       tokenPositions: pf?.positions?.length ?? 0,
       totalUsd,
     },

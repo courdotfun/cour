@@ -3,9 +3,11 @@
 <head><script>window.__initHash=location.hash||"";</script>
 <!--V8DATA-->
 <script src="/v8/bridge.js"></script>
+<script src="/v8/cour-chain.js" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>COUR Launchpad</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fredoka:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -4851,7 +4853,7 @@
     if(_tkPend&&_tkPend.type==='trend'){var qx1=Xg(_tkPend.x1),qy1=Yp(_tkPend.y1),qx2=Xg(_tkPend.x2),qy2=Yp(_tkPend.y2);body+='<line x1="'+qx1.toFixed(1)+'" y1="'+qy1.toFixed(1)+'" x2="'+qx2.toFixed(1)+'" y2="'+qy2.toFixed(1)+'" stroke="#8fb6ff" stroke-width="1.4" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" opacity=".8"/>';}
     return '<svg viewBox="0 0 '+w+' '+H+'" preserveAspectRatio="none" style="width:100%;height:'+H+'px;display:block;overflow:visible"><defs><clipPath id="tkclip"><rect x="0" y="-4" width="'+(w-pR)+'" height="'+(H+8)+'"/></clipPath><linearGradient id="cgu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5df195"/><stop offset="1" stop-color="#2eb86a"/></linearGradient><linearGradient id="cgd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8b8b"/><stop offset="1" stop-color="#d94a4a"/></linearGradient></defs>'+axis+'<g clip-path="url(#tkclip)">'+body+'</g>'+lastTag+'</svg>';
   }
-  function renderChart(burst){var host=document.getElementById("tkChart");if(!host)return;if(_tkMode==="candle"&&_tkCandles)host.innerHTML=tkCandleSVG();else if(_tkPts)host.innerHTML=tkChartSVG(_tkPts,_tkUp,burst||null);}
+  function renderChart(burst){var host=document.getElementById("tkChart");if(!host)return;if(!_tkCandles||!_tkCandles.length){var _eh=_tkMode==="candle"?196+(_tkInd.vol?56:0)+(_tkInd.rsi?68:0):300;host.innerHTML='<svg viewBox="0 0 800 '+_eh+'" preserveAspectRatio="none" style="width:100%;height:'+_eh+'px;display:block;overflow:visible"></svg><div style="position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:var(--muted);font:500 13px var(--sans);pointer-events:none">No trades yet. The chart appears after the first trade.</div>';host.style.position='relative';return;}if(_tkMode==="candle"&&_tkCandles)host.innerHTML=tkCandleSVG();else if(_tkPts)host.innerHTML=tkChartSVG(_tkPts,_tkUp,burst||null);}
   function tkSetTool(t,btn){if(_tkTool===t&&t!=="cursor"){tkResetTool();return;}_tkTool=t;var all=document.querySelectorAll(".tk-draws button");for(var i=0;i<3;i++)all[i].classList.remove("on");if(btn)btn.classList.add("on");var wr=document.getElementById("tkChartWrap");if(wr)wr.style.cursor=(t==="hline"||t==="trend")?"crosshair":"grab";}
   function tkClearDraws(){_tkDraws=[];_tkPend=null;renderChart(null);}
   // candles that scroll out of the buffer shift every index by one
@@ -4876,8 +4878,7 @@
   function tkSetTf(tf){
     if(!_tkTok)return;_tkTf=tf;_tkUp=_tkTok.chg>=0;
     var cfg=({'5M':[30,2,520],'1H':[48,4,680],'6H':[62,6,760],'1D':[82,9,880],'ALL':[110,14,1200]})[tf]||[48,4,680];
-    _tkPts=tkPoints(cfg[0],_tkUp,cfg[1]);
-    _tkCandles=tkGenCandles(cfg[2],_tkUp,cfg[1]*1.3);
+    _tkCandles=window.__V8BRIDGE__.tokenCandles(_tkTok,tf); _tkPts=_tkCandles.map(function(k){return k.c;}); void cfg;
     _tkVc=Math.min(54,_tkCandles.length);_tkVs=_tkCandles.length-_tkVc;
     _tkAth=0; for(var _i=0;_i<_tkCandles.length;_i++){ if(_tkCandles[_i].h>_tkAth)_tkAth=_tkCandles[_i].h; }
     tkComputeCache();renderChart(null);
@@ -4886,15 +4887,16 @@
     _tkTradeTab=which;
     if(btn){var ts=btn.parentNode.querySelectorAll('.tk-tab');for(var i=0;i<ts.length;i++)ts[i].classList.remove('on');btn.classList.add('on');}
     if(!_tkTok)return;
-    document.getElementById('tkTradeList').innerHTML=which==='holders'?tkGenHolders(_tkTok.tick,12):tkGenTrades(_tkTok.tick,12);
+    document.getElementById('tkTradeList').innerHTML=which==='holders'?window.__V8BRIDGE__.holdersHTML(_tkTok):window.__V8BRIDGE__.tradesHTML(_tkTok);
   }
   function openToken(tick){
     var t=null;for(var i=0;i<tokens.length;i++){if(tokens[i].tick===tick){t=tokens[i];break;}}
     if(!t)return; _tkTok=t; _tkDraws=[]; _tkPend=null; if(typeof tkResetTool==="function")tkResetTool();
-    var up=t.chg>=0, mcNum=parseFloat(t.mc)*1e6, price=mcNum/1e9; _tkPrice=price;
-    var holders=Math.floor(600+Math.random()*8000);
-    var vol=(mcNum*(0.2+Math.random()*0.6)/1e6).toFixed(2)+'M';
-    var liq=(mcNum*(0.05+Math.random()*0.15)/1e6).toFixed(2)+'M';
+    var up=t.chg>=0, price=window.__V8BRIDGE__.tokenPx(t); _tkPrice=price;
+    var _D=window.__V8BRIDGE__.tokenDetail(t), _F=window.__V8BRIDGE__.fmtK;
+    var holders=_D?_D.holders:null;
+    var vol=_D&&_D.vol24!=null?_F(_D.vol24):'\u2014';
+    var liq=_D&&_D.liq!=null?_F(_D.liq):'\u2014';
     var av=document.getElementById('tkAva');
     if(t.logo){ av.style.background='url('+t.logo+') center/cover'; av.textContent=''; }
     else { av.style.background='linear-gradient(135deg,hsl('+t.hue+' 70% 58%),hsl('+((t.hue+42)%360)+' 72% 46%))'; av.textContent=t.tick[0]; }
@@ -4908,11 +4910,11 @@
     var tfs=['5M','1H','6H','1D','ALL'];
     document.getElementById('tkTfs').innerHTML=tfs.map(function(fr){return '<button class="tk-tf'+(fr==='1H'?' on':'')+'" data-tf="'+fr+'">'+fr+'</button>';}).join('');
     tkSetTf('1H');
-    document.getElementById('tkStats').innerHTML=[['Market cap','$'+t.mc],['FDV',t.fdv==='\u2014'?'\u2014':'$'+t.fdv],['24h Volume','$'+vol],['Holders',holders.toLocaleString()],['Liquidity','$'+liq],['Supply','1B']].map(function(a){return '<div class="tk-stat"><div class="tk-stat-l">'+a[0]+'</div><div class="tk-stat-v">'+a[1]+'</div></div>';}).join('');
+    document.getElementById('tkStats').innerHTML=[['Market cap','$'+t.mc],['FDV',t.fdv==='\u2014'?'\u2014':'$'+t.fdv],['24h Volume',vol==='\u2014'?vol:'$'+vol],['Holders',holders==null?'\u2014':holders.toLocaleString()],['Liquidity',liq==='\u2014'?liq:'$'+liq],['Supply','1B']].map(function(a){return '<div class="tk-stat"><div class="tk-stat-l">'+a[0]+'</div><div class="tk-stat-v">'+a[1]+'</div></div>';}).join('');
     tkTab('trades',null);
-    document.getElementById('tkDesc').textContent=(t.desc||'');
+    document.getElementById('tkDesc').textContent=(_D&&_D.desc)||'';
     if(window.tkUpdRender) tkUpdRender(t);
-    document.getElementById('tkAbout').innerHTML=[['Creator',t.addr],['Contract',t.addr],['Total supply','1,000,000,000'],['Pair','ETH / '+t.tick],['Launched',t.age+' ago'],['Creator fee',((t.creatorFee>0?t.creatorFee:1)).toFixed(2)+'%']].map(function(a){return '<div><div class="tk-ab-l">'+a[0]+'</div><div class="tk-ab-v">'+a[1]+'</div></div>';}).join('');
+    document.getElementById('tkAbout').innerHTML=[['Creator',_D?_D.creator.slice(0,6)+'\u2026'+_D.creator.slice(-4):'\u2014'],['Contract',t.addr],['Total supply','1,000,000,000'],['Pair',(_D?_D.pair:t.pair)+' / '+t.tick],['Launched',t.age==='now'?'just now':t.age+' ago'],['Creator fee',_D?(_D.feeBps/100).toFixed(2)+'%':'\u2014']].map(function(a){return '<div><div class="tk-ab-l">'+a[0]+'</div><div class="tk-ab-v">'+a[1]+'</div></div>';}).join('');
     var _ordSide='buy';_ob=document.getElementById('ordBtn');if(_ob){_ob.className='ord-submit buy';_ob.textContent='Buy $'+t.tick;}var _oc=document.getElementById('ordCost');if(_oc)_oc.textContent='$0.00';
     showView('token');
     setTimeout(function(){renderChart(null);},40);
@@ -4932,6 +4934,7 @@
   setInterval(function(){
     var tv=document.getElementById('token'); if(!tv||!tv.classList.contains('active')||!_tkTok) return;
     if(window._ctScript && _ctScript.tick===_tkTok.tick) return; // scripted launch drives this token
+    return; /* COUR: no simulated ticks — the chart moves only on real trades (bridge polls the indexer) */
     var up=Math.random()>0.5;
     if(_tkPts){ var last=_tkPts[_tkPts.length-1]; _tkPts.push(last+(up?1:-1)*(1.3+Math.random()*2.4)); _tkPts.shift(); }
     var pct=0, isAth=false;
@@ -5043,7 +5046,7 @@
     }
   }
 
-  setInterval(function(){var tv=document.getElementById('token');if(!tv||!tv.classList.contains('active')||!_tkTok||_tkTradeTab!=='trades')return;var list=document.getElementById('tkTradeList');if(!list)return;var buy=Math.random()>0.45;var d=document.createElement('div');d.innerHTML=tkTradeRow(_tkTok.tick,buy,'now');var el=d.firstChild;el.classList.add(buy?'flash-buy':'flash-sell');list.insertBefore(el,list.firstChild);while(list.children.length>14)list.removeChild(list.lastChild);},2300);
+  setInterval(function(){var tv=document.getElementById('token');if(!tv||!tv.classList.contains('active')||!_tkTok||_tkTradeTab!=='trades')return;var list=document.getElementById('tkTradeList');if(!list||window.__V8BRIDGE__)return;var buy=Math.random()>0.45;var d=document.createElement('div');d.innerHTML=tkTradeRow(_tkTok.tick,buy,'now');var el=d.firstChild;el.classList.add(buy?'flash-buy':'flash-sell');list.insertBefore(el,list.firstChild);while(list.children.length>14)list.removeChild(list.lastChild);},2300);
 
   // ---------- live event toasts (demo; Hari feeds real events) ----------
   (function(){
@@ -5935,10 +5938,10 @@
   function tokByTick(k){ for(var i=0;i<tokens.length;i++) if(tokens[i].tick===k) return tokens[i]; return null; }
   function pairOf(t){ if(t.pair) return t.pair; var i=tokens.indexOf(t); return PAIRS_FB[(i<0?0:i)%PAIRS_FB.length]; }
   window.EON_pairOf=function(k){ var t=tokByTick(k); return t?pairOf(t):'NVDA'; };
-  tokens.forEach(function(t){ EON_PX[t.tick]=parseFloat(t.mc)*(/K/i.test(t.mc)?1e3:1e6)/SUPPLY; });
+  tokens.forEach(function(t){ EON_PX[t.tick]=window.__V8BRIDGE__.tokenPx(t); });
   function dynX(k){ var v=(window.EON_VX&&EON_VX[k])||1; return Math.max(0,Math.min(1,(v-1.1)*0.9)); }   // 0..1 extra on the base fee
   window.EON_dynX=dynX;
-  function tokFee(t){ var f=t.creatorFee>0?t.creatorFee/100:(t.cat==='new'?0.01:(t.cat==='trending'?0.006:0.003)); return f*(1+dynX(t.tick))+(marketOpen().open?0:CLOSED_EXTRA); }
+  function tokFee(t){ return (t.creatorFee>0?t.creatorFee:0)/100; }
   function stockFee(){ return STOCK_POOL_FEE+(marketOpen().open?0:CLOSED_EXTRA); }
   window.EON_tokFee=function(k){ var t=tokByTick(k); return t?tokFee(t):0.003; };
 
@@ -6113,34 +6116,22 @@
   var _oid=1;
   window.ordConfirm=function(){
     if(document.getElementById('ocSuccess').classList.contains('on')||!document.getElementById('ordModal').classList.contains('show')) return;
-    var s=ordState(), t=s.t, msg, sub;
-    if(s.waiting){
-      var P=pairOf(t), o={id:_oid++,tick:t.tick,tok:t,side:s.sell?'sell':'buy',kind:s.earn?'range':'limit',lim:s.lim,lo:s.lo,hi:s.hi,
-        payKey:s.a.key,paySym:s.a.sym,amt:s.amt,tq:s.tq,usd0:s.usd,fee:s.r.fee,pair:P,stock:!!t.stock,feesUsd:0,t0:Date.now()};
-      if(s.sell){ addBal(s.T,-s.tq); } else { addBal(s.a,-s.amt); }
-      if(o.kind==='range'){
-        var sa=Math.sqrt(o.lo), sb=Math.sqrt(o.hi);
-        if(o.side==='sell'){ o.L=o.tq/(1/sa-1/sb); }
-        else { var rIn=routeOf(s.a,findAsset('S:'+P)); o.q0=s.usd*(1-rIn.fee); o.L=o.q0/(sb-sa); }
-        o.lastQ=rangeQuote(o,EON_PX[t.tick]);
-      }
-      W.orders.unshift(o);
-      log({type:'swap',title:'Placed '+(o.kind==='range'?'range ':'limit ')+o.side+' '+TL(t),sub:o.kind==='range'?'$'+tkFmtP(o.lo)+' – $'+tkFmtP(o.hi):'@ $'+tkFmtP(o.lim),amt:s.sell?'-'+ordQtyFmt(s.tq)+' '+t.tick:'-'+qty(s.amt,4)+' '+s.a.sym});
-      msg='Order placed'; sub=(o.kind==='range'?'Range ':'Limit ')+o.side+' · waiting for $'+tkFmtP(o.kind==='range'?(o.side==='sell'?o.lo:o.hi):o.lim);
-    } else {
-      if(s.sell){ addBal(s.T,-s.tq); addBal(s.a,s.amt); } else { addBal(s.a,-s.amt); addBal(s.T,s.tq); }
-      W.vol+=s.usd; resFeed(s.r,s.usd);
-      W.cost=W.cost||{}; var cb=W.cost[t.tick]||(W.cost[t.tick]={q:0,u:0}), sellPr=null;
-      if(!s.sell){ cb.q+=s.tq; cb.u+=s.usd; }
-      else if(cb.q>0){ var avg=cb.u/cb.q, cq=Math.min(s.tq,cb.q); sellPr={usd:s.usd-avg*s.tq,pct:avg*s.tq?(s.usd/(avg*s.tq)-1)*100:0}; cb.u-=avg*cq; cb.q-=cq; }
-      if(sellPr&&sellPr.usd>0.005&&window.okShareSell){ var shT=t; setTimeout(function(){ okShareSell({tick:shT.tick,logo:shT.logo,pct:sellPr.pct,usd:sellPr.usd}); },1600); }
-      log({type:s.sell?'out':'in',title:(s.sell?'Sold ':'Bought ')+ordQtyFmt(s.tq)+' '+TL(t),sub:(s.sell?'for ':'with ')+qty(s.amt,4)+' '+s.a.sym+' · '+s.r.path.join(' → '),amt:(s.sell?'+':'-')+qty(s.amt,4)+' '+s.a.sym});
+    var s=ordState(), t=s.t, msg, sub, go=document.getElementById('ocGo');
+    if(go.disabled) return;
+    // COUR: limit / range orders have no on-chain backend yet → no fake order is placed
+    if(s.waiting){ var g0=go.textContent; go.textContent='Limit and range orders are coming soon'; go.disabled=true; setTimeout(function(){ go.disabled=false; go.textContent=g0; },2600); return; }
+    var go0=go.textContent; go.disabled=true;
+    window.__V8BRIDGE__.trade({tok:t,side:s.sell?'sell':'buy',payKey:s.a.key,amount:s.amt,tokens:s.tq,onPhase:function(p){ go.textContent=window.__V8BRIDGE__.phaseText(p); }}).then(function(r){
+      go.disabled=false; go.textContent=go0;
+      W.vol+=s.usd;
+      log({type:s.sell?'out':'in',title:(s.sell?'Sold ':'Bought ')+ordQtyFmt(s.tq)+' '+TL(t),sub:(s.sell?'for ':'with ')+qty(s.amt,4)+' '+s.a.sym,amt:(s.sell?'+':'-')+qty(s.amt,4)+' '+s.a.sym});
       msg=(s.sell?'Sold ':'Bought ')+ordQtyFmt(s.tq)+' '+TL(t); sub=(s.sell?'received ':'paid ')+qty(s.amt,4)+' '+s.a.sym+' · '+usd(s.usd);
-    }
-    document.getElementById('ocBody').style.display='none';
-    document.getElementById('ocSmsg').textContent=msg; document.getElementById('ocSsub').textContent=sub;
-    document.getElementById('ocSuccess').classList.add('on');
-    clearTimeout(window._ordCloseT); window._ordCloseT=setTimeout(function(){ closeOrdModal(); document.getElementById('ordAmt').value=''; refreshAll(); ordCalc(); renderTokOrders(); },1400);
+      document.getElementById('ocBody').style.display='none';
+      if(window.eonSfx) eonSfx('ok');
+      document.getElementById('ocSmsg').textContent=msg; document.getElementById('ocSsub').textContent=sub;
+      document.getElementById('ocSuccess').classList.add('on');
+      clearTimeout(window._ordCloseT); window._ordCloseT=setTimeout(function(){ closeOrdModal(); document.getElementById('ordAmt').value=''; refreshAll(); ordCalc(); renderTokOrders(); },1400);
+    }).catch(function(e){ go.textContent=window.__V8BRIDGE__.friendly(e,s.sell?'Sell':'Buy'); setTimeout(function(){ go.disabled=false; go.textContent=go0; },2600); });
   };
 
   // ---------- orders: fills, range math, cancel ----------
@@ -6296,16 +6287,16 @@
     var tv=document.getElementById('token'), onTok=tv&&tv.classList.contains('active')&&_tkTok;
     tokens.forEach(function(t){
       // tokens launched during the session get a price and a reserve on first sight
-      if(!EON_PX[t.tick]) EON_PX[t.tick]=parseFloat(t.mc)*(/K/i.test(t.mc)?1e3:1e6)/SUPPLY||0.0001;
+      if(!EON_PX[t.tick]) EON_PX[t.tick]=window.__V8BRIDGE__.tokenPx(t);
       if(!EON_RES[t.tick]){ var P0=pairOf(t); EON_RES[t.tick]={pair:P0,sh:0,supply:SUPPLY}; }
       if(onTok&&_tkTok.tick===t.tick) EON_PX[t.tick]=_tkPrice;
-      else if(window.EON_SIM&&EON_SIM.dt) pxStep(t,dt);
+      else { var _rp=window.__V8BRIDGE__.tokenPx(t); if(_rp) EON_PX[t.tick]=_rp; }
       if(window._lpCandleStep) _lpCandleStep(t.tick,dt);
     });
   }
   // coming back after being away: the market kept going, so play the missed time forward in 1-hour steps
   window.eonCatchUp=function(gap){
-    gap=Math.min(gap||0,30*86400); if(!(gap>60)) return null;
+    return null; /* COUR: no simulated catch-up */
     var n=Math.max(1,Math.ceil(gap/3600)), dt=gap/n, before=0, after=0;
     if(window._lpEarnedAll) before=_lpEarnedAll();
     for(var i=0;i<n;i++){ tokens.forEach(function(t){ if(!EON_PX[t.tick]) return; pxStep(t,dt); }); if(window.lpSimStep) lpSimStep(false,dt); }

@@ -1,0 +1,124 @@
+// v8 port — real transactions through v8's own UI on an anvil fork of Robinhood Chain (4663).
+// Same harness as wallet-flow.mjs (docs/E2E_WALLET.md): injected EIP-1193 wallet answered in
+// Node (anvil dev key), everything else forwarded to the fork.
+//   anvil --fork-url $RH_RPC --chain-id 4663 --port 8545 ; node test/e2e-wallet/setup-fork.mjs
+//   bash test/e2e-wallet/serve-fork.sh build && bash test/e2e-wallet/serve-fork.sh start
+//   APP_URL=http://127.0.0.1:3101 node test/e2e-wallet/v8-trade.mjs
+// Flow: v8 connect modal (MetaMask) → buy with ETH → buy with NVDA (approve) → sell → balances.
+import { createRequire } from "node:module";
+import { mkdirSync } from "node:fs";
+import { createPublicClient, createWalletClient, http, parseAbi, hexToString, isHex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import deployment from "../../lib/chain/deployment.json" with { type: "json" };
+import { TEST_KEY } from "./testKey.mjs";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require("@playwright/test");
+const APP = process.env.APP_URL ?? "http://127.0.0.1:3101";
+const RPC = process.env.FORK_RPC ?? "http://127.0.0.1:8545";
+const CSMOKE = "0x9662f473d5810aa832ed4282bcb0b0f3348fa7bc";
+const chain = { id: 4663, name: "rh-fork", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } };
+const pc = createPublicClient({ chain, transport: http(RPC) });
+const me = privateKeyToAccount(TEST_KEY);
+const wc = createWalletClient({ chain, account: me, transport: http(RPC) });
+const erc20 = parseAbi(["function balanceOf(address) view returns (uint256)"]);
+const bal = (t) => pc.readContract({ address: t, abi: erc20, functionName: "balanceOf", args: [me.address] });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [], errors = [];
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const assert = (c, m) => { if (!c) throw new Error("assert: " + m); };
+let page;
+
+async function walletRpc(method, params) {
+  switch (method) {
+    case "eth_requestAccounts": case "eth_accounts": return [me.address];
+    case "eth_chainId": return "0x1237";
+    case "net_version": return "4663";
+    case "wallet_switchEthereumChain": case "wallet_addEthereumChain": return null;
+    case "personal_sign": { const [m] = params; return me.signMessage({ message: isHex(m) ? hexToString(m) : m }); }
+    case "eth_sendTransaction": { const tx = params[0]; return wc.sendTransaction({ to: tx.to, data: tx.data, value: tx.value ? BigInt(tx.value) : undefined, gas: tx.gas ? BigInt(tx.gas) : undefined }); }
+    default: return pc.request({ method, params });
+  }
+}
+const INJECT = () => {
+  const l = {};
+  const provider = { isMetaMask: true, request: async ({ method, params }) => { const r = await window.__courWallet(method, params ?? []); if (r && r.__err) { const e = new Error(r.message); e.code = r.code; throw e; } return r; },
+    on: (e, f) => (l[e] ||= []).push(f), removeListener: (e, f) => { l[e] = (l[e] || []).filter((x) => x !== f); } };
+  window.ethereum = provider;
+  const announce = () => window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: Object.freeze({ info: { uuid: "t", name: "MetaMask", icon: "data:,", rdns: "io.metamask" }, provider }) }));
+  window.addEventListener("eip6963:requestProvider", announce); announce();
+};
+
+async function step(name, fn) {
+  const t0 = Date.now();
+  try { await fn(); results.push({ name, ok: true, s: ((Date.now() - t0) / 1000).toFixed(1) }); log("PASS", name); }
+  catch (e) { results.push({ name, ok: false, err: String(e?.message ?? e).slice(0, 300) }); log("FAIL", name, String(e?.message ?? e).slice(0, 300)); await page.screenshot({ path: `test/e2e-wallet/out/v8-fail-${results.length}.png` }).catch(() => {}); throw e; }
+}
+
+async function order({ side, pay, amount }) {
+  // v8 celebrates Oink tier changes with a modal (real balance) — dismiss it like a user would
+  const nice = page.locator('button:has-text("Nice!")');
+  if (await nice.isVisible().catch(() => false)) { await nice.click(); await page.waitForTimeout(400); }
+  await page.click(`#token .ord-side button:nth-child(${side === "buy" ? 1 : 2})`);
+  await page.waitForTimeout(300);
+  // v8 hides <select id="ordPay"> behind its logo picker; the select stays the source of truth
+  await page.$eval("#ordPay", (s, v) => { if (![...s.options].some((o) => o.value === v)) throw new Error("pay option missing: " + v + " in " + [...s.options].map((o) => o.value)); s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); }, pay);
+  await page.fill("#ordAmt", String(amount));
+  await page.dispatchEvent("#ordAmt", "input");
+  await page.click("#ordBtn");
+  await page.waitForSelector("#ordModal.show", { timeout: 10_000 });
+  await page.click("#ocGo");
+  const r = await Promise.race([
+    page.waitForSelector("#ocSuccess.on", { timeout: 180_000 }).then(() => "ok"),
+    page.waitForFunction(() => { const g = document.getElementById("ocGo"); return g && g.disabled && !/^Confirm |wallet|Approv|pending|Working|Done/i.test(g.textContent); }, null, { timeout: 180_000 }).then(async () => "err: " + (await page.textContent("#ocGo"))),
+  ]);
+  assert(r === "ok", r);
+  await page.waitForTimeout(1800);
+}
+
+(async () => {
+  mkdirSync("test/e2e-wallet/out", { recursive: true });
+  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || "chrome" });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await ctx.exposeFunction("__courWallet", async (m, p) => { try { return await walletRpc(m, p); } catch (e) { return { __err: true, code: e?.code ?? -32603, message: String(e?.shortMessage ?? e?.message ?? e) }; } });
+  await ctx.addInitScript(INJECT);
+  page = await ctx.newPage();
+  page.on("pageerror", (e) => errors.push("pageerror: " + e.message.slice(0, 200)));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 200)));
+  try {
+    await step("open token page (v8)", async () => {
+      await page.goto(`${APP}/token/${CSMOKE}`, { waitUntil: "load" });
+      await page.waitForFunction(() => document.body.dataset.view === "token" && window.COURChain, null, { timeout: 30_000 });
+      await page.evaluate(() => document.querySelectorAll(".lg-ov.show").forEach((e) => e.classList.remove("show")));
+    });
+    await step("connect (v8 modal → MetaMask, one click, no signature)", async () => {
+      await page.click("header .btn-connect");
+      await page.click('#cwList .cw-opt[data-w="MetaMask"]');
+      await page.waitForSelector("header .w-chip", { timeout: 15_000 });
+      await page.waitForFunction(() => window.EON_W && window.EON_W.cash.ETH > 0, null, { timeout: 20_000 });
+    });
+    await step("buy with ETH (curve)", async () => {
+      const b0 = await bal(CSMOKE);
+      await order({ side: "buy", pay: "C:ETH", amount: "0.002" });
+      assert((await bal(CSMOKE)) > b0, "token balance did not increase");
+    });
+    await step("buy with NVDA (approve + buy)", async () => {
+      const b0 = await bal(CSMOKE), n0 = await bal(deployment.nvda);
+      await order({ side: "buy", pay: "S:NVDA", amount: "0.01" });
+      assert((await bal(CSMOKE)) > b0 && (await bal(deployment.nvda)) < n0, "NVDA buy not reflected");
+    });
+    await step("sell for NVDA", async () => {
+      const b0 = await bal(CSMOKE), n0 = await bal(deployment.nvda);
+      await order({ side: "sell", pay: "S:NVDA", amount: "0.002" });
+      assert((await bal(CSMOKE)) < b0 && (await bal(deployment.nvda)) > n0, "sell not reflected");
+    });
+    await step("header shows real balance after trades", async () => {
+      const chip = await page.textContent("header .w-chip");
+      assert(/\$[\d,.]+/.test(chip ?? ""), "no USD total in chip: " + chip);
+    });
+  } catch {}
+  await page.screenshot({ path: "test/e2e-wallet/out/v8-final.png" }).catch(() => {});
+  await browser.close();
+  console.log(JSON.stringify({ results, consoleErrors: errors.slice(0, 10) }, null, 2));
+  process.exit(results.every((r) => r.ok) ? 0 : 1);
+})();

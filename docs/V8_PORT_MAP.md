@@ -93,7 +93,7 @@ unlocks, news (unless a feed is configured).
 | Page | Copied | Data bridged | Parity (375/390/768/1024/1440/1920) | Phone check |
 |---|---|---|---|---|
 | Home | ✅ verbatim | ✅ tokens, stocks (price/24h/history), top users, toasts (indexer events), news (empty: no feed), movers, wallet connect + balances | ✅ 0.02–0.07% at 375/390/768/1024/1440/1920 (data areas masked) | ⏳ owner phone test |
-| Token | — | — | — | — |
+| Token | ✅ verbatim | ✅ price, stats (holders/24h vol/liquidity), creator (TokenLaunched), real fee, pair, IPFS description, candles (indexer 5m/1h/1d), trades, holders; no simulated ticks/ATH/live rows; order modal → real buy/buyWithETH/sell (fork E2E 6/6), limit/range = coming soon | ✅ 375/768/1024/1440/1920 ≤0.18%; 390 = 1.58% (real price string is longer → timeframe row wraps; same CSS) | ⏳ owner phone test |
 | Stock | — | — | — | — |
 | Create | — | — | — | — |
 | Earn/Pools | — | — | — | — |

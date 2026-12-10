@@ -23,6 +23,7 @@ mkdirSync(out, { recursive: true });
 // per view: [v8 hash, app path, masked selectors (real-data regions)]
 const VIEWS = {
   home: ["#/home", "/", ["#sections", "#tokCount", "#topUsers", "#newsList", "#moversList", ".toaster", ".mascot", "#csPanel", ".promos", ".end-run"]],
+  token: ["#/token/NOVA", "/token/0x9662f473d5810aa832ed4282bcb0b0f3348fa7bc", ["#tkAva", "#tkName", "#tkTick", "#tkBadge", "#tkAddr", "#tkPrice", "#tkChg", "#tkChart", "#tkStats", ".tk-card:has(#tkTradeList)", ".tk-card:has(#tkAbout)", ".tk-priceline", ".tk-tfs", "#tkTfs", "#tkUpdCard", "#tkResCard", "#tkOrdersCard", "#ordRoute", "#ordPayBal", "#ordPayPx", "#ordCost", "#ordBtn", ".toaster", ".mascot", "#csPanel", "#newsList", "#moversList", ".news-panel"]],
   create: ["#/create", "/create", [".toaster", ".mascot", "#csPanel"]],
   profile: ["#/profile", "/profile", [".toaster", ".mascot", "#csPanel"]],
   pools: ["#/pools", "/pools", [".toaster", ".mascot", "#csPanel", ".pl-card"]],

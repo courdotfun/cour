@@ -5,6 +5,7 @@ import type { UiToken } from "@/lib/live/map";
 import { snapshotCandles } from "@/lib/server/stock";
 import { nativeUsd } from "@/lib/server/nativePrice";
 import { DEFAULT_CHAIN_ID } from "@/lib/chains/registry";
+import { v8TokenDetail } from "@/lib/server/v8token";
 
 // Serves design/cour-v8.html (copied verbatim by scripts/extract-v8-doc.mjs → /v8/doc.html)
 // with REAL data injected as window.__V8DATA__ before any v8 script runs. Page paths are
@@ -59,12 +60,16 @@ export async function GET(req: NextRequest) {
   const tokens = [...market.trending, ...market.fresh, ...market.graduated]
     .filter((t) => (seen.has(t.address) ? false : (seen.add(t.address), true)))
     .map(v8Token);
+  // token page: preload its detail so v8's first render already shows real stats
+  const tm = /^\/token\/(0x[0-9a-fA-F]{40})$/.exec(path);
+  const token = tm ? await v8TokenDetail(tm[1].toLowerCase()).catch(() => null) : null;
   const data = {
     tokens,
     stocks: stocks.map((s, i) => ({ sym: clean(s.sym), name: clean(s.name), token: s.token, priceUsd: s.priceUsd, chg24h: s.chg24h, chainId: s.chainId, hist: hist[i] })),
     nativeUsd: ethUsd,
     topUsers: market.topUsers.map((u) => ({ address: u.address.toLowerCase(), volumeUsd: u.volumeUsd, tradeCount: u.tradeCount, name: u.name ? clean(u.name) : null })),
     totalTokens: market.totalTokens,
+    token,
     at: Date.now(),
   };
   const hash = initHash(path, tokens);

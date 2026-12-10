@@ -123,7 +123,7 @@ export function mapToken(
     h,
     hue: hueOf(t.address),
     logo: extras?.logo ?? null,
-    creatorFee: Math.max(1, Math.round(t.feeBps / 100)),
+    creatorFee: t.feeBps / 100, // exact on-chain fee (bps → %)
     pair: pairSymbol(t),
     _mc: mcNum,
     _p0: mcNum,

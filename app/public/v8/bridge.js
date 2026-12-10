@@ -132,25 +132,36 @@
     var w = W(); if (!w || !w.connected || !w.addr) return;
     var a = w.addr.toLowerCase();
     var r = await Promise.all([
-      fetch("/api/balances?address=" + a + "&chain=" + CHAIN, { cache: "no-store" }).then(function (x) { return x.ok ? x.json() : null; }).catch(function () { return null; }),
+      fetch("/api/balances?address=" + a + "&chain=" + CHAIN + "&tokens=" + heldTokens().join(","), { cache: "no-store" }).then(function (x) { return x.ok ? x.json() : null; }).catch(function () { return null; }),
       fetch("/api/ix/portfolio/" + a, { cache: "no-store" }).then(function (x) { return x.ok ? x.json() : null; }).catch(function () { return null; }),
     ]);
     var b = r[0], pf = r[1];
     if (b && b.native) w.cash.ETH = b.native.balance || 0;
     if (b && b.pairAssets) b.pairAssets.forEach(function (s) { w.stocks[s.symbol] = s.balance || 0; });
     var H = window._holdings;
-    if (H && pf && pf.positions) {
+    if (H) {
+      // indexer portfolio for the list, on-chain balanceOf wins for every token we asked about
+      var toks = D.tokens || [], q = {};
+      if (pf && pf.positions) pf.positions.forEach(function (p) { q[String(p.token).toLowerCase()] = p.balanceWhole; });
+      if (b && b.tokenBalances) Object.keys(b.tokenBalances).forEach(function (k) { if (b.tokenBalances[k] != null) q[k] = b.tokenBalances[k]; });
       Object.keys(H).forEach(function (k) { delete H[k]; });
-      var toks = D.tokens || [];
-      pf.positions.forEach(function (p) {
-        var t = null; for (var i = 0; i < toks.length; i++) if (String(toks[i].address).toLowerCase() === String(p.token).toLowerCase()) t = toks[i];
-        if (t && p.balanceWhole > 0) H[t.tick] = { tok: t, qty: p.balanceWhole, eth: D.nativeUsd ? (p.valueUsd || 0) / D.nativeUsd : 0 };
+      toks.forEach(function (t) {
+        var n = q[String(t.address).toLowerCase()];
+        if (n > 0) H[t.tick] = { tok: t, qty: n, eth: D.nativeUsd ? (n * B.tokenPx(t)) / D.nativeUsd : 0 };
       });
     }
     if (window.pfRefresh) window.pfRefresh();
     if (window.render && document.getElementById("home") && document.getElementById("home").classList.contains("active")) window.render();
   }
   window.__V8BRIDGE__.refreshBalances = loadBalances;
+  /** tokens whose balance is read on-chain: the open token + everything currently held */
+  function heldTokens() {
+    var out = [], t = window._tkTok;
+    if (t && t.address && !t.stock) out.push(String(t.address).toLowerCase());
+    var H = window._holdings || {};
+    Object.keys(H).forEach(function (k) { var a = H[k] && H[k].tok && H[k].tok.address; if (a && out.indexOf(String(a).toLowerCase()) < 0) out.push(String(a).toLowerCase()); });
+    return out.slice(0, 20);
+  }
 
   function attach(p) {
     if (cur === p || !p || !p.on) { cur = p; return; }
@@ -175,6 +186,7 @@
       var acc = await p.request({ method: "eth_requestAccounts" });
       if (!acc || !acc.length) throw err("No account was shared.");
       attach(p);
+      if (window.COURChain) { try { await window.COURChain.connect(p); } catch (x) {} } // viem wallet client for real txs
       try { localStorage.setItem("cour-wallet-via", via); } catch (x) {}
       setTimeout(loadBalances, 50);
       return { addr: acc[0], via: via };
@@ -193,12 +205,121 @@
       p.request({ method: "eth_accounts" }).then(function (acc) {
         var w = W(); if (!acc || !acc.length || !w) return;
         attach(p); w.connected = true; w.via = via; w.addr = acc[0];
+        if (window.COURChain) window.COURChain.connect(p).catch(function () {});
+        if (window.pfRefresh) window.pfRefresh();
         loadBalances();
       }).catch(function () {});
     }, 300);
   });
   window.addEventListener("cour:tx-done", function () { loadBalances(); });
   setInterval(function () { if (!document.hidden) loadBalances(); }, 30000);
+
+  // =====================================================================
+  // TOKEN PAGE — real detail / candles / trades / holders for v8's openToken, tkSetTf, tkTab
+  // =====================================================================
+  var DET = {}, DET_AT = {}, CND = {}, LOADING = {};
+  if (D.token && D.token.address) { DET[D.token.address] = D.token; DET_AT[D.token.address] = Date.now(); }
+  function addrOf(t) { return String((t && t.address) || "").toLowerCase(); }
+  function fmtK(n) { n = +n || 0; return n >= 1e9 ? (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? (n / 1e3).toFixed(2) + "K" : n.toFixed(2); }
+  function ago(ts) { var s = Math.max(0, Math.floor(Date.now() / 1000 - ts)); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : Math.floor(s / 86400) + "d"; }
+  function onTok(t) { return window._tkTok === t && document.getElementById("token") && document.getElementById("token").classList.contains("active"); }
+  function fetchDetail(t, cb) {
+    var a = addrOf(t); if (!a || LOADING[a]) return; LOADING[a] = 1;
+    fetch("/api/v8/token?address=" + a, { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      LOADING[a] = 0; if (!j) return;
+      var prev = DET[a]; DET[a] = j; DET_AT[a] = Date.now();
+      if (j.priceUsd) t.lastPriceUsd = j.priceUsd;
+      var changed = !prev || (j.trades[0] && (!prev.trades[0] || prev.trades[0].tx !== j.trades[0].tx));
+      if (changed && cb) cb();
+    }).catch(function () { LOADING[a] = 0; });
+  }
+  function refreshOpen(t) {
+    if (!onTok(t)) return;
+    var amt = document.getElementById("ordAmt");
+    if (!amt || !amt.value) { window.openToken(t.tick); return; } // full v8 re-render (stats/about/chart)
+    if (window.tkSetTf) window.tkSetTf(window._tkTf || "1H");
+    if (window.tkTab) window.tkTab(window._tkTradeTab || "trades", null);
+  }
+  var B = window.__V8BRIDGE__;
+  B.fmtK = fmtK;
+  B.tokenPx = function (t) { var d = DET[addrOf(t)]; return (d && d.priceUsd) || t.lastPriceUsd || 0; };
+  B.tokenDetail = function (t) {
+    var a = addrOf(t), d = DET[a];
+    if (!d || Date.now() - (DET_AT[a] || 0) > 15000) fetchDetail(t, function () { CND[a] = {}; refreshOpen(t); });
+    return d || null;
+  };
+  var TF = { "5M": ["5m", 1], "1H": ["1h", 1], "6H": ["1h", 6], "1D": ["1d", 1], "ALL": ["1d", 1] };
+  B.tokenCandles = function (t, tf) {
+    var a = addrOf(t), cfg = TF[tf] || TF["1H"], c = (CND[a] = CND[a] || {});
+    if (c[tf]) return c[tf].slice();
+    fetch("/api/ix/candles?token=" + a + "&interval=" + cfg[0] + "&limit=500", { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        var rows = ((j && j.candles) || []).filter(function (k) { return k.closeUsd != null; }), out = [];
+        for (var i = 0; i < rows.length; i += cfg[1]) {
+          var g = rows.slice(i, i + cfg[1]), k = { o: g[0].openUsd, c: g[g.length - 1].closeUsd, h: -Infinity, l: Infinity, v: 0 };
+          g.forEach(function (x) { k.h = Math.max(k.h, x.highUsd); k.l = Math.min(k.l, x.lowUsd); k.v += x.volumeUsd || 0; });
+          out.push(k);
+        }
+        c[tf] = out;
+        if (onTok(t) && (window._tkTf || "1H") === tf && window.tkSetTf) window.tkSetTf(tf);
+      }).catch(function () {});
+    return [];
+  };
+  B.tradesHTML = function (t) {
+    var d = DET[addrOf(t)];
+    if (!d) { B.tokenDetail(t); return '<div class="pf-empty">Loading trades…</div>'; }
+    if (!d.trades.length) return '<div class="pf-empty">No trades yet.</div>';
+    return d.trades.slice(0, 12).map(function (x) {
+      var buy = x.side === "buy", ad = x.trader.slice(0, 6) + "…" + x.trader.slice(-4);
+      var px = x.priceUsd != null && window.tkFmtP ? "$" + window.tkFmtP(x.priceUsd) : "—";
+      return '<div class="tk-trow"><div class="tk-tside ' + (buy ? "buy" : "sell") + '">' + (buy ? "↗" : "↘") + '</div><div class="tk-tamt"><b>' + fmtK(x.amount) + " " + t.tick + "</b><span>" + ad + '</span></div><div class="tk-tprice"><b>' + px + "</b><span>" + (x.source === "pool" ? "Uniswap v4" : "Bonding curve") + '</span></div><div class="tk-ttime">' + ago(x.ts) + "</div></div>";
+    }).join("");
+  };
+  B.holdersHTML = function (t) {
+    var d = DET[addrOf(t)];
+    if (!d) { B.tokenDetail(t); return '<div class="pf-empty">Loading holders…</div>'; }
+    if (!d.holders_.length) return '<div class="pf-empty">No holders yet.</div>';
+    return d.holders_.map(function (h, i) {
+      return '<div class="tk-trow"><div class="tk-hrank">#' + (i + 1) + '</div><div class="tk-tamt"><b>' + h.address.slice(0, 6) + "…" + h.address.slice(-4) + "</b><span>" + fmtK(h.amount) + " " + t.tick + '</span></div><div></div><div class="tk-hpct">' + h.pct.toFixed(2) + "%</div></div>";
+    }).join("");
+  };
+  // live: while a token page is open, poll its detail; a new trade re-renders v8's chart/trades
+  setInterval(function () { var t = window._tkTok; if (t && !t.stock && onTok(t) && !document.hidden) fetchDetail(t, function () { CND[addrOf(t)] = {}; refreshOpen(t); }); }, 15000);
+
+  // =====================================================================
+  // TRADES — v8's order modal "Confirm" → COURRouter (curve / v4 pool), via the app's tested
+  // chain layer (public/v8/cour-chain.js): quote → minOut (slippage) → guard → approve → send.
+  // =====================================================================
+  var SLIPPAGE_BPS = 100;
+  function decStr(n, d) { var x = Number(n); if (!(x > 0)) return "0"; return x.toFixed(Math.min(d, 12)).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, ""); }
+  B.trade = async function (o) {
+    var C = window.COURChain;
+    if (!C) throw err("Still loading — try again in a second.");
+    if (!C.getWallet().address && cur) await C.connect(cur);
+    var chainId = o.tok.chainId || CHAIN, token = o.tok.address;
+    var m = await C.loadMarket(chainId, token);
+    var pa = C.findPairAsset(chainId, m.stock), pair = pa ? pa.symbol : "";
+    var q, hash;
+    if (o.side === "buy") {
+      var pay = o.payKey === "C:ETH" ? "native" : o.payKey === "S:" + pair ? "pair" : null;
+      if (!pay) throw err("Pay with ETH or " + pair + " for this token.");
+      var amountIn = C.toRaw(decStr(o.amount, pay === "native" ? 18 : m.stockDecimals), pay === "native" ? 18 : m.stockDecimals);
+      q = await C.quoteTrade({ market: m, side: "buy", pay: pay, amountIn: amountIn, slippageBps: SLIPPAGE_BPS, tick: o.tok.tick });
+      hash = pay === "native"
+        ? await C.buyWithETH({ chainId: chainId, token: token, ethIn: amountIn, minOut: q.minOut, onPhase: o.onPhase })
+        : await C.buy({ chainId: chainId, token: token, stock: m.stock, stockIn: amountIn, minOut: q.minOut, onPhase: o.onPhase });
+    } else {
+      if (o.payKey !== "S:" + pair) throw err("Sales pay out in " + pair + ". Choose " + pair + " to receive.");
+      var tokensIn = C.toRaw(decStr(o.tokens, 18), 18);
+      q = await C.quoteTrade({ market: m, side: "sell", pay: "pair", amountIn: tokensIn, slippageBps: SLIPPAGE_BPS, tick: o.tok.tick });
+      hash = await C.sell({ chainId: chainId, token: token, tokensIn: tokensIn, minOut: q.minOut, onPhase: o.onPhase });
+    }
+    try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: token, chainId: chainId, hash: hash } })); } catch (x) {}
+    DET_AT[addrOf(o.tok)] = 0; CND[addrOf(o.tok)] = {};
+    return { hash: hash, url: C.explorerTxUrl(chainId, hash) };
+  };
+  B.phaseText = function (p) { return ({ approve: "Approve in your wallet…", approving: "Approving…", confirm: "Confirm in your wallet…", pending: "Transaction pending…", done: "Done" })[p] || "Working…"; };
 
   // keep stock prices live: /api/stocks is the same 60 s-cached on-chain read the server used
   setInterval(function () {

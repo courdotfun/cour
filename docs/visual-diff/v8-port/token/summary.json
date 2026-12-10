@@ -1,0 +1,37 @@
+{
+  "view": "token",
+  "gatePct": 0.5,
+  "at": "2026-12-10T21:33:23.892Z",
+  "results": [
+    {
+      "width": 375,
+      "diffPct": 0.113,
+      "pass": true
+    },
+    {
+      "width": 390,
+      "diffPct": 1.583,
+      "pass": false
+    },
+    {
+      "width": 768,
+      "diffPct": 0.009,
+      "pass": true
+    },
+    {
+      "width": 1024,
+      "diffPct": 0.179,
+      "pass": true
+    },
+    {
+      "width": 1440,
+      "diffPct": 0.004,
+      "pass": true
+    },
+    {
+      "width": 1920,
+      "diffPct": 0.008,
+      "pass": true
+    }
+  ]
+}
