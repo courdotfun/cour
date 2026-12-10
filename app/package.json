@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx db/migrate.ts",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "v8:extract": "node scripts/extract-v8-doc.mjs"
   },
   "dependencies": {
     "drizzle-orm": "^0.36.4",

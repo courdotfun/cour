@@ -92,7 +92,7 @@ unlocks, news (unless a feed is configured).
 
 | Page | Copied | Data bridged | Parity (375/390/768/1024/1440/1920) | Phone check |
 |---|---|---|---|---|
-| Home | — | — | — | — |
+| Home | ✅ verbatim | ✅ tokens, stocks (price/24h/history), top users, toasts (indexer events), news (empty: no feed), movers, wallet connect + balances | ✅ 0.02–0.07% at 375/390/768/1024/1440/1920 (data areas masked) | ⏳ owner phone test |
 | Token | — | — | — | — |
 | Stock | — | — | — | — |
 | Create | — | — | — | — |

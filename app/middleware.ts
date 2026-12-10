@@ -40,11 +40,47 @@ export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   // Decision K5 (2026-12-11): no country is blocked. Users attest eligibility in the risk
   // popup (components/shell/RiskGate.tsx) instead. Risk recorded in docs/RISKS.md.
-  void pathname;
 
   // Local http serving (fork E2E, test/e2e-wallet/serve-fork.sh sets COUR_LOCAL_HTTP=1): don't
   // upgrade same-origin http requests. Production is https, so this is a no-op there.
   const localHttp = process.env.COUR_LOCAL_HTTP === "1";
+
+  // ---- v8 port (docs/V8_PORT_MAP.md): page paths serve design/cour-v8.html verbatim via
+  // /v8doc. COUR_UI=react falls back to the old React pages (rollback switch).
+  const V8_PAGE = /^\/(?:$|token\/[^/]+$|stock\/[^/]+$|create$|profile$|pools$|category$|u\/[^/]+$|user\/[^/]+$)/;
+  const isV8Doc = pathname === "/v8doc"; // the rewrite target passes through middleware too
+  if (isV8Doc || (process.env.COUR_UI !== "react" && V8_PAGE.test(pathname))) {
+    // v8 uses inline <script> blocks and onclick="" handlers → 'unsafe-inline' is required on
+    // THIS document (nonces can't cover inline handlers). XSS mitigation: every
+    // user-controlled string is stripped server-side before v8 sees it (app/v8doc/route.ts).
+    const v8csp = [
+      "default-src 'self'",
+      `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' data: https://fonts.gstatic.com",
+      "img-src 'self' data: blob: https:",
+      "media-src 'self' data: blob:",
+      `connect-src 'self' ${WC_CONNECT}`,
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+      ...(isDev || localHttp ? [] : ["upgrade-insecure-requests"]),
+    ].join("; ");
+    let res: NextResponse;
+    if (isV8Doc) res = NextResponse.next();
+    else {
+      const url = request.nextUrl.clone();
+      url.pathname = "/v8doc";
+      url.search = "?p=" + encodeURIComponent(pathname);
+      res = NextResponse.rewrite(url);
+    }
+    res.headers.set("content-security-policy", v8csp);
+    res.headers.set("x-content-type-options", "nosniff");
+    res.headers.set("referrer-policy", "strict-origin-when-cross-origin");
+    res.headers.set("x-frame-options", "DENY");
+    return res;
+  }
   const csp = [
     "default-src 'self'",
     // Next's inline bootstrap + our ThemeScript carry the nonce; same-origin chunks

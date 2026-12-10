@@ -1,0 +1,79 @@
+import { NextRequest } from "next/server";
+import { loadMarket } from "@/lib/server/market";
+import { loadStocks } from "@/lib/server/stocks";
+import type { UiToken } from "@/lib/live/map";
+import { snapshotCandles } from "@/lib/server/stock";
+import { nativeUsd } from "@/lib/server/nativePrice";
+import { DEFAULT_CHAIN_ID } from "@/lib/chains/registry";
+
+// Serves design/cour-v8.html (copied verbatim by scripts/extract-v8-doc.mjs → /v8/doc.html)
+// with REAL data injected as window.__V8DATA__ before any v8 script runs. Page paths are
+// rewritten here by middleware.ts (/, /token/:addr, /stock/:sym, /create, /profile, …).
+// docs/V8_PORT_MAP.md.
+export const dynamic = "force-dynamic";
+
+let docCache: { at: number; html: string } | null = null;
+async function v8Doc(origin: string): Promise<string> {
+  if (docCache && Date.now() - docCache.at < 300_000) return docCache.html;
+  const r = await fetch(`${origin}/v8/doc.html`, { cache: "no-store" });
+  if (!r.ok) throw new Error(`v8 doc ${r.status}`);
+  docCache = { at: Date.now(), html: await r.text() };
+  return docCache.html;
+}
+
+// v8 renders token fields with innerHTML; token names/tickers are attacker-controlled
+// (anyone can launch), so every string handed to v8 is stripped of HTML-significant chars.
+const clean = (s: unknown) => String(s ?? "").replace(/[<>&"'`\\]/g, "").slice(0, 64);
+function v8Token(t: UiToken) {
+  return {
+    ...t,
+    name: clean(t.name),
+    tick: clean(t.tick).toUpperCase(),
+    addr: clean(t.addr),
+    pair: clean(t.pair),
+    logo: t.logo && /^(https:\/\/|data:image\/)/.test(t.logo) ? t.logo.replace(/["'<>\s]/g, "") : null,
+  };
+}
+
+/** /token/0xabc → "#/token/TICK" (v8's deeplink-js opens it); other paths → "#/<view>". */
+function initHash(path: string, tokens: ReturnType<typeof v8Token>[]): string {
+  const seg = path.split("/").filter(Boolean);
+  if (!seg.length) return "";
+  const [a, b] = seg;
+  if (a === "token" && b) {
+    const t = tokens.find((x) => x.address.toLowerCase() === b.toLowerCase() || x.tick === b.toUpperCase());
+    return `#/token/${encodeURIComponent(t ? t.tick : clean(b))}`;
+  }
+  if (a === "stock" && b) return `#/token/${encodeURIComponent(clean(b).toUpperCase())}`;
+  if ((a === "u" || a === "user") && b) return `#/user/${encodeURIComponent(clean(b))}`;
+  if (["create", "profile", "pools", "category"].includes(a)) return `#/${a}`;
+  return "";
+}
+
+export async function GET(req: NextRequest) {
+  const path = req.nextUrl.searchParams.get("p") ?? "/";
+  const [html, market, stocks, ethUsd] = await Promise.all([v8Doc(req.nextUrl.origin), loadMarket(), loadStocks(), nativeUsd(DEFAULT_CHAIN_ID)]);
+  // real hourly closes (price snapshots) per stock, last 140 points — v8's EX.hist length
+  const hist = await Promise.all(stocks.map(async (s) => (await snapshotCandles(s.token)).map((c) => c.c).slice(-140)));
+  const seen = new Set<string>();
+  const tokens = [...market.trending, ...market.fresh, ...market.graduated]
+    .filter((t) => (seen.has(t.address) ? false : (seen.add(t.address), true)))
+    .map(v8Token);
+  const data = {
+    tokens,
+    stocks: stocks.map((s, i) => ({ sym: clean(s.sym), name: clean(s.name), token: s.token, priceUsd: s.priceUsd, chg24h: s.chg24h, chainId: s.chainId, hist: hist[i] })),
+    nativeUsd: ethUsd,
+    topUsers: market.topUsers.map((u) => ({ address: u.address.toLowerCase(), volumeUsd: u.volumeUsd, tradeCount: u.tradeCount, name: u.name ? clean(u.name) : null })),
+    totalTokens: market.totalTokens,
+    at: Date.now(),
+  };
+  const hash = initHash(path, tokens);
+  // JSON inside <script>: escape "<" so no value can close the tag.
+  const inject =
+    `<script>window.__V8DATA__=${JSON.stringify(data).replace(/</g, "\\u003c")};` +
+    (hash ? `if(!window.__initHash)window.__initHash=${JSON.stringify(hash)};` : "") +
+    `</script>`;
+  return new Response(html.replace("<!--V8DATA-->", inject), {
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+  });
+}
