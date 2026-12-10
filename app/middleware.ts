@@ -81,7 +81,7 @@ export const config = {
   // keeping them static preserves caching / TTFB).
   matcher: [
     {
-      source: "/((?!_next/static|_next/image|favicon.ico|v8.css|oink-ava.js|.*\\.(?:png|jpg|jpeg|gif|webp|avif|svg|ico|woff2?|ttf|json|txt|map)$).*)",
+      source: "/((?!_next/static|_next/image|favicon.ico|v8.css|.*\\.(?:js|mjs|css|png|jpg|jpeg|gif|webp|avif|svg|ico|woff2?|ttf|json|txt|map)$).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },
