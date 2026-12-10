@@ -19,6 +19,7 @@ export function Header() {
   const [q, setQ] = useState("");
   const [res, setRes] = useState<SearchResults | null>(null);
   const [account, setAccount] = useState<string | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false); // phone drawer: network / theme / sound
   const searchRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const { balances } = useBalances();
@@ -71,7 +72,7 @@ export function Header() {
   const short = account ? account.slice(0, 6) + "…" + account.slice(-4) : null;
 
   return (
-    <header>
+    <header className={toolsOpen ? "hd-open" : undefined}>
       <div className="brand" role="link" aria-label="COUR home" onClick={() => router.push("/")} dangerouslySetInnerHTML={{ __html: BRAND_WM }} />
       <div className="bar">
         <div className="search-top">
@@ -105,6 +106,9 @@ export function Header() {
           <span className="kbd">⌘K</span>
         </div>
         <div className="spacer" />
+        {/* Desktop: these sit inline (display:contents). Phones (≤820px): one-row header, so they
+            live in a small drawer opened by the ⋯ button (styles/globals.css "phone header"). */}
+        <div className="hd-tools" onClick={(e) => { if ((e.target as HTMLElement).closest(".theme-btn")) setToolsOpen(false); }}>
         <NetworkChip />
         <button className="theme-btn" title="Switch theme" aria-label="Switch theme" onClick={() => { (window as unknown as { eonSfx?: (n: string) => void }).eonSfx?.("theme"); toggleTheme(); setThemeLbl(nextThemeLabel()); }}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -118,6 +122,10 @@ export function Header() {
         <button className="theme-btn snd-btn off" id="sndBtn" type="button" aria-label="Sound off" title="Sound off">
           <svg className="snd-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6" /><path d="M18.3 6.5a7.5 7.5 0 0 1 0 11" /></svg>
           <svg className="snd-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="m16 9.5 5 5M21 9.5l-5 5" /></svg>
+        </button>
+        </div>
+        <button type="button" className="hd-more" aria-label="More settings" aria-expanded={toolsOpen} onClick={() => setToolsOpen((o) => !o)}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
         </button>
         {account ? (
           // v8 renderHeader(): connected wallet chip — real total value + short address → profile

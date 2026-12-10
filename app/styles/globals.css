@@ -28,3 +28,53 @@ a.card {
 a.tk-chip {
   text-decoration: none;
 }
+
+/* ---------- phone header (≤820px): ONE row — logo · search · connect/chip · ⋯ ----------
+ * Network / theme / sound move into a drawer opened by ⋯ (decision §8). Selectors are
+ * prefixed with "html body" + !important because /v8.css loads after this file. */
+.hd-tools{display:contents}
+.hd-more{display:none}
+@media (max-width:820px){
+  html body header{display:flex!important;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px!important;position:relative}
+  html body header .brand{position:static!important;transform:none!important;padding:0!important;flex:none}
+  html body header .brand b.wm{font-size:20px!important;letter-spacing:.06em}
+  html body header .bar{flex:1 1 auto!important;min-width:0;flex-wrap:nowrap!important;gap:8px!important;padding:0!important;margin:0!important}
+  html body header .search-top{flex:1 1 auto!important;min-width:0!important;width:auto!important;height:38px}
+  html body header .search-top .kbd{display:none}
+  html body header .search-top input{min-width:0;font-size:16px} /* 16px: no iOS zoom-on-focus */
+  html body header .btn-connect,html body header .w-chip{flex:none;order:0!important;height:38px;padding-top:0!important;padding-bottom:0!important}
+  html body header .w-chip{padding:0 8px 0 4px!important;gap:6px}
+  html body header .w-chip-ava{width:26px;height:26px}
+  html body header .hd-more{order:5!important;display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);cursor:pointer}
+  html body header .hd-tools{display:none}
+  html body header.hd-open .hd-tools{display:flex;flex-direction:column;align-items:stretch;gap:8px;position:absolute;right:12px;top:calc(100% + 6px);z-index:60;
+    padding:10px;min-width:220px;background:var(--surface);border:1px solid var(--border-strong);border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.45)}
+  html body header.hd-open .hd-tools>*{order:0!important;width:100%;justify-content:flex-start}
+}
+@media (max-width:360px){
+  html body header .brand b.wm{font-size:17px!important}
+  html body header .search-top input::placeholder{color:transparent}
+}
+
+/* Oink greeting bubble: once per session + dismiss button (public/oink-mascot.js). */
+html body .mascot.tucked .mascot-bubble{opacity:0!important;pointer-events:none!important}
+html body .mascot-bubble{position:relative}
+html body .mascot-x{position:absolute;top:-8px;right:-8px;width:22px;height:22px;border-radius:50%;border:1px solid var(--border-strong);
+  background:var(--surface);color:var(--text);font:700 14px/1 var(--sans);display:grid;place-items:center;cursor:pointer;padding:0}
+@media (max-width:820px){ html body .mascot-bubble{position:absolute} }
+
+/* Phones: floating bottom nav clears the iPhone home bar, and page content ends above it
+ * (nav ≈ 76px + 16px gap + safe area), so the order panel / buttons are never covered. */
+@media (max-width:820px){
+  html body .navbar{bottom:calc(12px + env(safe-area-inset-bottom,0px))!important}
+  html body main{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))!important}
+  html body #stage{padding-bottom:0!important}
+}
+@media (max-width:820px){
+  html body header .search-top{order:0!important}
+  /* tucked Oink on phones: small, bottom-right above the nav — never over text mid-page */
+  html body .mascot.tucked{top:auto!important;bottom:calc(96px + env(safe-area-inset-bottom,0px))!important;transform:none!important;width:52px!important}
+  html body .mascot.tucked .mascot-face,html body .mascot.tucked .mascot-img{width:52px!important;height:52px!important}
+}
+/* <button> doesn't inherit the page font on iOS WebKit → "ETH" rendered in serif. */
+html body .ap-btn{font-family:var(--sans)}

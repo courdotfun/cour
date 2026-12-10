@@ -114,7 +114,23 @@ var OINK_MASCOT_HTML="<div class=\"mascot\">\n  <div class=\"mascot-inner\">\n  
     function show(i) { for (var k = 0; k < imgs.length; k++) imgs[k].classList.toggle("on", k === i); }
     show(0);
 
-    typeInto(typeEl, GREET);
+    // Greeting bubble: once per browser session, closable, auto-tucks after 6 s so it never
+    // sits over page content (phones). Tucked = face only (v8 .mascot.tucked + ping dot).
+    var SEEN = "cour-oink-seen";
+    function tuck() { mascot.classList.add("tucked"); try { sessionStorage.setItem(SEEN, "1"); } catch (e) {} }
+    var seen = false; try { seen = sessionStorage.getItem(SEEN) === "1"; } catch (e) {}
+    var bub = document.querySelector(".mascot-bubble");
+    if (seen) { mascot.classList.add("tucked"); typeEl.textContent = GREET; }
+    else {
+      typeInto(typeEl, GREET);
+      setTimeout(tuck, 6000);
+      if (bub && !bub.querySelector(".mascot-x")) {
+        var x = document.createElement("button");
+        x.type = "button"; x.className = "mascot-x"; x.setAttribute("aria-label", "Dismiss"); x.textContent = "×";
+        x.addEventListener("click", function (e) { e.stopPropagation(); tuck(); });
+        bub.appendChild(x);
+      }
+    }
 
     function setBody(text, links) {
       body.textContent = "";
