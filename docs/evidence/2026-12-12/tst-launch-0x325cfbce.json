@@ -1,0 +1,53 @@
+{
+ "hash": "0x325cfbcef4095d6c560304abde97ed6eadb6d624889eb63e5f944232825f876e",
+ "status": "success",
+ "block": "135683347",
+ "timestamp": "2026-12-11T17:05:03.000Z",
+ "from": "0x3b4f9a424aeca0f3275981d5ead349c62ec9bd85",
+ "to": "0x771a90ff8e9be8dc9091494d9466c35d162c0f4c",
+ "value": "0",
+ "gasUsed": "1984325",
+ "call": {
+  "functionName": "createToken",
+  "args": [
+   {
+    "name": "TEST",
+    "symbol": "TST",
+    "metadataURI": "ipfs://Qmc2iZF34HZtonpCdQGJpfa2uSgqgKw4nr5mPqvFnZL7yB",
+    "stock": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+    "creatorFeeBps": 300,
+    "creatorMode": 0,
+    "feeRecipient": "0x3b4f9a424aeca0F3275981d5eAd349c62ec9BD85",
+    "initialBuyStock": "0",
+    "minInitialTokens": "0",
+    "salt": "0xa69b5e6f878e0eb5d232f5e10a68df387668b84dd4bdf2375d79b2848e6fde00"
+   }
+  ]
+ },
+ "logs": [
+  {
+   "address": "0xe2aba9566e02f1d85340d143a3fbb3a8cb7921ad",
+   "event": "Transfer",
+   "args": {
+    "from": "0x0000000000000000000000000000000000000000",
+    "to": "0xC632c94b78ef899af40f917CB243a16d7A2bd224",
+    "value": "1000000000000000000000000000"
+   }
+  },
+  {
+   "address": "0x771a90ff8e9be8dc9091494d9466c35d162c0f4c",
+   "event": "TokenLaunched",
+   "args": {
+    "token": "0xE2aBA9566e02f1D85340D143A3FBB3a8Cb7921ad",
+    "curve": "0xC632c94b78ef899af40f917CB243a16d7A2bd224",
+    "creator": "0x3b4f9a424aeca0F3275981d5eAd349c62ec9BD85",
+    "stock": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
+    "creatorFeeBps": 300,
+    "creatorMode": 0,
+    "feeRecipient": "0x3b4f9a424aeca0F3275981d5eAd349c62ec9BD85",
+    "startPriceX": "31619973951",
+    "metadataURI": "ipfs://Qmc2iZF34HZtonpCdQGJpfa2uSgqgKw4nr5mPqvFnZL7yB"
+   }
+  }
+ ]
+}

@@ -4,6 +4,7 @@
 <!--V8DATA-->
 <script src="/v8/bridge.js"></script>
 <script src="/v8/cour-chain.js" defer></script>
+<script src="/v8/ux.js" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>COUR Launchpad</title>
@@ -8614,7 +8615,7 @@ body.mr-going .ox-sfx{display:none}
       var top=U[0].v;
       var h='<div class="row-head"><h2>Top users <span class="rh-count">24h</span></h2></div><div class="tu-pod">';
       [1,0,2].forEach(function(i){
-        var u=U[i];
+        var u=U[i]; if(!u) return;
         h+='<div class="tu-pc p'+(i+1)+'" data-ua="'+u.full+'" role="button" tabindex="0" aria-label="Open profile '+u.a+'">'+(i===0?CROWN:'<div class="tu-medal">'+(i+1)+'</div>')
           +'<div class="tu-ava">'+headSvg(NAMES[i%NAMES.length])+'</div>'
           +'<div class=\"tu-nm\">'+esc(u.n)+vchk(u)+'</div><div class="tu-v">'+money(u.v)+'</div><div class="tu-sb">'+u.t+' trades</div></div>';

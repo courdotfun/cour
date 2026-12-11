@@ -1,6 +1,6 @@
 {
   "chainId": 99901,
-  "status": "DRAFT — prepared 2026-12-11, NOT deployed. See docs/ELYSIUM_DEPLOY_PLAN.md before any use.",
+  "status": "DEPLOYED 2026-12-12 with this config (deployments/99901.json). Ownership handover pending — docs/ELYSIUM_DEPLOY_PLAN.md §8.",
   "rpc": "https://rpc.elysium.kinetiq.xyz",
   "explorer": "https://elysium.kinetiq.xyz/explorer",
   "explorerApi": "https://elysium.kinetiq.xyz/explorer/api",

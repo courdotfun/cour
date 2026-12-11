@@ -1,4 +1,8 @@
-# Elysium (99901) — deploy plan (RESEARCH + PREP ONLY, NOT DEPLOYED)
+# Elysium (99901) — deploy plan + record
+
+> **DEPLOYED 2026-12-12** (owner go-ahead). Contracts are live and verified, configured with WHYPE.
+> Ownership is **still with the deployer** until the owner's MetaMask address is known. See §8.
+> The app keeps Elysium **inactive** (`registry.active=false`) until §5 steps 8–9 are done.
 
 Prepared 2026-12-11. Nothing was deployed and no transaction was sent on Elysium. All facts
 below were checked on-chain (RPC `https://rpc.elysium.kinetiq.xyz`) or from official sources.
@@ -148,3 +152,42 @@ Gas estimate updated: ≈ 26.2M gas (deploy 25.88M + configure 0.33M) + handover
   in the owner's MetaMask for `acceptOwnership` gas. No Safe (K2).
 - **HyperSync Starter** subscription before activation.
 - **Legal:** geo/eligibility for a new chain + its assets.
+
+## 8. Deployment record (2026-12-12)
+Source = tag `audit-freeze-v1` (`git diff audit-freeze-v1 -- src foundry.toml remappings.txt` empty),
+solc 0.8.26, via_ir, 44444444 runs, cancun. Deployer `0x79024445A8C532ec460Da587a7008815858c8eD4`
+(funded 1 HYPE by the owner). Addresses: `deployments/99901.json`.
+
+| Contract | Address | Verified |
+|---|---|---|
+| COURFactory | `0x597e0FE5254FBeA0EE7C9b8345Aa98AD6fb68383` | ✅ |
+| COURRouter | `0x4CFa30Eac33Ef40B4651d83E39909dC614CdDa84` | ✅ |
+| COURFeeVault | `0x9aA52E110eA7Eb891748a8CB1fefc31D8CB7F096` | ✅ |
+| COURPriceReader | `0x7487993bdf078eE04d6b23bbC01a4C81C4477431` | ✅ |
+| COURHook | `0xdd9655036E0c2C34346387c41962ee112dB4A0cC` | ✅ |
+| COURCurve (impl) | `0xEDEedb52CD940c245fFba878AabF716547649C48` | ✅ |
+| GraduationImpl | `0xCC586C8E1Bc2F6008a4A72411d6869B88470FAc2` | ✅ |
+
+Verification: `bash deployments/verify-99901.sh` (**blockscout** verifier against
+`https://elysium.kinetiq.xyz/explorer/api`. The etherscan verifier refuses without a key).
+
+Transactions (all status 1), blocks 22,575,146–22,576,102:
+- DeployCore: PriceReader `0x91540759…df97`, FeeVault `0x8dba6628…be58`, Curve `0xf92b6e9f…cc7e`,
+  GraduationImpl `0x3540ebec…3480`, Hook `0xc1c46cc0…32c3`, Factory `0x82fe52b6…4264`,
+  Router `0xd9b72d80…d7b3`, FeeVault wire `0x46df640d…b987`, PriceReader wire `0x2538aba0…047d`.
+- ConfigurePairAsset: bumpCardinality `0xd70396ef…d357`, setWethUsdgPool `0xbe2366ab…2142`,
+  setStock(WHYPE) `0x3e8911f8…eb75`, setLaunchAllowlist(deployer) `0x72622092…6ce0`,
+  setLaunchParams `0xc683536b…737e`.
+Full hashes: `broadcast/01_DeployCore.s.sol/99901/run-latest.json`, `broadcast/02b_…/99901/run-latest.json`.
+
+State after deploy (read on-chain): owner of Factory/PriceReader/FeeVault/Router = deployer,
+pendingOwner = 0; `launchAllowlistEnabled = true` (deployer only); `launchesPaused = false`;
+`stockAllowed(WHYPE) = true`; FeeVault `treasury` = deployer. Deployer balance 0.990 HYPE
+(deploy + configure cost ≈ 0.010 HYPE).
+
+### Handover (pending: owner's MetaMask address)
+1. `bash script/elysium/handover.sh 0xOWNER`: setTreasury(owner), allowlist **open**
+   (`setLaunchAllowlistEnabled(false)`, deployer removed), `transferOwnership(owner)` ×4.
+2. Owner opens `script/elysium/accept.html` (MetaMask, file://) → `acceptOwnership()` ×4.
+3. `bash script/elysium/handover.sh 0xOWNER --sweep`: checks owner() on all 4, sends the
+   remaining HYPE to the owner. Then delete `ELYSIUM_DEPLOYER_PK` from `.env`.

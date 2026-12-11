@@ -294,6 +294,13 @@
   }
   var B = window.__V8BRIDGE__;
   B.fmtK = fmtK;
+  /** explorer link for a chain ("tx" | "address" | "token"); "" when the chain has no explorer
+   *  configured (callers hide the link). Robinhood: robin.etherscan.io; alt = Blockscout. */
+  B.explorerUrl = function (chainId, kind, id, alt) {
+    var n = null; Object.keys(D.nets || {}).forEach(function (k) { if (D.nets[k] && D.nets[k].chainId === chainId) n = D.nets[k]; });
+    var base = n ? (alt ? n.explorerAlt : n.explorer) : "";
+    return base && id ? String(base).replace(/\/$/, "") + "/" + kind + "/" + id : "";
+  };
   B.tokenPx = function (t) { if (t && t.stock) return PX[t.tick] || 0; var d = DET[addrOf(t)]; return (d && d.priceUsd) || t.lastPriceUsd || 0; };
   B.tokenDetail = function (t) {
     if (t && t.stock) return null; // stock page: stockFill() renders real price stats
@@ -342,7 +349,10 @@
   function tradeRow(x, t) {
     var buy = x.side === "buy", ad = x.trader.slice(0, 6) + "…" + x.trader.slice(-4);
     var px = x.priceUsd != null && window.tkFmtP ? "$" + window.tkFmtP(x.priceUsd) : "—";
-    return '<div class="tk-trow"><div class="tk-tside ' + (buy ? "buy" : "sell") + '">' + (buy ? "↗" : "↘") + '</div><div class="tk-tamt"><b>' + fmtK(x.amount) + " " + t.tick + "</b><span>" + ad + '</span></div><div class="tk-tprice"><b>' + px + "</b><span>" + (x.source === "pool" ? "Uniswap v4" : "Bonding curve") + '</span></div><div class="tk-ttime">' + ago(x.ts) + "</div></div>";
+    var cid = (t && t.chainId) || CHAIN, au = B.explorerUrl(cid, "address", x.trader), tu = x.tx ? B.explorerUrl(cid, "tx", x.tx) : "";
+    var adH = au ? '<a class="cour-xl" href="' + au + '" target="_blank" rel="noopener">' + ad + "</a>" : ad;
+    var agH = tu ? '<a class="cour-xl" href="' + tu + '" target="_blank" rel="noopener" title="View transaction">' + ago(x.ts) + " ↗</a>" : ago(x.ts);
+    return '<div class="tk-trow"><div class="tk-tside ' + (buy ? "buy" : "sell") + '">' + (buy ? "↗" : "↘") + '</div><div class="tk-tamt"><b>' + fmtK(x.amount) + " " + t.tick + "</b><span>" + adH + '</span></div><div class="tk-tprice"><b>' + px + "</b><span>" + (x.source === "pool" ? "Uniswap v4" : "Bonding curve") + '</span></div><div class="tk-ttime">' + agH + "</div></div>";
   }
   B.holdersHTML = function (t) {
     if (t && t.stock) return '<div class="pf-empty">Holder list for stock tokens is coming soon.</div>';
@@ -350,7 +360,8 @@
     if (!d) { B.tokenDetail(t); return '<div class="pf-empty">Loading holders…</div>'; }
     if (!d.holders_.length) return '<div class="pf-empty">No holders yet.</div>';
     return d.holders_.map(function (h, i) {
-      return '<div class="tk-trow"><div class="tk-hrank">#' + (i + 1) + '</div><div class="tk-tamt"><b>' + h.address.slice(0, 6) + "…" + h.address.slice(-4) + "</b><span>" + fmtK(h.amount) + " " + t.tick + '</span></div><div></div><div class="tk-hpct">' + h.pct.toFixed(2) + "%</div></div>";
+      var hu = B.explorerUrl((t && t.chainId) || CHAIN, "address", h.address), hs = h.address.slice(0, 6) + "…" + h.address.slice(-4);
+      return '<div class="tk-trow"><div class="tk-hrank">#' + (i + 1) + '</div><div class="tk-tamt"><b>' + (hu ? '<a class="cour-xl" href="' + hu + '" target="_blank" rel="noopener">' + hs + "</a>" : hs) + "</b><span>" + fmtK(h.amount) + " " + t.tick + '</span></div><div></div><div class="tk-hpct">' + h.pct.toFixed(2) + "%</div></div>";
     }).join("");
   };
   // indexer reconcile: while a token page is open, re-read its detail (trades, holders, %, stats)
@@ -475,7 +486,8 @@
       var st = null; (D.stocks || []).forEach(function (x) { if (x.sym === o.tok.tick) st = x; });
       if (!st) throw err("This stock token isn't tradable here yet.");
       if (o.payKey !== "C:ETH") throw err("Stock tokens trade against ETH here. Choose ETH.");
-      var side = o.side, inRaw = side === "buy" ? C.toRaw(decStr(o.amount, 18), 18) : C.toRaw(decStr(o.tokens, 18), 18);
+      var side = o.side, exK = B.takeExact && B.takeExact(side, o.payKey, o.tok);
+      var inRaw = exK != null ? exK : side === "buy" ? C.toRaw(decStr(o.amount, 18), 18) : C.toRaw(decStr(o.tokens, 18), 18);
       var out = await C.quoteStock(chainId, st.token, side, inRaw);
       var h = await C.swapStock({ chainId: chainId, stock: st.token, side: side, amountIn: inRaw, minOut: (out * BigInt(10000 - SLIPPAGE_BPS)) / 10000n, onPhase: o.onPhase });
       try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: st.token, chainId: chainId, hash: h } })); } catch (x) {}
@@ -487,14 +499,16 @@
     if (o.side === "buy") {
       var pay = o.payKey === "C:ETH" ? "native" : o.payKey === "S:" + pair ? "pair" : null;
       if (!pay) throw err("Pay with ETH or " + pair + " for this token.");
-      var amountIn = C.toRaw(decStr(o.amount, pay === "native" ? 18 : m.stockDecimals), pay === "native" ? 18 : m.stockDecimals);
+      var ex = B.takeExact && B.takeExact("buy", o.payKey, o.tok);
+      var amountIn = ex != null ? ex : C.toRaw(decStr(o.amount, pay === "native" ? 18 : m.stockDecimals), pay === "native" ? 18 : m.stockDecimals);
       q = await C.quoteTrade({ market: m, side: "buy", pay: pay, amountIn: amountIn, slippageBps: SLIPPAGE_BPS, tick: o.tok.tick });
       hash = pay === "native"
         ? await C.buyWithETH({ chainId: chainId, token: token, ethIn: amountIn, minOut: q.minOut, onPhase: o.onPhase })
         : await C.buy({ chainId: chainId, token: token, stock: m.stock, stockIn: amountIn, minOut: q.minOut, onPhase: o.onPhase });
     } else {
       if (o.payKey !== "S:" + pair) throw err("Sales pay out in " + pair + ". Choose " + pair + " to receive.");
-      var tokensIn = C.toRaw(decStr(o.tokens, 18), 18);
+      var exS = B.takeExact && B.takeExact("sell", o.payKey, o.tok);
+      var tokensIn = exS != null ? exS : C.toRaw(decStr(o.tokens, 18), 18);
       q = await C.quoteTrade({ market: m, side: "sell", pay: "pair", amountIn: tokensIn, slippageBps: SLIPPAGE_BPS, tick: o.tok.tick });
       hash = await C.sell({ chainId: chainId, token: token, tokensIn: tokensIn, minOut: q.minOut, onPhase: o.onPhase });
     }
@@ -514,6 +528,8 @@
     sel.innerHTML = ps.map(function (p) { return "<option>" + p.symbol + "</option>"; }).join("");
   };
   function rpc(method, params) { return rpcOn(CHAIN, method, params); }
+  B.rpcOn = function (chain, method, params) { return rpcOn(chain, method, params); };
+  B.chainId = function () { return CHAIN; };
   function rpcOn(chain, method, params) {
     return fetch("/api/rpc?chain=" + chain, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params }) })
       .then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error.message); return j.result; });

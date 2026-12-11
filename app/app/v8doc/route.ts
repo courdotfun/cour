@@ -71,8 +71,9 @@ export async function GET(req: NextRequest) {
     // v9 network switcher: Elysium is selectable as a network (wallet + HYPE balance), but COUR
     // itself is live there only once its contracts are deployed (registry active + contracts).
     nets: {
-      robinhood: { chainId: DEFAULT_CHAIN_ID, live: true, poolManager: getChain(DEFAULT_CHAIN_ID)?.contracts?.poolManager ?? null },
-      elysium: { chainId: 99901, live: !!(ely?.active && ely.contracts), nativeUsd: hypeUsd },
+      // explorers: links are real <a href> per chain; an empty URL hides the link (ux.js)
+      robinhood: { chainId: DEFAULT_CHAIN_ID, live: true, poolManager: getChain(DEFAULT_CHAIN_ID)?.contracts?.poolManager ?? null, explorer: getChain(DEFAULT_CHAIN_ID)?.explorer.url ?? "", explorerAlt: getChain(DEFAULT_CHAIN_ID)?.explorerAlt?.url ?? "" },
+      elysium: { chainId: 99901, live: !!(ely?.active && ely.contracts), nativeUsd: hypeUsd, explorer: ely?.explorer.url ?? "", explorerAlt: ely?.explorerAlt?.url ?? "" },
     },
     topUsers: market.topUsers.map((u) => ({ address: u.address.toLowerCase(), volumeUsd: u.volumeUsd, tradeCount: u.tradeCount, name: u.name ? clean(u.name) : null })),
     totalTokens: market.totalTokens,

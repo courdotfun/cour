@@ -26,7 +26,8 @@ let html = readFileSync(src, "utf8").replace(/\r\n/g, "\n"); // seams are writte
 const SEAMS = [
   // server-injected real data + the bridge, before any v8 script runs
   ["inject-head", `<head><script>window.__initHash=location.hash||"";</script>`,
-    `<head><script>window.__initHash=location.hash||"";</script>\n<!--V8DATA-->\n<script src="/v8/bridge.js"></script>\n<script src="/v8/cour-chain.js" defer></script>`],
+    `<head><script>window.__initHash=location.hash||"";</script>\n<!--V8DATA-->\n<script src="/v8/bridge.js"></script>\n<script src="/v8/cour-chain.js" defer></script>
+<script src="/v8/ux.js" defer></script>`],
   // token list: 20 hard-coded tokens → real tokens from the indexer / chain
   ["tokens", /const tokens = \[\r?\n[\s\S]*?\r?\n  \];\r?\n/, `const tokens = window.__V8BRIDGE__.tokens();\r\n`],
   // ---- stocks: real on-chain stock tokens, real prices / 24h / history (no random walk) ----
@@ -52,6 +53,12 @@ const SEAMS = [
       var top=U[0].v;`, `var host=document.getElementById('topUsers'); if(!host) return;
       if(!U.length){ host.innerHTML='<div class="row-head"><h2>Top users <span class="rh-count">24h</span></h2></div><div class="pf-empty">No trades in the last 24h yet.</div>'; return; }
       var top=U[0].v;`],
+  // podium draws places 1-3; with fewer than 3 users in 24h the missing places are skipped (v9 crashed on u.full)
+  ["top-users-podium", `      [1,0,2].forEach(function(i){
+        var u=U[i];
+        h+='<div class="tu-pc p'`, `      [1,0,2].forEach(function(i){
+        var u=U[i]; if(!u) return;
+        h+='<div class="tu-pc p'`],
   // ---- live toasts: v8's random POOL ticker → real indexer events (bridge.onLiveEvent) ----
   ["toast-random", `setTimeout(function tick(){ if(live) show(); setTimeout(tick, 2600+Math.random()*1800); }, 1400);`,
     `window.__V8BRIDGE__.onLiveEvent(function(e){ if(live) show(e); });`],

@@ -57,6 +57,8 @@ export interface ChainConfig {
   /** official public RPC — for wallet_addEthereumChain only (reads go through /api/rpc). */
   rpcUrl: string;
   explorer: { name: string; url: string };
+  /** second explorer (shown as an extra link where there is room); optional */
+  explorerAlt?: { name: string; url: string };
   /** null = COUR not deployed on this chain yet. */
   contracts: CourContracts | null;
   pairAssets: PairAsset[];
@@ -80,6 +82,7 @@ export const CHAINS: readonly ChainConfig[] = [
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
     rpcUrl: ROBINHOOD_RPC,
     explorer: { name: "Robin Etherscan", url: "https://robin.etherscan.io" },
+    explorerAlt: { name: "Blockscout", url: "https://robinhoodchain.blockscout.com" },
     contracts: {
       factory: d.factory,
       feeVault: d.feeVault,
@@ -114,8 +117,8 @@ export const CHAINS: readonly ChainConfig[] = [
   },
   {
     // Kinetiq's Elysium (Arbitrum Orbit L2 settling to HyperEVM; gas = HYPE). Facts verified
-    // on-chain 2026-12-11 — see docs/ELYSIUM_DEPLOY_PLAN.md. COUR is NOT deployed here:
-    // contracts stay null and the chain inactive until the user decides to deploy.
+    // on-chain 2026-12-11 — see docs/ELYSIUM_DEPLOY_PLAN.md. COUR is deployed (2026-12-12,
+    // deployments/99901.json) but stays inactive here until handover + indexer + wrap step (§5).
     id: 99901,
     key: "elysium",
     name: "Elysium",

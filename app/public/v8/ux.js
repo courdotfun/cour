@@ -1,0 +1,359 @@
+/* COUR v9 UX fixes for phones and in-app wallet browsers (Bitget, MetaMask, Trust…).
+ * Loaded with `defer` (runs after v9's inline scripts). v9 markup and render code are not
+ * edited: this file only normalises inputs, wraps a few v9 globals and adds real links.
+ *  1. Amount inputs: type=text + inputmode=decimal; "," or "." as the decimal separator
+ *     (normalised to "." before v9 parses it); one separator max; no thousands separators;
+ *     decimals capped to the asset's decimals. Typing and paste use the same rule.
+ *  2. 25/50/75/100% + Max: the REAL balance (raw, bigint) of the selected asset via /api/rpc;
+ *     native 100% leaves a gas reserve; buttons are disabled while the balance loads. The exact
+ *     raw amount goes to the trade (bridge B.takeExact), so 100% sells exactly the balance.
+ *  3. Copy: navigator.clipboard.writeText inside the click, fallback hidden textarea +
+ *     execCommand("copy") for WebViews; "Copied" feedback in v9's style. Covers every copy
+ *     button (v9's own ones too, by patching navigator.clipboard).
+ *  4. Explorer: real <a href target=_blank rel=noopener> per chain; hidden when no explorer. */
+(function () {
+  var B = window.__V8BRIDGE__; if (!B) return;
+  var D = B.data || {};
+  function $(id) { return document.getElementById(id); }
+  function W() { return window.EON_W || {}; }
+
+  // ===================================================================== 1. decimal inputs
+  var AMOUNT_IDS = ["ordAmt", "ordLimit", "ctBuy", "wmAmt", "pmA", "pmB", "pmZ"];
+  function isAmount(el) {
+    if (!el || el.tagName !== "INPUT" || el.readOnly) return false;
+    return AMOUNT_IDS.indexOf(el.id) >= 0 || el.getAttribute("data-amount") != null;
+  }
+  function prep(el) {
+    if (el.__courAmt) return; el.__courAmt = 1;
+    if (el.type === "number") el.type = "text"; // type=number rejects "," on iOS id-ID keyboards
+    el.setAttribute("inputmode", "decimal");
+    el.setAttribute("autocomplete", "off"); el.setAttribute("autocorrect", "off"); el.setAttribute("spellcheck", "false");
+    el.__courLast = el.value || "";
+  }
+  function prepAll(root) { AMOUNT_IDS.forEach(function (id) { var el = $(id); if (el) prep(el); }); if (root && root.querySelectorAll) [].forEach.call(root.querySelectorAll("input[data-amount]"), prep); }
+  /** decimals of the asset an input is denominated in (caps the fraction digits) */
+  function decOf(sym) {
+    if (!sym) return 18;
+    var d = 18; (D.pairs || []).forEach(function (p) { if (p.symbol === sym && p.decimals != null) d = p.decimals; });
+    return d;
+  }
+  function decFor(el) {
+    if (el.id === "ordLimit") return 8; // USD price
+    if (el.id === "ordAmt") { var k = ($("ordPay") || {}).value || ""; return decOf(k.split(":")[1]); }
+    if (el.id === "wmAmt") { var s = $("wmAsset") || $("wmFrom"); return decOf(s && s.value ? s.value.split(":")[1] : ""); }
+    var a = el.getAttribute("data-dec"); return a ? +a : 18;
+  }
+  /** "1,5" → "1.5"; rejects 2+ separators or any other character. null = reject. */
+  function normalise(v, dec) {
+    v = String(v == null ? "" : v).replace(/[\s  ]/g, "").replace(/,/g, ".");
+    if (v === "") return "";
+    if (!/^[0-9]*\.?[0-9]*$/.test(v)) return null;
+    if (v.charAt(0) === ".") v = "0" + v;
+    var i = v.indexOf(".");
+    if (i >= 0 && v.length - i - 1 > dec) v = v.slice(0, i + 1 + dec); // cap fraction digits
+    if (dec === 0 && i >= 0) v = v.slice(0, i);
+    return v;
+  }
+  B.normaliseAmount = normalise;
+  document.addEventListener("input", function (e) {
+    var el = e.target; if (!isAmount(el)) return;
+    prep(el);
+    var raw = el.value, n = normalise(raw, decFor(el));
+    if (n === null) { // reject: restore the last valid value, keep the caret sensible
+      var pos = Math.max(0, (el.selectionStart || 0) - (raw.length - el.__courLast.length));
+      el.value = el.__courLast;
+      try { el.setSelectionRange(pos, pos); } catch (x) {}
+      var w = el.closest(".ord-in,.wm-amt,.row"); if (w) { w.classList.add("oc-shake"); setTimeout(function () { w.classList.remove("oc-shake"); }, 420); }
+      return;
+    }
+    if (n !== raw) { var p = el.selectionStart; el.value = n; try { if (p != null) el.setSelectionRange(Math.min(p, n.length), Math.min(p, n.length)); } catch (x) {} }
+    el.__courLast = n;
+    if (el.__courExact && el.__courExact.value !== n) el.__courExact = null; // user edited: back to the typed amount
+  }, true); // capture: runs before v9's own oninput → v9's parseFloat sees "1.5", never "1,5"
+  // paste: same rule (handled by the input event above); strip a pasted thousands-grouped number early
+  document.addEventListener("paste", function (e) {
+    var el = e.target; if (!isAmount(el)) return; prep(el);
+  }, true);
+  document.addEventListener("focusin", function (e) { if (isAmount(e.target)) prep(e.target); }, true);
+  new MutationObserver(function (m) { for (var i = 0; i < m.length; i++) if (m[i].addedNodes.length) { prepAll(document); return; } })
+    .observe(document.documentElement, { childList: true, subtree: true });
+  prepAll(document);
+
+  // ===================================================================== 2. % buttons / Max
+  var NATIVE = "C:";
+  function fmtUnits(raw, dec, maxFrac) {
+    var neg = raw < 0n; if (neg) raw = -raw;
+    var base = 10n ** BigInt(dec), int = raw / base, frac = (raw % base).toString().padStart(dec, "0");
+    if (maxFrac != null && maxFrac < dec) frac = frac.slice(0, maxFrac); // truncate = round DOWN (never above balance)
+    frac = frac.replace(/0+$/, "");
+    return (neg ? "-" : "") + int.toString() + (frac ? "." + frac : "");
+  }
+  B.fmtUnits = fmtUnits;
+  function tokenByTick(tick) { var r = null; (D.tokens || []).forEach(function (t) { if (t.tick === tick) r = t; }); if (!r && window._tkTok && window._tkTok.tick === tick) r = window._tkTok; return r; }
+  /** asset key (v9: "C:ETH" | "S:NVDA" | "T:TICK") → { kind, address, decimals } on the trading chain */
+  function assetOf(key) {
+    var k = String(key || ""), sym = k.slice(2);
+    if (k.indexOf(NATIVE) === 0) return { kind: "native", sym: sym, decimals: 18 };
+    if (k.indexOf("S:") === 0) {
+      var a = null;
+      (D.pairs || []).forEach(function (p) { if (p.symbol === sym) a = { kind: "erc20", sym: sym, address: p.address, decimals: p.decimals }; });
+      if (!a) (D.stocks || []).forEach(function (s) { if (s.sym === sym && s.token) a = { kind: "erc20", sym: sym, address: s.token, decimals: 18 }; });
+      return a;
+    }
+    if (k.indexOf("T:") === 0) { var t = tokenByTick(sym); return t && t.address ? { kind: "erc20", sym: sym, address: t.address, decimals: 18, tok: t } : null; }
+    return null;
+  }
+  var CACHE = {}, INFL = {};
+  function chainOf() { return (B.chainId && B.chainId()) || 4663; }
+  function balKey(addr, a) { return chainOf() + ":" + addr.toLowerCase() + ":" + (a.kind === "native" ? "native" : a.address.toLowerCase()); }
+  function readBalance(a, fresh) {
+    var addr = W().addr; if (!addr || !a) return Promise.reject(new Error("no wallet"));
+    var k = balKey(addr, a), c = CACHE[k];
+    if (!fresh && c && Date.now() - c.at < 10000) return Promise.resolve(c.raw);
+    if (INFL[k]) return INFL[k];
+    var p = (a.kind === "native"
+      ? B.rpcOn(chainOf(), "eth_getBalance", [addr, "latest"])
+      : B.rpcOn(chainOf(), "eth_call", [{ to: a.address, data: "0x70a08231" + addr.slice(2).toLowerCase().padStart(64, "0") }, "latest"])
+    ).then(function (h) { var raw = BigInt(h || "0x0"); CACHE[k] = { raw: raw, at: Date.now() }; delete INFL[k]; syncFloat(a, raw); return raw; },
+      function (e) { delete INFL[k]; throw e; });
+    INFL[k] = p; return p;
+  }
+  /** keep v9's float balances (used by its "Not enough …" checks) equal to the chain */
+  function syncFloat(a, raw) {
+    var w = W(), n = Number(fmtUnits(raw, a.decimals, 12));
+    if (a.kind === "native") { if (w.cash) w.cash[a.sym || "ETH"] = n; return; }
+    if (a.tok) { var H = window._holdings; if (H) { if (H[a.sym]) H[a.sym].qty = n; else if (n > 0) H[a.sym] = { tok: a.tok, qty: n, eth: 0 }; } return; }
+    if (w.stocks) w.stocks[a.sym] = n;
+  }
+  /** gas kept back on a native 100%: 2M gas at the current price (covers L1 posting on Orbit),
+   *  at least 0.00002 of the native coin */
+  function gasReserve() {
+    return B.rpcOn(chainOf(), "eth_gasPrice", []).then(function (h) { var r = BigInt(h) * 2000000n; return r > 20000000000000n ? r : 20000000000000n; },
+      function () { return 50000000000000n; });
+  }
+  // exact amounts handed to the trade (bridge.js B.takeExact) while the input still shows them
+  B.takeExact = function (side, payKey, tok) {
+    var el = $("ordAmt"), x = el && el.__courExact;
+    if (!x || x.side !== side || x.payKey !== payKey || x.tick !== (tok && tok.tick) || x.value !== el.value) return null;
+    return x.raw;
+  };
+  function pctButtons() { return [].slice.call(document.querySelectorAll("#token .ord-pct button")); }
+  function busy(btns, on) { btns.forEach(function (b) { b.disabled = on; b.setAttribute("aria-busy", on ? "true" : "false"); b.style.opacity = on ? ".45" : ""; b.style.cursor = on ? "wait" : ""; }); }
+  function sellAsset() {
+    var t = window._tkTok; if (!t) return null;
+    if (t.stock) { var a = null; (D.stocks || []).forEach(function (s) { if (s.sym === t.tick && s.token) a = { kind: "erc20", sym: t.tick, address: s.token, decimals: 18 }; }); return a; }
+    return t.address ? { kind: "erc20", sym: t.tick, address: t.address, decimals: 18, tok: t } : null;
+  }
+  function setAmt(el, str, exact) {
+    el.value = str; el.__courLast = str; el.__courExact = exact ? Object.assign({ value: str }, exact) : null;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  function v9Short() { var b = $("ordBtn"); return !!(b && /^Not enough/.test(b.textContent)); }
+  var origPct = null;
+  async function ordPctReal(p) {
+    var w = W();
+    if (!w.connected) return origPct ? origPct(p) : undefined; // v9: opens connect first
+    var btns = pctButtons(), el = $("ordAmt"), t = window._tkTok; if (!el || !t) return;
+    busy(btns, true);
+    try {
+      var sell = window._ordSide === "sell", payKey = ($("ordPay") || {}).value || "C:ETH";
+      var C = window.COURChain;
+      if (sell) {
+        var ta = sellAsset(); if (!ta) throw new Error("no token");
+        var bal = await readBalance(ta, true), tokensIn = (bal * BigInt(p)) / 100n;
+        if (tokensIn <= 0n) { setAmt(el, "", null); return; }
+        // v9's sell input is "amount to receive": fill it from a real quote of selling tokensIn
+        var pa = assetOf(payKey), out = 0n, outDec = pa ? pa.decimals : 18;
+        if (C && t.stock) out = await C.quoteStock(chainOf(), ta.address, "sell", tokensIn);
+        else if (C) { var m = await C.loadMarket(chainOf(), t.address); outDec = m.stockDecimals || outDec; out = (await C.quoteTrade({ market: m, side: "sell", pay: "pair", amountIn: tokensIn, slippageBps: 100, tick: t.tick })).amountOut; }
+        var s = fmtUnits(out, outDec, Math.min(outDec, 8));
+        setAmt(el, s, { side: "sell", payKey: payKey, tick: t.tick, raw: tokensIn });
+        // v9 estimates the tokens sold from USD prices; if that estimate says "Not enough",
+        // show a slightly lower receive amount (the exact balance share is still what's sold)
+        for (var i = 0; i < 6 && v9Short() && out > 0n; i++) { out = (out * 995n) / 1000n; s = fmtUnits(out, outDec, Math.min(outDec, 8)); setAmt(el, s, { side: "sell", payKey: payKey, tick: t.tick, raw: tokensIn }); }
+      } else {
+        var a = assetOf(payKey); if (!a) throw new Error("unknown asset " + payKey);
+        var b = await readBalance(a, true), amt = (b * BigInt(p)) / 100n;
+        if (a.kind === "native") { var res = await gasReserve(); if (amt > b - res) amt = b - res; }
+        if (amt <= 0n) { setAmt(el, "", null); if (window.ordCalc) window.ordCalc(); return; }
+        var shown = fmtUnits(amt, a.decimals, Math.min(a.decimals, 8));
+        // the input shows ≤ 8 decimals (rounded down); the trade uses the exact bigint
+        setAmt(el, shown, { side: "buy", payKey: payKey, tick: t.tick, raw: amt });
+      }
+    } catch (e) {
+      try { console.warn("[cour] % button", e); } catch (x) {}
+      toast("Couldn't read your balance. Try again.");
+    } finally { busy(btns, false); }
+  }
+  // prefetch the balance the buttons need, so they are ready (disabled until then)
+  var pre = { key: "", t: 0 };
+  function prefetch() {
+    var w = W(), t = window._tkTok, btns = pctButtons(); if (!btns.length || !t) return;
+    if (!w.connected) { busy(btns, false); return; }
+    var a = window._ordSide === "sell" ? sellAsset() : assetOf(($("ordPay") || {}).value || "C:ETH");
+    if (!a || !w.addr) { busy(btns, false); return; }
+    var k = balKey(w.addr, a), c = CACHE[k];
+    if (c && Date.now() - c.at < 10000) { busy(btns, false); return; }
+    if (pre.key === k && Date.now() - pre.t < 3000) return;
+    pre = { key: k, t: Date.now() }; busy(btns, true);
+    readBalance(a).then(function () { busy(pctButtons(), false); }, function () { busy(pctButtons(), false); });
+  }
+  // ---- wallet modal Max (send / swap): real balance, native keeps gas ----
+  document.addEventListener("click", function (e) {
+    var b = e.target && e.target.closest && e.target.closest("#wmMax"); if (!b) return;
+    var sel = $("wmAsset") || $("wmFrom"); if (!sel) return; // other forms keep v9's own Max
+    e.preventDefault(); e.stopImmediatePropagation();
+    var a = assetOf(sel.value), el = $("wmAmt"); if (!a || !el || !W().connected) return;
+    b.disabled = true; var t0 = b.textContent; b.textContent = "…";
+    readBalance(a, true).then(function (bal) {
+      return a.kind === "native" ? gasReserve().then(function (r) { return bal > r ? bal - r : 0n; }) : bal;
+    }).then(function (amt) { setAmt(el, amt > 0n ? fmtUnits(amt, a.decimals, Math.min(a.decimals, 8)) : "", null); })
+      .catch(function () { toast("Couldn't read your balance. Try again."); })
+      .then(function () { b.disabled = false; b.textContent = t0; });
+  }, true);
+
+  // ===================================================================== 3. copy
+  function legacyCopy(txt) {
+    var ta = document.createElement("textarea");
+    ta.value = txt; ta.setAttribute("readonly", ""); ta.contentEditable = "true";
+    ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;font-size:16px;pointer-events:none";
+    document.body.appendChild(ta);
+    var ok = false, sel = document.getSelection(), prev = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    try {
+      var r = document.createRange(); r.selectNodeContents(ta);
+      if (sel) { sel.removeAllRanges(); sel.addRange(r); }
+      ta.setSelectionRange(0, txt.length); // iOS needs both
+      ok = document.execCommand("copy");
+    } catch (x) { ok = false; }
+    document.body.removeChild(ta);
+    if (sel) { sel.removeAllRanges(); if (prev) sel.addRange(prev); }
+    return ok;
+  }
+  var inWebView = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && !!window.ethereum;
+  /** call synchronously inside the click handler */
+  function copyText(txt) {
+    txt = String(txt || ""); if (!txt) return Promise.resolve(false);
+    var sync = false;
+    // in-app wallet browsers often reject clipboard.writeText after the fact → do the
+    // synchronous fallback first while we are still inside the user's tap
+    if (inWebView || !(navigator.clipboard && window.isSecureContext && origWrite)) sync = legacyCopy(txt);
+    if (navigator.clipboard && origWrite && window.isSecureContext) {
+      return origWrite.call(navigator.clipboard, txt).then(function () { return true; }, function () { return sync || legacyCopy(txt); });
+    }
+    return Promise.resolve(sync);
+  }
+  B.copyText = copyText;
+  // v9's own copy buttons call navigator.clipboard.writeText directly → give them the fallback too
+  var origWrite = navigator.clipboard && navigator.clipboard.writeText;
+  try {
+    if (navigator.clipboard && origWrite) {
+      Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: function (t) { return copyText(t); } });
+    } else {
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: function (t) { return copyText(t); } } });
+    }
+  } catch (x) {}
+
+  // v9-style feedback: the button says "Copied" (like v9's wCopyAddr) + a short toast
+  function toast(msg) {
+    // own host with v9's .toaster look: v9 hides #toaster on every view but Home (toastOnView)
+    var host = $("courToaster");
+    if (!host) { host = document.createElement("div"); host.id = "courToaster"; host.className = "toaster"; host.style.zIndex = "70"; document.body.appendChild(host); }
+    var el = document.createElement("div"); el.className = "toast"; el.setAttribute("data-cat", "newtoken");
+    el.innerHTML = '<span class="toast-ic newtoken"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span><span class="toast-msg"></span>';
+    el.lastChild.textContent = msg;
+    host.appendChild(el); while (host.children.length > 3) host.removeChild(host.firstChild);
+    setTimeout(function () { el.classList.add("out"); setTimeout(function () { if (el.parentNode) el.remove(); }, 420); }, 1800);
+  }
+  B.toast = toast;
+  function copied(btn, txt, label) {
+    var p = copyText(txt);
+    if (window.eonSfx) try { window.eonSfx("copy"); } catch (x) {}
+    p.then(function (ok) {
+      if (btn) { var t0 = btn.getAttribute("data-label") || btn.textContent; btn.setAttribute("data-label", t0); btn.textContent = ok ? "Copied" : "Copy failed"; clearTimeout(btn.__ct); btn.__ct = setTimeout(function () { btn.textContent = btn.getAttribute("data-label"); btn.removeAttribute("data-label"); }, 1400); }
+      toast(ok ? (label || "Copied") : "Couldn't copy. Long-press to copy instead.");
+    });
+  }
+  window.wCopyAddr = function (b) { copied(b, W().addr, "Address copied"); };
+  // any element with data-copy="<text>" copies on tap (used for CA, creator, tx hash below)
+  document.addEventListener("click", function (e) {
+    var b = e.target && e.target.closest && e.target.closest("[data-copy]"); if (!b) return;
+    e.preventDefault(); copied(b, b.getAttribute("data-copy"), b.getAttribute("data-copy-label") || "Copied");
+  });
+
+  // ===================================================================== 4. explorer links
+  var css = document.createElement("style");
+  css.textContent = "a.cour-xl{color:inherit;text-decoration:none}a.cour-xl:hover{color:var(--lime);text-decoration:underline}a.tk-chip{text-decoration:none;display:inline-block}.cour-hide{display:none!important}";
+  document.head.appendChild(css);
+  function tokenChain(t) { return (t && t.chainId) || chainOf(); }
+  /** token page header: CA chip copies the full address; "Explorer ↗" becomes a real link */
+  function wireTokenHeader() {
+    var t = window._tkTok, chip = $("tkAddr"); if (!chip || !t) return;
+    var box = chip.parentNode, ex = box && box.querySelector(".tk-chip:not(#tkAddr)");
+    var addr = t.stock ? (function () { var a = ""; (D.stocks || []).forEach(function (s) { if (s.sym === t.tick) a = s.token; }); return a; })() : t.address;
+    if (addr) { chip.setAttribute("data-copy", addr); chip.setAttribute("data-copy-label", "Contract address copied"); chip.title = "Copy " + addr; }
+    else chip.removeAttribute("data-copy");
+    var url = addr ? B.explorerUrl(tokenChain(t), "token", addr) : "";
+    if (ex && ex.tagName !== "A") { var a = document.createElement("a"); a.className = ex.className; a.innerHTML = ex.innerHTML; a.target = "_blank"; a.rel = "noopener"; ex.parentNode.replaceChild(a, ex); ex = a; }
+    if (ex) { if (url) { ex.href = url; ex.classList.remove("cour-hide"); } else { ex.removeAttribute("href"); ex.classList.add("cour-hide"); } }
+    // About: Creator + Contract values copy on tap, with an explorer link next to them
+    var about = $("tkAbout"), det = !t.stock && B.tokenDetail ? B.tokenDetail(t) : null;
+    if (about) [].forEach.call(about.children, function (row) {
+      var l = row.querySelector(".tk-ab-l"), v = row.querySelector(".tk-ab-v"); if (!l || !v || v.__cour) return;
+      var full = l.textContent === "Creator" ? det && det.creator : l.textContent === "Contract" ? addr : null;
+      if (!full || !/^0x[0-9a-fA-F]{40}$/.test(full)) return;
+      v.__cour = 1; v.style.cursor = "pointer"; v.setAttribute("data-copy", full); v.setAttribute("data-copy-label", l.textContent + " address copied"); v.title = "Copy " + full;
+      var u = B.explorerUrl(tokenChain(t), "address", full);
+      if (u) { var a = document.createElement("a"); a.className = "cour-xl"; a.href = u; a.target = "_blank"; a.rel = "noopener"; a.textContent = " ↗"; a.setAttribute("aria-label", "View on explorer"); a.addEventListener("click", function (e) { e.stopPropagation(); }); v.appendChild(a); }
+    });
+  }
+  /** "View transaction ↗" under a success message (order modal, create done) */
+  function txLink(host, chainId, hash) {
+    if (!host || !hash) return;
+    var url = B.explorerUrl(chainId, "tx", hash), old = host.parentNode && host.parentNode.querySelector(".cour-txl"); if (old) old.remove();
+    var d = document.createElement("div"); d.className = "cour-txl"; d.style.cssText = "margin-top:8px;font:12px var(--mono);display:flex;gap:12px;justify-content:center;flex-wrap:wrap";
+    if (url) d.innerHTML = '<a class="cour-xl" style="color:var(--lime)" target="_blank" rel="noopener"></a>';
+    d.innerHTML += '<button type="button" class="pf-copy">Copy tx hash</button>';
+    if (url) { d.firstChild.href = url; d.firstChild.textContent = "View transaction ↗"; }
+    d.lastChild.setAttribute("data-copy", hash); d.lastChild.setAttribute("data-copy-label", "Transaction hash copied");
+    host.parentNode.insertBefore(d, host.nextSibling);
+  }
+  // wrap the bridge's trade/launch: the result carries the real tx hash
+  var trade0 = B.trade;
+  B.trade = function (o) {
+    return trade0.apply(this, arguments).then(function (r) {
+      setTimeout(function () { txLink($("ocSsub"), tokenChain(o.tok), r && r.hash); clearTimeout(window._ordCloseT); window._ordCloseT = setTimeout(function () { if (window.closeOrdModal) window.closeOrdModal(); var a = $("ordAmt"); if (a) a.value = ""; if (window.refreshAll) window.refreshAll(); if (window.ordCalc) window.ordCalc(); if (window.renderTokOrders) window.renderTokOrders(); }, 6000); }, 0);
+      return r;
+    });
+  };
+  var launch0 = B.launch;
+  B.launch = function (o) {
+    return launch0.apply(this, arguments).then(function (r) {
+      setTimeout(function () {
+        var sub = $("ctDoneSub"); txLink(sub, chainOf(), r && r.hash);
+        var ca = r && r.tok && r.tok.address, box = sub && sub.parentNode && sub.parentNode.querySelector(".cour-txl");
+        if (ca && box) { var c = document.createElement("button"); c.type = "button"; c.className = "pf-copy"; c.textContent = "Copy CA"; c.setAttribute("data-copy", ca); c.setAttribute("data-copy-label", "Contract address copied"); box.appendChild(c);
+          var u = B.explorerUrl(chainOf(), "token", ca); if (u) { var a = document.createElement("a"); a.className = "cour-xl"; a.style.color = "var(--lime)"; a.target = "_blank"; a.rel = "noopener"; a.href = u; a.textContent = "Token on explorer ↗"; box.appendChild(a); } }
+      }, 0);
+      return r;
+    });
+  };
+
+  // ===================================================================== wiring after v9's scripts
+  function wrap(name, after) {
+    var f = window[name]; if (typeof f !== "function" || f.__cour) return;
+    var g = function () { var r = f.apply(this, arguments); try { after.apply(this, arguments); } catch (x) {} return r; };
+    g.__cour = 1; window[name] = g;
+  }
+  function init() {
+    origPct = window.ordPct;
+    window.ordPct = function (p) { return ordPctReal(p); };
+    window.ordPct.__cour = 1;
+    wrap("openToken", function () { setTimeout(function () { wireTokenHeader(); prefetch(); }, 0); });
+    wrap("ordCalc", function () { prefetch(); });
+    wrap("ordSide", function () { var el = $("ordAmt"); if (el) el.__courExact = null; prefetch(); });
+    prepAll(document);
+    if (window._tkTok) { wireTokenHeader(); prefetch(); }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+  window.addEventListener("cour:tx-done", function () { CACHE = {}; });
+})();
