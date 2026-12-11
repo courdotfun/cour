@@ -34,7 +34,7 @@ const DEPTH_EVERY_MS = num('KEEPER_DEPTH_EVERY_MS', 600_000);
 if (!RPC || !PK || !READER) {
   throw new Error('keeper: set ELYSIUM_RPC_URL, KEEPER_PK and KEEPER_READER');
 }
-type PoolCfg = { symbol: string; asset: Hex; decimals: number; poolId: Hex; quote: Hex; quoteSymbol: string; assetIs0: boolean; ref: { kind: 'mid' | 'xyz' | 'pool'; coin: string } | null };
+type PoolCfg = { maxDevBps?: number; symbol: string; asset: Hex; decimals: number; poolId: Hex; quote: Hex; quoteSymbol: string; assetIs0: boolean; ref: { kind: 'mid' | 'xyz' | 'pool'; coin: string } | null };
 const cfgFile = JSON.parse(fs.readFileSync(new URL('../keeper-assets.json', import.meta.url), 'utf8')) as { assets: string[]; pools: PoolCfg[] };
 const assets: Hex[] = (env('KEEPER_ASSETS')?.split(',') ?? cfgFile.assets) as Hex[];
 const poolOf = new Map(cfgFile.pools.map((p) => [p.asset.toLowerCase(), p]));
@@ -43,7 +43,7 @@ const poolOf = new Map(cfgFile.pools.map((p) => [p.asset.toLowerCase(), p]));
 // e.g. by someone ordering trades around this keeper's tx — is NOT recorded; the pair goes stale
 // (launches revert, fail closed) and the owner is alerted. Assets without a reference (KNTQ, SPY,
 // QQQ) are recorded on the pool alone.
-const ANCHOR_BPS = num('KEEPER_ANCHOR_BPS', 500);
+const ANCHOR_BPS = num('KEEPER_ANCHOR_BPS', 0); // 0 = per-asset maxDevBps (keeper-assets.json)
 const JITTER_MS = num('KEEPER_JITTER_MS', 45_000);
 const STATE_VIEW = (env('ELYSIUM_STATE_VIEW') ?? '0x27ed73ae0652fdcf71d6793412a7525f32be9dfe') as Hex;
 const HL = env('HL_INFO_URL') ?? 'https://api.hyperliquid.xyz/info';
@@ -80,8 +80,8 @@ async function references(): Promise<Map<string, number> | null> {
     xyz[0].universe.forEach((u, i) => { const px = Number(xyz[1][i]?.oraclePx); if (px > 0) m.set(u.name, px); });
     return m;
   } catch (e) {
-    logger.warn('anchor: Hyperliquid unavailable — recording on pools alone this tick', { error: String((e as Error).message).slice(0, 120) });
-    return null;
+    logger.warn('anchor: Hyperliquid unavailable — referenced assets are NOT recorded this tick (fail closed)', { error: String((e as Error).message).slice(0, 120) });
+    return new Map();
   }
 }
 /** pool spot of `p` in USD (quote USDC = $1; quote HYPE valued at the reference HYPE price) */
@@ -132,11 +132,14 @@ async function tick(): Promise<void> {
             const other = cfgFile.pools.find((x) => x.symbol === p.ref!.coin);
             ref = other ? await spotUsd(other, hype).catch(() => null) : null;
           } else ref = refs.get(p.ref.coin);
-          if (!ref) { keep.push(a); continue; }
+          if (!ref) { // reference missing (Hyperliquid down / pool unreadable): fail closed
+            await sendAlert({ severity: 'warn', title: `Anchor: no reference for ${p.symbol} — sample skipped`, dedupeKey: `keeper-noref-${p.symbol}` });
+            continue;
+          }
           const sp = await spotUsd(p, hype);
           if (sp == null) { keep.push(a); continue; }
           const devBps = Math.abs(sp / ref - 1) * 10_000;
-          if (devBps > ANCHOR_BPS) {
+          if (devBps > (ANCHOR_BPS || p.maxDevBps || 300)) {
             await sendAlert({ severity: 'warn', title: `Anchor: ${p.symbol} pool is ${(devBps / 100).toFixed(1)}% off the market — sample skipped`, dedupeKey: `keeper-anchor-${p.symbol}`, data: { poolUsd: sp, refUsd: ref, ref: p.ref.coin } });
             continue;
           }

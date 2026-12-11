@@ -33,7 +33,8 @@
    "ref": {
     "kind": "mid",
     "coin": "HYPE"
-   }
+   },
+   "maxDevBps": 300
   },
   {
    "symbol": "KNTQ",
@@ -43,7 +44,8 @@
    "quote": "0x0000000000000000000000000000000000000000",
    "quoteSymbol": "HYPE",
    "assetIs0": false,
-   "ref": null
+   "ref": null,
+   "maxDevBps": 300
   },
   {
    "symbol": "wNVDAx",
@@ -56,7 +58,8 @@
    "ref": {
     "kind": "xyz",
     "coin": "xyz:NVDA"
-   }
+   },
+   "maxDevBps": 300
   },
   {
    "symbol": "wSPYx",
@@ -69,7 +72,8 @@
    "ref": {
     "kind": "pool",
     "coin": "EQSPY"
-   }
+   },
+   "maxDevBps": 200
   },
   {
    "symbol": "wQQQx",
@@ -82,7 +86,8 @@
    "ref": {
     "kind": "pool",
     "coin": "EQQQQ"
-   }
+   },
+   "maxDevBps": 300
   },
   {
    "symbol": "EQQQQ",
@@ -95,7 +100,8 @@
    "ref": {
     "kind": "pool",
     "coin": "wQQQx"
-   }
+   },
+   "maxDevBps": 200
   },
   {
    "symbol": "EQSPY",
@@ -108,7 +114,8 @@
    "ref": {
     "kind": "pool",
     "coin": "wSPYx"
-   }
+   },
+   "maxDevBps": 200
   },
   {
    "symbol": "EQNVDA",
@@ -121,7 +128,8 @@
    "ref": {
     "kind": "xyz",
     "coin": "xyz:NVDA"
-   }
+   },
+   "maxDevBps": 200
   },
   {
    "symbol": "EQTSLA",
@@ -134,7 +142,8 @@
    "ref": {
     "kind": "xyz",
     "coin": "xyz:TSLA"
-   }
+   },
+   "maxDevBps": 200
   },
   {
    "symbol": "EQAAPL",
@@ -147,7 +156,8 @@
    "ref": {
     "kind": "xyz",
     "coin": "xyz:AAPL"
-   }
+   },
+   "maxDevBps": 200
   },
   {
    "symbol": "EQGOOG",
@@ -160,7 +170,8 @@
    "ref": {
     "kind": "xyz",
     "coin": "xyz:GOOGL"
-   }
+   },
+   "maxDevBps": 200
   },
   {
    "symbol": "EQMETA",
@@ -173,7 +184,8 @@
    "ref": {
     "kind": "xyz",
     "coin": "xyz:META"
-   }
+   },
+   "maxDevBps": 200
   },
   {
    "symbol": "EQMSFT",
@@ -186,7 +198,8 @@
    "ref": {
     "kind": "xyz",
     "coin": "xyz:MSFT"
-   }
+   },
+   "maxDevBps": 200
   },
   {
    "symbol": "EQAMZN",
@@ -199,7 +212,8 @@
    "ref": {
     "kind": "xyz",
     "coin": "xyz:AMZN"
-   }
+   },
+   "maxDevBps": 200
   },
   {
    "symbol": "EQMU",
@@ -212,7 +226,8 @@
    "ref": {
     "kind": "xyz",
     "coin": "xyz:MU"
-   }
+   },
+   "maxDevBps": 200
   },
   {
    "symbol": "EQSPCX",
@@ -225,7 +240,8 @@
    "ref": {
     "kind": "xyz",
     "coin": "xyz:SPCX"
-   }
+   },
+   "maxDevBps": 300
   },
   {
    "symbol": "EQANT",
@@ -238,7 +254,8 @@
    "ref": {
     "kind": "xyz",
     "coin": "xyz:ANT"
-   }
+   },
+   "maxDevBps": 200
   }
  ]
 }

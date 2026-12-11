@@ -147,8 +147,7 @@ contract DeployElysiumV4 is Script {
                 o.factory.setStock(asset, true, address(0), ICOURPriceReader.RefKind.NONE);
             }
         }
-        // first sample of every route in the SAME broadcast as the route setup (no unanchored gap)
-        o.reader.recordMany(assets);
+        // (setV4Route takes each route's first sample in the same tx)
         if (keeper != address(0)) o.reader.setKeeper(keeper, true);
         console2.log("routes configured + first sample", n);
     }

@@ -164,6 +164,7 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         routeOf[asset] = Route(Src.V4, assetIs0, routeOf[asset].frozen, quote, address(0), poolId);
         guardsOf[asset] = g;
         _resetHistory(asset);
+        _firstSample(asset, poolId);
         emit V4RouteSet(asset, poolId, quote, assetIs0);
         emit GuardsSet(asset, g.window, g.minInterval, g.maxStale, g.maxDevBps, g.maxJumpTicks);
     }
@@ -186,6 +187,7 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         _checkGuards(g);
         guardsOf[asset] = g;
         _resetHistory(asset);
+        _firstSample(asset, routeOf[asset].poolId);
         emit GuardsSet(asset, g.window, g.minInterval, g.maxStale, g.maxDevBps, g.maxJumpTicks);
     }
 
@@ -200,6 +202,16 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
     function _resetHistory(address asset) internal {
         obsCount[asset] = 0;
         obsHead[asset] = 0;
+    }
+
+    /// @dev the anchor of a new history is taken in the SAME owner tx as the reset, so no keeper
+    ///      (or front-runner) ever sees an empty history to anchor
+    function _firstSample(address asset, bytes32 poolId) internal {
+        int24 spot = _spotTick(poolId);
+        uint32 nowTs = uint32(block.timestamp);
+        _obs[asset][0] = Obs(nowTs, spot, 0, poolManager.getLiquidity(PoolId.wrap(poolId)));
+        obsCount[asset] = 1;
+        emit Recorded(asset, spot, spot, nowTs);
     }
 
     /// @inheritdoc ICOURPriceReader
@@ -222,14 +234,7 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         uint128 liq = poolManager.getLiquidity(PoolId.wrap(r.poolId));
         uint32 nowTs = uint32(block.timestamp);
         uint16 n = obsCount[asset];
-        if (n == 0) {
-            // only right after setV4Route/setGuards (owner); the deploy records in the same broadcast
-            _obs[asset][0] = Obs(nowTs, spot, 0, liq);
-            obsHead[asset] = 0;
-            obsCount[asset] = 1;
-            emit Recorded(asset, spot, spot, nowTs);
-            return;
-        }
+        if (n == 0) revert TwapNotReady(); // unreachable: setV4Route/setGuards take the first sample
         uint16 h = obsHead[asset];
         Obs memory last = _obs[asset][h];
         uint32 elapsed = nowTs - last.ts;
@@ -267,7 +272,7 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
     function due(address asset) public view returns (bool) {
         if (routeOf[asset].src == Src.NONE) return false;
         uint16 n = obsCount[asset];
-        if (n == 0) return true;
+        if (n == 0) return false;
         return block.timestamp >= _obs[asset][obsHead[asset]].ts + guardsOf[asset].minInterval;
     }
 

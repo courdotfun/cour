@@ -243,7 +243,7 @@ contract PriceReaderV4Test is Test {
         _recordFor(1860);
         vm.prank(owner);
         pr.setGuards(address(stock), G);
-        assertEq(pr.obsCount(address(stock)), 0);
+        assertEq(pr.obsCount(address(stock)), 1, "history restarted with the owner's own first sample");
         vm.expectRevert(COURPriceReaderV4.TwapNotReady.selector);
         pr.stockUsd(address(stock));
     }
@@ -273,11 +273,17 @@ contract PriceReaderV4Test is Test {
     }
 
     function test_too_soon() public {
+        _tick(60);
         vm.prank(keeper);
         pr.record(address(stock));
         vm.prank(keeper);
         vm.expectRevert(COURPriceReaderV4.TooSoon.selector);
         pr.record(address(stock));
+    }
+
+    function test_reset_takes_first_sample_in_the_same_tx() public {
+        assertEq(pr.obsCount(address(stock)), 1, "setV4Route recorded the anchor");
+        assertFalse(pr.due(address(stock)), "nothing for a keeper to anchor");
     }
 
     // ------------------------------------------------------------- manipulation

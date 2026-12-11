@@ -1,9 +1,9 @@
-Compiling 1 files with Solc 0.8.26
-Solc 0.8.26 finished in 76.58s
+Compiling 2 files with Solc 0.8.26
+Solc 0.8.26 finished in 72.80s
 Compiler run successful!
 
 Ran 3 tests for test/fork/ElysiumV4Fork.t.sol:ElysiumV4ForkTest
-[PASS] test_every_pair_prices_launches_trades() (gas: 49293098)
+[PASS] test_every_pair_prices_launches_trades() (gas: 49308120)
 Logs:
   priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
   factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
@@ -11,13 +11,13 @@ Logs:
   routes configured + first sample 17
   pair: WHYPE
     priceUsd: 58.844531000000000000
-    depthUsd: 3055946
+    depthUsd: 3055873
   pair: KNTQ
-    priceUsd: 0.170331479464540533
-    depthUsd: 3713341
+    priceUsd: 0.170195275579867384
+    depthUsd: 3735894
   pair: wNVDAx
-    priceUsd: 128.106250394539710713
-    depthUsd: 656696
+    priceUsd: 127.786400739418506764
+    depthUsd: 418349
   pair: wSPYx
     priceUsd: 712.638444000000000000
     depthUsd: 97972
@@ -55,28 +55,28 @@ Logs:
     priceUsd: 745.734566000000000000
     depthUsd: 37106
   pair: EQSPCX
-    priceUsd: 140.520470000000000000
-    depthUsd: 142689
+    priceUsd: 142.458751000000000000
+    depthUsd: 143669
   pair: EQANT
     priceUsd: 119.409805000000000000
     depthUsd: 83496
 
-[PASS] test_graduation_hype_and_8dp_stock() (gas: 16091583)
+[PASS] test_graduation_hype_and_8dp_stock() (gas: 16106322)
 Logs:
   priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
   factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
   router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
   routes configured + first sample 17
 
-[PASS] test_manipulation_does_not_move_launch_price() (gas: 12436329)
+[PASS] test_manipulation_does_not_move_launch_price() (gas: 12451051)
 Logs:
   priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
   factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
   router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
   routes configured + first sample 17
-  tick before pump: 58452
-  tick after pump : 56886
+  tick before pump: 58460
+  tick after pump : 56900
 
-Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 72.84s (100.40s CPU time)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 71.45s (97.31s CPU time)
 
-Ran 1 test suite in 72.87s (72.84s CPU time): 3 tests passed, 0 failed, 0 skipped (3 total tests)
+Ran 1 test suite in 71.47s (71.45s CPU time): 3 tests passed, 0 failed, 0 skipped (3 total tests)
