@@ -345,6 +345,66 @@
   };
   B.phaseText = function (p) { return ({ approve: "Approve in your wallet…", approving: "Approving…", confirm: "Confirm in your wallet…", pending: "Transaction pending…", done: "Done" })[p] || "Working…"; };
 
+  // =====================================================================
+  // LAUNCH — v8's create wizard → IPFS (logo + metadata) → optional ETH→pair swap (the
+  // factory's initial buy is paid in the pair asset and is tax-free) → factory.createToken.
+  // v8's 4 progress steps follow the real phases.
+  // =====================================================================
+  B.fillPairs = function (sel) {
+    var ps = D.pairs || []; if (!sel || !ps.length) return;
+    sel.innerHTML = ps.map(function (p) { return "<option>" + p.symbol + "</option>"; }).join("");
+  };
+  function rpc(method, params) {
+    return fetch("/api/rpc?chain=" + CHAIN, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params }) })
+      .then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error.message); return j.result; });
+  }
+  function balanceOf(token, who) { return rpc("eth_call", [{ to: token, data: "0x70a08231" + who.slice(2).toLowerCase().padStart(64, "0") }, "latest"]).then(function (h) { return BigInt(h); }); }
+  function dataUrlToFile(u, name) {
+    var m = /^data:([^;]+);base64,(.*)$/.exec(u || ""); if (!m) return null;
+    var bin = atob(m[2]), arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new File([arr], name || "logo.png", { type: m[1] });
+  }
+  B.launch = async function (o, step) {
+    var C = window.COURChain;
+    if (!C) throw err("Still loading — try again in a second.");
+    var w = W(); if (!w || !w.connected) throw err("Connect your wallet first.");
+    if (!C.getWallet().address && cur) await C.connect(cur);
+    var pa = null; (D.pairs || []).forEach(function (p) { if (p.symbol === o.pair) pa = p; });
+    if (!pa) throw err(o.pair + " can't be used as a pair yet.");
+    var me = C.getWallet().address;
+    step(0, "run");
+    var file = dataUrlToFile(o.logo, o.tick.toLowerCase() + ".png");
+    if (!file) throw err("Add a logo image first.");
+    var image = await C.uploadImageToIpfs(file);
+    var meta = await C.uploadMetadata({ name: o.name, symbol: o.tick, description: o.desc || undefined, image: image, links: o.links });
+    step(0, "done"); step(1, "run");
+    var initialBuy = 0n;
+    if (o.buyEth > 0) {
+      var ethRaw = C.toRaw(decStr(o.buyEth, 18), 18);
+      var before = await balanceOf(pa.address, me);
+      var q = await C.quoteStock(CHAIN, pa.address, "buy", ethRaw);
+      await C.swapStock({ chainId: CHAIN, stock: pa.address, side: "buy", amountIn: ethRaw, minOut: (q * BigInt(10000 - SLIPPAGE_BPS)) / 10000n });
+      initialBuy = (await balanceOf(pa.address, me)) - before;
+      if (initialBuy < 0n) initialBuy = 0n;
+    }
+    var r = await C.createToken({ name: o.name, symbol: o.tick, metadataURI: meta, stock: pa.address, creatorFeeBps: Math.round(o.feePct * 100), creatorMode: 0, feeRecipient: me, initialBuyStock: initialBuy, minInitialTokens: 0n, salt: C.randomSalt() }, CHAIN);
+    step(1, "done"); step(2, "run");
+    var token = String(r.token).toLowerCase();
+    step(2, "done"); step(3, "run");
+    // listed once the indexer has it (usually seconds); the token page also reads the chain directly
+    for (var i = 0; i < 20; i++) {
+      var j = await fetch("/api/ix/token/" + token).then(function (x) { return x.ok ? x.json() : null; }).catch(function () { return null; });
+      if (j && (j.token || j.address)) break;
+      await new Promise(function (res) { setTimeout(res, 1500); });
+    }
+    step(3, "done");
+    try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: token, chainId: CHAIN, hash: r.txHash } })); } catch (x) {}
+    var hue = hueOf(token);
+    var tok = { name: o.name, tick: o.tick, mc: "0", fdv: "—", chg: 0, cat: "new", badge: "New", age: "now", addr: token.slice(0, 6) + "…" + token.slice(-4), h: [4, 4, 4, 4, 4, 4, 4, 4], hue: hue, logo: o.logo, pair: o.pair, desc: o.desc, _mc: 0, _p0: 0, mine: true, creatorFee: o.feePct, links: o.links || {}, address: token, curve: r.curve, pairedStock: pa.address, stockDecimals: pa.decimals, mode: 0, graduated: false, progressBps: 0, lastPriceUsd: null, priceStock: 0, chainId: CHAIN };
+    if (D.tokens) D.tokens.unshift(tok);
+    return { tok: tok, hash: r.txHash, url: C.explorerTxUrl(CHAIN, r.txHash) };
+  };
+
   // keep stock prices live: /api/stocks is the same 60 s-cached on-chain read the server used
   setInterval(function () {
     if (document.hidden) return;

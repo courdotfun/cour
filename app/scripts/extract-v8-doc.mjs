@@ -140,6 +140,33 @@ const SEAMS = [
     var go=btn('Continue',null,function(){ try{ localStorage.setItem(KEY,'1'); }catch(e){} OV.dataset.lock=''; close(); }); go.disabled=true;
     chks.forEach(function(l){ l.querySelector('input').onchange=function(){ go.disabled=!chks.every(function(x){ return x.querySelector('input').checked; }); }; });
     var chk=document.createDocumentFragment(); chks.forEach(function(l){ chk.appendChild(l); });`],
+  // ---- create: real launch (IPFS → optional ETH→pair swap → factory.createToken) ----
+  // pairs = the factory's launchable pair assets on this chain (not a fixed list of 9 stocks)
+  ["ct-pairs", `    ['ctPair','ctFee','ctLinkWeb','ctLinkX','ctLinkTg','ctLinkDc'].forEach(function(id){`,
+    `    window.__V8BRIDGE__.fillPairs(document.getElementById('ctPair'));
+    ['ctPair','ctFee','ctLinkWeb','ctLinkX','ctLinkTg','ctLinkDc'].forEach(function(id){`],
+  // honest step label: at launch the token opens on its bonding curve; the pool (and LP burn) comes at graduation
+  ["ct-step-label", `<b></b>Creating pool and burning liquidity</div>`, `<b></b>Opening the bonding curve</div>`],
+  ["ct-deploy", /      fakeDeploy\(function\(\)\{\n[\s\S]*?\n      \}\);\n    \};\n    document\.getElementById\('ctView'\)\.onclick/,
+    `      var btn0=btn.textContent, fee=parseFloat(document.getElementById('ctFee').value)||1;
+      var links=(function(){ var o={},m={web:'ctLinkWeb',x:'ctLinkX',tg:'ctLinkTg',dc:'ctLinkDc'}; for(var k in m){ var v=(document.getElementById(m[k]).value||'').trim(); if(v){ o[k]=/^https?:\\/\\//i.test(v)?v:'https://'+v; } } return o; })();
+      steps.classList.add('on'); btn.disabled=true; btn.textContent='Deploying\\u2026';
+      window.__V8BRIDGE__.launch({name:name,tick:tick,pair:pair,buyEth:buy,desc:desc,logo:logo,feePct:fee,links:links},function(i,cls){ stepState(i,cls); }).then(function(r){
+        var tk=r.tok;
+        tokens.unshift(tk); render(); lastTick=tick; if(window.eonSfx) eonSfx('launch');
+        if(window.pushToast) window.pushToast({cat:'newtoken',tick:tick,logo:logo,msg:'New launch: <b>$'+tick+'</b>'});
+        form.style.display='none'; done.classList.add('on'); btn.disabled=false; btn.textContent=btn0;
+        document.getElementById('ctDoneImg').src=logo;
+        document.getElementById('ctDoneName').textContent=name+' ($'+tick+') is live';
+        document.getElementById('ctDoneSub').textContent='Paired with '+pair+' \\u00b7 '+tk.addr;
+        document.getElementById('ctDoneChips').innerHTML='<span>Creator fee '+tk.creatorFee+'%</span><span>'+Object.keys(tk.links).length+' link'+(Object.keys(tk.links).length===1?'':'s')+'</span>';
+      }).catch(function(e){
+        if(window.eonSfx) eonSfx('fail');
+        steps.classList.remove('on'); [0,1,2,3].forEach(function(i){ stepState(i,null); });
+        btn.textContent=window.__V8BRIDGE__.friendly(e,'Launch'); setTimeout(function(){ btn.disabled=false; btn.textContent=btn0; },3200);
+      });
+    };
+    document.getElementById('ctView').onclick`],
   // forbidden claims (docs/V8_PORT_MAP.md "Copy changes")
   ["stock-backing-stat", `['Type','Stock token'],['Backing','1:1 share'],`, `['Type','Stock token'],`],
   ["stock-desc", `is a tokenized debt security on '+courNet()+'. It tracks the price of the stock 1:1. It is not a share: no ownership`,
@@ -167,7 +194,7 @@ for (const [name, find, rep] of SEAMS) {
   if (find instanceof RegExp) {
     const g = new RegExp(find.source, find.flags.includes("g") ? find.flags : find.flags + "g");
     n = (html.match(g) || []).length;
-    if (n === 1) html = html.replace(find, rep);
+    if (n === 1) html = html.replace(find, () => rep); // function: no $-pattern expansion
   } else {
     n = html.split(find).length - 1;
     if (n === 1) html = html.replace(find, () => rep);

@@ -82,6 +82,9 @@ async function order({ side, pay, amount }) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   await ctx.exposeFunction("__courWallet", async (m, p) => { try { return await walletRpc(m, p); } catch (e) { return { __err: true, code: e?.code ?? -32603, message: String(e?.shortMessage ?? e?.message ?? e) }; } });
   await ctx.addInitScript(INJECT);
+  // no real IPFS pins from tests: /api/upload answers with a test CID
+  let cidN = 0;
+  await ctx.route("**/api/upload", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ cid: `bafyv8test${++cidN}` }) }));
   page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message.slice(0, 200)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 200)));
@@ -133,6 +136,31 @@ async function order({ side, pay, amount }) {
       await order({ side: "sell", pay: "C:ETH", amount: "0.0005" });
       assert((await bal(deployment.nvda)) < n0, "NVDA balance did not decrease");
       void e0;
+    });
+    await step("launch via v8 create wizard (IPFS → ETH→NVDA initial buy → createToken)", async () => {
+      await page.goto(`${APP}/create`, { waitUntil: "load" });
+      await page.waitForFunction(() => document.body.dataset.view === "create" && window.EON_W && window.EON_W.connected, null, { timeout: 30_000 });
+      const pairs = await page.$$eval("#ctPair option", (o) => o.map((x) => x.textContent));
+      assert(pairs.length >= 1 && pairs.every((p) => p === "NVDA"), "pair list must be the launchable set (NVDA), got " + pairs);
+      const tick = "V8T" + Math.floor(Math.random() * 900 + 100);
+      await page.fill("#ctName", "V8 Port Test");
+      await page.fill("#ctTick", tick);
+      await page.fill("#ctDesc", "Launched by the v8-port E2E on a local fork.");
+      const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+      await page.setInputFiles("#ctFile", { name: "logo.png", mimeType: "image/png", buffer: png });
+      await page.waitForSelector("#ctDrop.has", { timeout: 10_000 });
+      await page.click("#ctNext");
+      await page.fill("#ctBuy", "0.001");
+      await page.click("#ctLaunch");
+      await page.waitForSelector("#ctDone.on", { timeout: 240_000 });
+      const sub = await page.textContent("#ctDoneSub");
+      const m = /0x[0-9a-f]{4}…[0-9a-f]{4}/i.exec(sub || "");
+      assert(m, "no real token address in done screen: " + sub);
+      const launched = await page.evaluate((t) => (window.__V8BRIDGE__.data.tokens || []).find((x) => x.tick === t)?.address, tick);
+      const curve = await pc.readContract({ address: deployment.factory, abi: parseAbi(["function curveOf(address) view returns (address)"]), functionName: "curveOf", args: [launched] });
+      assert(/^0x[0-9a-fA-F]{40}$/.test(curve) && !/^0x0+$/.test(curve), "factory has no curve for " + launched);
+      assert((await bal(launched)) > 0n, "creator got no tokens from the initial buy");
+      log("launched", tick, launched);
     });
     await step("header shows real balance after trades", async () => {
       const chip = await page.textContent("header .w-chip");

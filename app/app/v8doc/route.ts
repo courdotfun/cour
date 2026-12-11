@@ -4,7 +4,7 @@ import { loadStocks } from "@/lib/server/stocks";
 import type { UiToken } from "@/lib/live/map";
 import { snapshotCandles } from "@/lib/server/stock";
 import { nativeUsd } from "@/lib/server/nativePrice";
-import { DEFAULT_CHAIN_ID } from "@/lib/chains/registry";
+import { DEFAULT_CHAIN_ID, launchablePairAssets } from "@/lib/chains/registry";
 import { v8TokenDetail } from "@/lib/server/v8token";
 
 // Serves design/cour-v8.html (copied verbatim by scripts/extract-v8-doc.mjs → /v8/doc.html)
@@ -69,6 +69,8 @@ export async function GET(req: NextRequest) {
     nativeUsd: ethUsd,
     topUsers: market.topUsers.map((u) => ({ address: u.address.toLowerCase(), volumeUsd: u.volumeUsd, tradeCount: u.tradeCount, name: u.name ? clean(u.name) : null })),
     totalTokens: market.totalTokens,
+    // launch pairs = pair assets the factory accepts on this chain (registry launchable)
+    pairs: launchablePairAssets(DEFAULT_CHAIN_ID).map((a) => ({ symbol: a.symbol, address: a.address, decimals: a.decimals })),
     token,
     at: Date.now(),
   };
