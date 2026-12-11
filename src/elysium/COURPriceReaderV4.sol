@@ -1,0 +1,392 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.26;
+
+import { ICOURPriceReader } from "../interfaces/ICOURPriceReader.sol";
+import { IStockToken8056 } from "../interfaces/IStockToken8056.sol";
+import { IUniswapV3PoolMinimal } from "../interfaces/IUniswapV3PoolMinimal.sol";
+import { Constants } from "../libraries/Constants.sol";
+import { V3Oracle } from "../libraries/V3Oracle.sol";
+import { FixedPointMathLib } from "solady/utils/FixedPointMathLib.sol";
+import { Ownable, Ownable2Step } from "@openzeppelin/contracts/access/Ownable2Step.sol";
+import { IERC20Metadata } from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
+import { IPoolManager } from "v4-core/interfaces/IPoolManager.sol";
+import { PoolId } from "v4-core/types/PoolId.sol";
+import { StateLibrary } from "v4-core/libraries/StateLibrary.sol";
+import { TickMath } from "v4-core/libraries/TickMath.sol";
+
+/// @title COURPriceReaderV4 (Elysium)
+/// @notice Drop-in `ICOURPriceReader` for chains where pair assets trade on Uniswap **v4** (which has
+///         no built-in TWAP) — Elysium (99901) has no external oracle either. Same interface as the
+///         audited COURPriceReader, so the frozen Factory / FeeVault use it unchanged.
+///
+///         Price sources per asset (docs/PRICE_READER_V4.md):
+///         - V3: Uniswap v3 TWAP against the USD stable or the wrapped native (same math as v1).
+///         - V4: a RECORDED TWAP. Keepers call `record(asset)` (≥ `minInterval` apart); each call
+///           samples the v4 pool's spot tick, CLAMPED to ±`maxJumpTicks` of the previous sample, and
+///           accumulates tick·seconds in a ring buffer. `stockUsd` = time-weighted mean over `window`.
+///         Quote legs chain: ASSET→(USD stable | native | another configured asset, e.g. KNTQ→HYPE).
+///
+///         Safety (fail CLOSED — a launch reverts instead of using a bad price):
+///         - stale: newest sample older than `maxStale` → `PriceStale`
+///         - short history: buffer does not cover `window` → `TwapNotReady`
+///         - deviation: current spot vs TWAP beyond `maxDevBps` → `PriceDeviation` (manipulation or
+///           a violent move: the pair is effectively frozen until the market settles)
+///         - depth: `refLiquidityUsd` = in-range (virtual) reserves ×2, donation-resistant; the
+///           Factory refuses launches below `minRefLiqUsd`
+///         - per-asset `frozen` switch for the owner.
+contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
+    using StateLibrary for IPoolManager;
+
+    // ------------------------------------------------------------------ errors
+    error ZeroAddress();
+    error NotConfigured();
+    error NotAuthorized();
+    error BadParams();
+    error TooSoon();
+    error PriceStale();
+    error PriceDeviation();
+    error TwapNotReady();
+    error Frozen();
+    error RouteTooDeep();
+
+    // ------------------------------------------------------------------ events
+    event V3RouteSet(address indexed asset, address pool, address quote);
+    event V4RouteSet(address indexed asset, bytes32 indexed poolId, address quote, bool assetIsCurrency0);
+    event GuardsSet(address indexed asset, uint32 window, uint32 minInterval, uint32 maxStale, uint16 maxDevBps, uint24 maxJumpTicks);
+    event Recorded(address indexed asset, int24 spotTick, int24 storedTick, uint32 timestamp);
+    event FrozenSet(address indexed asset, bool frozen);
+    event KeeperSet(address indexed keeper, bool allowed);
+    event OpenRecordingSet(bool open);
+
+    enum Src {
+        NONE,
+        V3,
+        V4
+    }
+
+    struct Route {
+        Src src;
+        bool assetIs0; // V4: asset is currency0 of the pool
+        bool frozen;
+        address quote; // USD stable, native (address(0) on v4 / wrapped on v3) or another configured asset
+        address pool; // V3 pool
+        bytes32 poolId; // V4 pool id
+    }
+
+    struct Guards {
+        uint32 window; // TWAP window, seconds
+        uint32 minInterval; // min seconds between two samples
+        uint32 maxStale; // max age of the newest sample
+        uint16 maxDevBps; // max |spot − TWAP| / TWAP
+        uint24 maxJumpTicks; // max tick move stored per sample (1 tick ≈ 0.01%)
+    }
+
+    struct Obs {
+        uint32 ts;
+        int24 tick; // stored (clamped) tick held from ts until the next sample
+        int56 cum; // tick·seconds accumulated up to ts
+    }
+
+    uint16 public constant BUF = 96; // ≥ window / minInterval + slack (30 min / 60 s = 30)
+
+    IPoolManager public immutable poolManager;
+    address public immutable usd; // USD stable (USDC on Elysium) — valued at $1 per whole unit
+    address public immutable wrappedNative; // WHYPE; native (address(0)) legs are valued like it
+    uint8 public immutable usdDecimals;
+
+    /// @notice Factory — may call `setRefPool` (kept for interface parity; V4 routes are owner-set).
+    address public authorizedSetter;
+    bool public openRecording; // false = only keepers may record
+    mapping(address => bool) public isKeeper;
+
+    mapping(address => Route) public routeOf;
+    mapping(address => Guards) public guardsOf;
+    mapping(address => Obs[BUF]) internal _obs;
+    mapping(address => uint16) public obsHead; // index of the newest sample
+    mapping(address => uint16) public obsCount;
+
+    constructor(address owner_, IPoolManager poolManager_, address usd_, address wrappedNative_) Ownable(owner_) {
+        if (address(poolManager_) == address(0) || usd_ == address(0) || wrappedNative_ == address(0)) {
+            revert ZeroAddress();
+        }
+        poolManager = poolManager_;
+        usd = usd_;
+        wrappedNative = wrappedNative_;
+        usdDecimals = IERC20Metadata(usd_).decimals();
+    }
+
+    // =================================================================== admin
+
+    function setAuthorizedSetter(address s) external onlyOwner {
+        authorizedSetter = s;
+    }
+
+    function setKeeper(address k, bool allowed) external onlyOwner {
+        isKeeper[k] = allowed;
+        emit KeeperSet(k, allowed);
+    }
+
+    function setOpenRecording(bool open) external onlyOwner {
+        openRecording = open;
+        emit OpenRecordingSet(open);
+    }
+
+    function setFrozen(address asset, bool f) external onlyOwner {
+        routeOf[asset].frozen = f;
+        emit FrozenSet(asset, f);
+    }
+
+    /// @notice v3 TWAP route: `pool` holds asset/quote; quote = `usd`, `wrappedNative` or a configured asset.
+    function setV3Route(address asset, address pool, address quote) external onlyOwner {
+        if (asset == address(0) || pool == address(0)) revert ZeroAddress();
+        address t0 = IUniswapV3PoolMinimal(pool).token0();
+        address t1 = IUniswapV3PoolMinimal(pool).token1();
+        if (!((t0 == asset && t1 == quote) || (t1 == asset && t0 == quote))) revert BadParams();
+        routeOf[asset] = Route(Src.V3, false, routeOf[asset].frozen, quote, pool, bytes32(0));
+        emit V3RouteSet(asset, pool, quote);
+    }
+
+    /// @notice v4 recorded route. `quote` is the pool's other currency (address(0) = native HYPE).
+    ///         Resets the sample buffer (a new pool starts a new history).
+    function setV4Route(address asset, bytes32 poolId, address quote, bool assetIsCurrency0, Guards calldata g)
+        external
+        onlyOwner
+    {
+        if (asset == address(0) || poolId == bytes32(0)) revert ZeroAddress();
+        _checkGuards(g);
+        (uint160 sqrtP,,,) = poolManager.getSlot0(PoolId.wrap(poolId));
+        if (sqrtP == 0) revert BadParams(); // pool must exist
+        routeOf[asset] = Route(Src.V4, assetIsCurrency0, routeOf[asset].frozen, quote, address(0), poolId);
+        guardsOf[asset] = g;
+        obsCount[asset] = 0;
+        obsHead[asset] = 0;
+        emit V4RouteSet(asset, poolId, quote, assetIsCurrency0);
+        emit GuardsSet(asset, g.window, g.minInterval, g.maxStale, g.maxDevBps, g.maxJumpTicks);
+    }
+
+    function setGuards(address asset, Guards calldata g) external onlyOwner {
+        _checkGuards(g);
+        guardsOf[asset] = g;
+        emit GuardsSet(asset, g.window, g.minInterval, g.maxStale, g.maxDevBps, g.maxJumpTicks);
+    }
+
+    function _checkGuards(Guards calldata g) internal pure {
+        if (
+            g.window < 300 || g.minInterval < 15 || g.window / g.minInterval + 2 > BUF || g.maxStale < g.minInterval
+                || g.maxDevBps == 0 || g.maxDevBps > 5000 || g.maxJumpTicks == 0 || g.maxJumpTicks > 20_000
+        ) revert BadParams();
+    }
+
+    /// @inheritdoc ICOURPriceReader
+    /// @dev Interface parity with v1 (Factory.setStock forwards here). On Elysium routes are set with
+    ///      setV3Route / setV4Route and the Factory calls setStock(asset, true, address(0), NONE).
+    function setRefPool(address, address, RefKind) external view {
+        if (msg.sender != owner() && msg.sender != authorizedSetter) revert NotAuthorized();
+        revert BadParams();
+    }
+
+    // ================================================================= recorder
+
+    /// @notice Take one sample of the v4 spot tick (clamped). Keepers call this ~every minInterval.
+    function record(address asset) public {
+        if (!openRecording && !isKeeper[msg.sender] && msg.sender != owner()) revert NotAuthorized();
+        Route memory r = routeOf[asset];
+        if (r.src != Src.V4) revert NotConfigured();
+        Guards memory g = guardsOf[asset];
+        int24 spot = _spotTick(r.poolId);
+        uint32 nowTs = uint32(block.timestamp);
+        uint16 n = obsCount[asset];
+        if (n == 0) {
+            _obs[asset][0] = Obs(nowTs, spot, 0);
+            obsHead[asset] = 0;
+            obsCount[asset] = 1;
+            emit Recorded(asset, spot, spot, nowTs);
+            return;
+        }
+        uint16 h = obsHead[asset];
+        Obs memory last = _obs[asset][h];
+        if (nowTs < last.ts + g.minInterval) revert TooSoon();
+        if (nowTs - last.ts > g.window) {
+            // gap longer than the window: old samples say nothing about now → restart the history
+            _obs[asset][0] = Obs(nowTs, spot, 0);
+            obsHead[asset] = 0;
+            obsCount[asset] = 1;
+            emit Recorded(asset, spot, spot, nowTs);
+            return;
+        }
+        int24 lo = last.tick - int24(g.maxJumpTicks);
+        int24 hi = last.tick + int24(g.maxJumpTicks);
+        int24 stored = spot < lo ? lo : (spot > hi ? hi : spot);
+        int56 cum = last.cum + int56(last.tick) * int56(uint56(nowTs - last.ts));
+        uint16 nh = (h + 1) % BUF;
+        _obs[asset][nh] = Obs(nowTs, stored, cum);
+        obsHead[asset] = nh;
+        if (n < BUF) obsCount[asset] = n + 1;
+        emit Recorded(asset, spot, stored, nowTs);
+    }
+
+    /// @notice Batch helper for keepers; skips assets that are not due (never reverts on TooSoon).
+    function recordMany(address[] calldata assets) external {
+        for (uint256 i; i < assets.length; ++i) {
+            if (due(assets[i])) record(assets[i]);
+        }
+    }
+
+    function due(address asset) public view returns (bool) {
+        if (routeOf[asset].src != Src.V4) return false;
+        uint16 n = obsCount[asset];
+        if (n == 0) return true;
+        return block.timestamp >= _obs[asset][obsHead[asset]].ts + guardsOf[asset].minInterval;
+    }
+
+    function observation(address asset, uint16 i) external view returns (Obs memory) {
+        return _obs[asset][i];
+    }
+
+    // ================================================================== pricing
+
+    /// @inheritdoc ICOURPriceReader
+    /// @return priceX18 USD per WHOLE asset ×1e18. source: 1 = v3 TWAP, 3 = v4 recorded TWAP.
+    function stockUsd(address asset) public view returns (uint256 priceX18, uint8 source) {
+        Route memory r = routeOf[asset];
+        if (r.src == Src.NONE) revert NotConfigured();
+        uint256 oneWhole = 10 ** uint256(IERC20Metadata(asset).decimals());
+        (uint256 inQuote, address q) = _quoteOf(asset, r, oneWhole); // raw quote units for one whole asset
+        priceX18 = _toUsdX18(q, inQuote, 1);
+        source = r.src == Src.V3 ? 1 : 3;
+        if (priceX18 == 0) revert TwapNotReady();
+    }
+
+    /// @inheritdoc ICOURPriceReader
+    function refLiquidityUsd(address asset) external view returns (uint256) {
+        Route memory r = routeOf[asset];
+        if (r.src == Src.NONE) return 0;
+        uint256 quoteReserve;
+        if (r.src == Src.V3) {
+            quoteReserve = _v3InRangeReserve(r.pool, r.quote);
+        } else {
+            uint128 l = poolManager.getLiquidity(PoolId.wrap(r.poolId));
+            (uint160 sqrtP,,,) = poolManager.getSlot0(PoolId.wrap(r.poolId));
+            if (l == 0 || sqrtP == 0) return 0;
+            // quote is currency1 when the asset is currency0
+            quoteReserve = r.assetIs0
+                ? FixedPointMathLib.fullMulDiv(l, sqrtP, 1 << 96)
+                : FixedPointMathLib.fullMulDiv(l, 1 << 96, sqrtP);
+        }
+        if (quoteReserve == 0) return 0;
+        // quote reserve valued in USD (whole dollars), both sides ≈ 2×. Unpriceable quote → 0 (blocks launches).
+        try this.quoteUsdX18(r.quote, quoteReserve) returns (uint256 vX18) {
+            return (vX18 * 2) / 1e18;
+        } catch {
+            return 0;
+        }
+    }
+
+    /// @notice USD value ×1e18 of `amount` raw units of `quote` (external for try/catch in a view).
+    function quoteUsdX18(address quote, uint256 amount) external view returns (uint256) {
+        return _toUsdX18(quote, amount, 1);
+    }
+
+    /// @inheritdoc ICOURPriceReader
+    function uiMultiplier(address stock) external view returns (uint256) {
+        try IStockToken8056(stock).uiMultiplier() returns (uint256 m) {
+            return m == 0 ? 1e18 : m;
+        } catch {
+            return 1e18;
+        }
+    }
+
+    /// @inheritdoc ICOURPriceReader
+    function bumpCardinality(address pool, uint16 n) external {
+        IUniswapV3PoolMinimal(pool).increaseObservationCardinalityNext(n);
+    }
+
+    /// @notice Recorded mean tick over the asset's window (reverts like stockUsd's guards).
+    function twapTick(address asset) external view returns (int24) {
+        return _recordedTick(asset, routeOf[asset].poolId);
+    }
+
+    // ================================================================= internal
+
+    /// @dev raw `quote` units for `amount` raw units of `asset`, and the quote currency.
+    function _quoteOf(address asset, Route memory r, uint256 amount) internal view returns (uint256, address) {
+        if (r.frozen) revert Frozen();
+        if (r.src == Src.V3) {
+            int24 t3 = V3Oracle.consult(r.pool, Constants.TWAP_WINDOW);
+            return (V3Oracle.getQuoteAtTick(t3, amount, asset, r.quote), r.quote); // v3: real token order
+        }
+        int24 tick = _recordedTick(asset, r.poolId);
+        // v4: orientation from the pool key, NOT address sorting (native HYPE = address(0) in the pool
+        // while the route may name WHYPE). getQuoteAtTick only compares the two addresses, so pass a
+        // stand-in pair ordered like the pool: base < quote ⇔ asset is currency0.
+        (address b, address q) = r.assetIs0 ? (address(1), address(2)) : (address(2), address(1));
+        return (V3Oracle.getQuoteAtTick(tick, amount, b, q), r.quote);
+    }
+
+    /// @dev USD ×1e18 of `amount` raw units of `token`, following quote legs (max depth 3).
+    function _toUsdX18(address token, uint256 amount, uint256 depth) internal view returns (uint256) {
+        if (depth > 3) revert RouteTooDeep();
+        if (token == usd) return (amount * Constants.PRICE_PRECISION) / (10 ** uint256(usdDecimals));
+        if (token == address(0)) token = wrappedNative; // native HYPE legs are valued as WHYPE
+        Route memory r = routeOf[token];
+        if (r.src == Src.NONE) revert NotConfigured();
+        (uint256 inQuote, address q) = _quoteOf(token, r, amount);
+        return _toUsdX18(q, inQuote, depth + 1);
+    }
+
+    function _spotTick(bytes32 poolId) internal view returns (int24 tick) {
+        (uint160 sqrtP, int24 t,,) = poolManager.getSlot0(PoolId.wrap(poolId));
+        if (sqrtP == 0) revert NotConfigured();
+        return t;
+    }
+
+    /// @dev time-weighted mean of the stored (clamped) ticks over `window`, with all guards.
+    function _recordedTick(address asset, bytes32 poolId) internal view returns (int24) {
+        Guards memory g = guardsOf[asset];
+        uint16 n = obsCount[asset];
+        if (n < 2) revert TwapNotReady();
+        uint16 h = obsHead[asset];
+        Obs memory last = _obs[asset][h];
+        uint32 nowTs = uint32(block.timestamp);
+        if (nowTs - last.ts > g.maxStale) revert PriceStale();
+        uint32 target = nowTs - g.window;
+        // cumulative now (last stored tick held until now)
+        int56 cumNow = last.cum + int56(last.tick) * int56(uint56(nowTs - last.ts));
+        // walk back to the newest sample at or before `target`
+        uint16 i = h;
+        Obs memory o = last;
+        for (uint16 k = 0; k < n; ++k) {
+            if (o.ts <= target) break;
+            if (k == n - 1) revert TwapNotReady(); // history does not reach back `window`
+            i = (i + BUF - 1) % BUF;
+            o = _obs[asset][i];
+        }
+        // cumulative at target (o.tick held from o.ts to the next sample, which is after target)
+        int56 cumT = o.cum + int56(o.tick) * int56(uint56(target - o.ts));
+        int56 d = cumNow - cumT;
+        int24 mean = int24(d / int56(uint56(g.window)));
+        if (d < 0 && (d % int56(uint56(g.window)) != 0)) mean--;
+        // deviation guard: current spot vs mean, in price terms (1 tick = 1.0001×)
+        int24 spot = _spotTick(poolId);
+        uint24 dt = uint24(spot > mean ? spot - mean : mean - spot);
+        // ln(1+dev) / ln(1.0001) ≈ dev_bps (for small dev): compare ticks against a bps bound
+        if (uint256(dt) > _bpsToTicks(g.maxDevBps)) revert PriceDeviation();
+        return mean;
+    }
+
+    /// @dev ticks for a price move of `bps` (exact enough: log1.0001(1+bps/1e4)), rounded down.
+    function _bpsToTicks(uint16 bps) internal pure returns (uint256) {
+        // sqrtPrice at tick t = 1.0001^(t/2); find t with 1.0001^t ≈ 1 + bps/1e4 via TickMath
+        uint160 sq = uint160(FixedPointMathLib.sqrt((uint256(10_000 + bps) << 192) / 10_000));
+        return uint256(int256(TickMath.getTickAtSqrtPrice(sq)));
+    }
+
+    function _v3InRangeReserve(address pool, address token) internal view returns (uint256) {
+        (uint160 sqrtPriceX96,,,,,,) = IUniswapV3PoolMinimal(pool).slot0();
+        if (sqrtPriceX96 == 0) return 0;
+        uint256 l = IUniswapV3PoolMinimal(pool).liquidity();
+        if (l == 0) return 0;
+        if (token == IUniswapV3PoolMinimal(pool).token0()) return FixedPointMathLib.fullMulDiv(l, 1 << 96, sqrtPriceX96);
+        return FixedPointMathLib.fullMulDiv(l, sqrtPriceX96, 1 << 96);
+    }
+}
