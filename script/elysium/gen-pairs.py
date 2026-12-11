@@ -24,8 +24,14 @@ routes.append(dict(symbol="WHYPE", asset="0xba876237b0f021a6c6d852d6c26e107997cc
 for s, a in A.items():
     b = max([r for r in d["rows"] if r["asset"] == s and r["quote"] in Q], key=lambda r: r["depthUsd"])
     routes.append(dict(symbol=s, asset=a, decimals=dec(a), poolId=b["poolId"], quote=Q[b["quote"]], quoteSymbol=b["quote"], assetIs0=b["assetIs0"], fee=b["fee"], tickSpacing=b["ts"], hooks=b["hooks"], depthUsd=b["depthUsd"], priceUsd=round(b["priceUsd"], 6)))
+# secondary pool (cross-check): the next pool of the same asset (vs HYPE or USDC, or WHYPE's own
+# hooked USDC pool) whose STABLE depth is >= $5K; none otherwise
 for r in routes:
-    deep = r["depthUsd"] >= 100000
-    r["guards"] = dict(window=1800, minInterval=120, maxStale=600, maxDevBps=300 if deep else 200, maxJumpTicks=100 if deep else 50)
-json.dump({"chainId": 99901, "generatedFrom": sys.argv[1:], "note": "pool with the highest MINIMUM depth across surveys (stable liquidity) per asset vs native HYPE or USDC; depthUsd = that minimum; owner can re-route with setV4Route", "routes": routes}, open("script/config/elysium-pairs.json", "w"), indent=1)
-for r in routes: print(f"{r['symbol']:7} {r['quoteSymbol']:4} fee={r['fee']:<8} hooks={r['hooks'][:10]} depth=${r['depthUsd']:>10,} px=${r['priceUsd']}")
+    sym = "HYPE" if r["symbol"] == "WHYPE" else r["symbol"]
+    cands = [x for x in d["rows"] if x["poolId"] != r["poolId"] and x["depthUsd"] >= 5000 and (
+        (x["asset"] == r["symbol"] and x["quote"] in Q) or (r["symbol"] == "WHYPE" and x["asset"] == "WHYPE" and x["quote"] == "USDC"))]
+    b = max(cands, key=lambda x: x["depthUsd"]) if cands else None
+    r["secondary"] = None if not b else dict(poolId=b["poolId"], quote=Q[b["quote"]], quoteSymbol=b["quote"], assetIs0=b["assetIs0"], fee=b["fee"], tickSpacing=b["ts"], hooks=b["hooks"], depthUsd=b["depthUsd"], assetIsNative=(b["asset"] == "HYPE"))
+    r["maxDevBps"] = 300
+json.dump({"chainId": 99901, "generatedFrom": sys.argv[1:], "note": "v4 SPOT pricing (no keeper). primary = pool with the highest MINIMUM depth across surveys (stable liquidity) per asset vs native HYPE or USDC; depthUsd = that minimum; owner can re-route with setV4Route", "routes": routes}, open("script/config/elysium-pairs.json", "w"), indent=1)
+for r in routes: print(f"{r['symbol']:7} {r['quoteSymbol']:4} fee={r['fee']:<8} depth=${r['depthUsd']:>10,} px=${r['priceUsd']}  2nd: " + (f"{r['secondary']['quoteSymbol']} fee={r['secondary']['fee']} depth=${r['secondary']['depthUsd']:,}" if r['secondary'] else '-'))

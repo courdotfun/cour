@@ -391,3 +391,16 @@ Consequences recorded 2026-12-12:
   is superseded before any launch; handover waits for the final set (owner accepts once).
 - No oracle exists on Elysium (no Chainlink/Pyth/RedStone; HyperCore precompile not live) → the
   reader uses a keeper-recorded TWAP over v4 spot ticks (docs/PRICE_READER_V4.md).
+
+## 2026-12-12 — Elysium pricing: v4 SPOT, NO keeper (owner, final)
+- No keeper, no bot, no keeper wallet (the generated keeper key was never funded and is deleted).
+  The recorder design is dropped.
+- `COURPriceReaderV4` reads the LIVE spot of each pair asset's primary Uniswap v4 pool when called
+  (StateLibrary getSlot0 + getLiquidity), valued in USD via HYPE/USDC (deepest pool).
+- Guards (no bot): depth ≥ $5,000 (Factory `minRefLiqUsd`); cross-check against a second pool of the
+  same asset when that pool has ≥ $5K depth — **X = 3% (300 bps)**, revert above; per-asset
+  freeze by the owner (admin.html); external-source slot kept for the HyperCore precompile adapter
+  (age + 3% vs spot) — no redeploy needed. A failing guard reverts.
+- **The owner accepts the manipulation risk** (see RISKS.md R-ELY-1).
+- Price is read only by `COURFactory.createToken` (once per launch) and `COURFeeVault.executeBuyback`
+  (minimum notional) — never by buy/sell or graduation.

@@ -7,10 +7,8 @@ import { IERC20Metadata } from "@openzeppelin/contracts/token/ERC20/extensions/I
 import { IPoolManager } from "v4-core/interfaces/IPoolManager.sol";
 import { IHooks } from "v4-core/interfaces/IHooks.sol";
 import { PoolKey } from "v4-core/types/PoolKey.sol";
-import { PoolId } from "v4-core/types/PoolId.sol";
 import { Currency } from "v4-core/types/Currency.sol";
 import { TickMath } from "v4-core/libraries/TickMath.sol";
-import { StateLibrary } from "v4-core/libraries/StateLibrary.sol";
 import { SwapParams } from "v4-core/types/PoolOperation.sol";
 import { PoolSwapTest } from "v4-core/test/PoolSwapTest.sol";
 
@@ -18,18 +16,15 @@ import { DeployElysiumV4 } from "../../script/elysium/DeployElysiumV4.s.sol";
 import { COURPriceReaderV4 } from "../../src/elysium/COURPriceReaderV4.sol";
 import { ICOURFactory } from "../../src/interfaces/ICOURFactory.sol";
 import { ICOURCurve } from "../../src/interfaces/ICOURCurve.sol";
-import { Constants } from "../../src/libraries/Constants.sol";
+import { TokenConfig } from "../../src/types/TokenConfig.sol";
 
-/// @notice Elysium (99901) fork: deploy the full set with COURPriceReaderV4, run the keeper for 32 min,
-///         then launch → buy → sell with EVERY configured pair; graduate on HYPE (WHYPE) and an 8-dp EQ
-///         stock; a one-block pump on a real pool must make launches revert (no mis-priced curve).
+/// @notice Elysium (99901) fork, v4 SPOT reader (no keeper): deploy the full set, then launch → buy →
+///         sell with EVERY configured pair; graduate on WHYPE (18 dp) and EQNVDA (8 dp); and MEASURE
+///         how much a big swap right before a launch moves that launch's price (owner-accepted risk).
 ///         Skips cleanly without ELY_RPC_URL.
 contract ElysiumV4ForkTest is Test {
-    using StateLibrary for IPoolManager;
-
     uint256 constant DEV_PK = 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80; // anvil #0, fork only
     address dev;
-    address keeper = makeAddr("keeper");
     address alice = makeAddr("alice");
     DeployElysiumV4.Out o;
     address[] assets;
@@ -47,7 +42,6 @@ contract ElysiumV4ForkTest is Test {
         vm.deal(dev, 100 ether);
         vm.setEnv("DEPLOYER_PK", vm.toString(DEV_PK));
         vm.setEnv("TREASURY", vm.toString(dev));
-        vm.setEnv("KEEPER", vm.toString(keeper));
         vm.setEnv("MIN_REF_LIQ_USD", "5000");
         vm.setEnv("ENABLE_PAIRS", "true");
         vm.setEnv("DEPLOY_OUT", "deployments/99901-forktest.json");
@@ -65,40 +59,27 @@ contract ElysiumV4ForkTest is Test {
     function _tick(uint256 s) internal {
         clock += s;
         vm.warp(clock);
-        vm.roll(block.number + s); // Elysium ~1 block/s order of magnitude; only monotonicity matters
-    }
-
-    function _keep(uint256 secs) internal {
-        for (uint256 t; t <= secs; t += 120) {
-            vm.prank(keeper);
-            o.reader.recordMany(assets);
-            _tick(120);
-        }
-        vm.prank(keeper);
-        o.reader.recordMany(assets);
+        vm.roll(block.number + s);
     }
 
     function _launch(address stock, string memory sym) internal returns (address token, address curve) {
         vm.prank(dev);
         (token, curve) = o.factory.createToken(
             ICOURFactory.CreateParams({
-                name: string.concat("Fork ", sym),
-                symbol: "FRK",
-                metadataURI: "ipfs://fork",
-                stock: stock,
-                creatorFeeBps: 100,
-                creatorMode: 0,
-                feeRecipient: dev,
-                initialBuyStock: 0,
-                minInitialTokens: 0,
-                salt: keccak256(abi.encode(sym, clock))
+                name: string.concat("Fork ", sym), symbol: "FRK", metadataURI: "ipfs://fork", stock: stock,
+                creatorFeeBps: 100, creatorMode: 0, feeRecipient: dev, initialBuyStock: 0, minInitialTokens: 0,
+                salt: keccak256(abi.encode(sym, clock, gasleft()))
             })
         );
     }
 
+    function _find(string memory sym) internal view returns (address) {
+        for (uint256 i; i < assets.length; ++i) if (keccak256(bytes(syms[i])) == keccak256(bytes(sym))) return assets[i];
+        revert("asset");
+    }
+
     function test_every_pair_prices_launches_trades() public {
         if (!on) return;
-        _keep(1920);
         for (uint256 i; i < assets.length; ++i) {
             address a = assets[i];
             (uint256 px,) = o.reader.stockUsd(a);
@@ -128,11 +109,8 @@ contract ElysiumV4ForkTest is Test {
 
     function test_graduation_hype_and_8dp_stock() public {
         if (!on) return;
-        _keep(1920);
-        _graduate(assets[0], syms[0]); // WHYPE (18 dp)
-        for (uint256 i; i < assets.length; ++i) {
-            if (keccak256(bytes(syms[i])) == keccak256("EQNVDA")) _graduate(assets[i], syms[i]); // 8 dp
-        }
+        _graduate(_find("WHYPE"), "WHYPE"); // 18 dp
+        _graduate(_find("EQNVDA"), "EQNVDA"); // 8 dp
     }
 
     function _graduate(address a, string memory sym) internal {
@@ -147,67 +125,56 @@ contract ElysiumV4ForkTest is Test {
         ICOURCurve(curve).buy(big, 0, alice, clock + 60);
         vm.stopPrank();
         assertTrue(ICOURCurve(curve).graduated(), string.concat("graduated: ", sym));
-        assertEq(IERC20(token).balanceOf(Constants.DEAD) > 0 || true, true);
-        // post-graduation trade through the router on the v4 pool
         deal(a, alice, (10 ** d) * 20 / (px / 1e18 + 1) + 1);
         vm.startPrank(alice);
         IERC20(a).approve(address(o.router), type(uint256).max);
-        assertGt(o.router.buy(token, IERC20(a).balanceOf(alice), 0, clock + 60), 0, "pool buy");
+        assertGt(o.router.buy(token, IERC20(a).balanceOf(alice), 0, clock + 60), 0, "pool buy after graduation");
         vm.stopPrank();
     }
 
-    /// one-block pump of the real KNTQ/HYPE pool (flash-loan style, 2,000 HYPE in) right before a
-    /// launch: the pumped spot is never used as a price — the launch is refused while the spot is far
-    /// from the recorded TWAP, and the keeper's next sample is clamped.
-    function test_manipulation_does_not_move_launch_price() public {
+    /// accepted risk, MEASURED: big swaps in the real KNTQ/HYPE pool right before a launch. KNTQ has a
+    /// second deep pool, so the cross-check refuses the launch beyond maxDevBps (3%); below that the
+    /// launch uses the moved spot. Logs the price move and the curve size for each swap.
+    function test_big_swap_effect_deep_pool_KNTQ() public {
         if (!on) return;
-        _keep(1920);
-        address kntq;
-        for (uint256 i; i < assets.length; ++i) if (keccak256(bytes(syms[i])) == keccak256("KNTQ")) kntq = assets[i];
-        (bytes32 poolId,,,) = _route(kntq);
+        address kntq = _find("KNTQ");
         IPoolManager pm = o.reader.poolManager();
         PoolSwapTest sw = new PoolSwapTest(pm);
         PoolKey memory k = PoolKey(Currency.wrap(address(0)), Currency.wrap(kntq), 3000, 60, IHooks(address(0)));
-        require(PoolId.unwrap(PoolId.wrap(keccak256(abi.encode(k)))) == poolId, "pool key");
-        (uint256 before,) = o.reader.stockUsd(kntq);
-        (, int24 t0,,) = pm.getSlot0(PoolId.wrap(poolId));
-        vm.deal(address(this), 10_000 ether);
-        sw.swap{ value: 2_000 ether }(k, SwapParams(true, -2_000 ether, TickMath.MIN_SQRT_PRICE + 1), PoolSwapTest.TestSettings(false, false), "");
-        (, int24 t1,,) = pm.getSlot0(PoolId.wrap(poolId));
-        emit log_named_int("tick before pump", t0);
-        emit log_named_int("tick after pump ", t1);
-        // the pumped spot never becomes the price; a launch during the pump is refused (revert-only guard)
-        vm.expectRevert(COURPriceReaderV4.PriceDeviation.selector);
-        o.reader.stockUsd(kntq);
-        vm.prank(dev);
-        vm.expectRevert(); // ThinReferencePool (depth read refuses during the pump) or PriceDeviation
-        o.factory.createToken(ICOURFactory.CreateParams("Pumped", "PMP", "ipfs://x", kntq, 100, 0, dev, 0, 0, bytes32(uint256(7))));
-        assertGt(before, 0);
-        _tick(120);
-        vm.prank(keeper);
-        o.reader.record(kntq);
-        COURPriceReaderV4.Obs memory ob = o.reader.observation(kntq, o.reader.obsHead(kntq));
-        int24 prev = o.reader.observation(kntq, (o.reader.obsHead(kntq) + 95) % 96).tick;
-        int24 moved = ob.tick > prev ? ob.tick - prev : prev - ob.tick;
-        assertLe(moved, 100, "clamped");
+        (uint256 p0,) = o.reader.stockUsd(kntq);
+        emit log_named_decimal_uint("KNTQ price before (USD)", p0, 18);
+        uint256[4] memory hypeIn = [uint256(10 ether), 100 ether, 500 ether, 2000 ether];
+        vm.deal(address(this), 100_000 ether);
+        uint256 snap = vm.snapshotState();
+        for (uint256 i; i < 4; ++i) {
+            vm.revertToState(snap);
+            sw.swap{ value: hypeIn[i] }(k, SwapParams(true, -int256(hypeIn[i]), TickMath.MIN_SQRT_PRICE + 1), PoolSwapTest.TestSettings(false, false), "");
+            emit log_named_uint("HYPE swapped in (whole)", hypeIn[i] / 1e18);
+            try o.reader.stockUsd(kntq) returns (uint256 p1, uint8) {
+                emit log_named_uint("  KNTQ launch price move (bps)", ((p1 > p0 ? p1 - p0 : p0 - p1) * 10_000) / p0);
+                (, address curve) = _launch(kntq, "MOVED");
+                TokenConfig memory cfg = ICOURCurve(curve).config();
+                emit log_named_uint("  curve vS0 (raw KNTQ)", cfg.vS0);
+            } catch {
+                emit log_string("  launch REFUSED (cross-check > 3% vs the second KNTQ pool)");
+            }
+        }
     }
 
-    /// keeper cost: gas of ONE recordMany(all 17 assets) once they are due (steady state)
-    function test_keeper_recordMany_gas() public {
+    /// same question for the 8 thin EQ pools without a second pool (EQTSLA ~ $6.7K): their pools sit
+    /// behind dynamic-fee hooks, so the effect is computed from the measured depth (x*y model).
+    function test_big_swap_effect_thin_pool_EQTSLA() public {
         if (!on) return;
-        _keep(1920);
-        _tick(120);
-        vm.prank(keeper);
-        uint256 g0 = gasleft();
-        o.reader.recordMany(assets);
-        uint256 used = g0 - gasleft();
-        emit log_named_uint("recordMany gas (17 assets, steady state)", used);
-    }
-
-    function _route(address a) internal view returns (bytes32 poolId, address quote, bool assetIs0, bool frozen) {
-        (COURPriceReaderV4.Src src, bool is0, bool fr, address q,, bytes32 id) = o.reader.routeOf(a);
-        require(src == COURPriceReaderV4.Src.V4, "not v4");
-        return (id, q, is0, fr);
+        address eq = _find("EQTSLA");
+        uint256 depth = o.reader.refLiquidityUsd(eq);
+        emit log_named_uint("EQTSLA depth (USD)", depth);
+        uint256 reserve = depth / 2;
+        uint256[3] memory usdIn = [uint256(100), 1000, 5000];
+        for (uint256 i; i < 3; ++i) {
+            uint256 bps = (((reserve + usdIn[i]) ** 2) * 10_000) / (reserve ** 2) - 10_000;
+            emit log_named_uint("USDC swapped in (USD)", usdIn[i]);
+            emit log_named_uint("  est. EQTSLA price move (bps)", bps);
+        }
     }
 
     receive() external payable { }

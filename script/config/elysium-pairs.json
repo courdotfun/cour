@@ -4,7 +4,7 @@
   "docs/evidence/2026-12-12/elysium-depth-all-pools.json",
   "docs/evidence/2026-12-12/elysium-depth-all-pools-recheck.json"
  ],
- "note": "pool with the highest MINIMUM depth across surveys (stable liquidity) per asset vs native HYPE or USDC; depthUsd = that minimum; owner can re-route with setV4Route",
+ "note": "v4 SPOT pricing (no keeper). primary = pool with the highest MINIMUM depth across surveys (stable liquidity) per asset vs native HYPE or USDC; depthUsd = that minimum; owner can re-route with setV4Route",
  "routes": [
   {
    "symbol": "WHYPE",
@@ -19,13 +19,18 @@
    "hooks": "0x0000000000000000000000000000000000000000",
    "depthUsd": 2655080,
    "priceUsd": 58.658188,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 300,
-    "maxJumpTicks": 100
-   }
+   "secondary": {
+    "poolId": "0x7bc032d75b742560db1a08dad3599623e39beae42856b592e132c0b498a62752",
+    "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+    "quoteSymbol": "USDC",
+    "assetIs0": false,
+    "fee": 8388608,
+    "tickSpacing": 10,
+    "hooks": "0xba9d1f542e82289aa658049aaa8c575340d43de3",
+    "depthUsd": 2446170,
+    "assetIsNative": false
+   },
+   "maxDevBps": 300
   },
   {
    "symbol": "KNTQ",
@@ -40,13 +45,18 @@
    "hooks": "0x0000000000000000000000000000000000000000",
    "depthUsd": 3702242,
    "priceUsd": 0.169853,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 300,
-    "maxJumpTicks": 100
-   }
+   "secondary": {
+    "poolId": "0xc96bfd21d36f8e7252f0d80fcb5f3bcacdf47c8b927b20711104713ebeb383ac",
+    "quote": "0x0000000000000000000000000000000000000000",
+    "quoteSymbol": "HYPE",
+    "assetIs0": false,
+    "fee": 10000,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000",
+    "depthUsd": 757481,
+    "assetIsNative": false
+   },
+   "maxDevBps": 300
   },
   {
    "symbol": "wNVDAx",
@@ -61,13 +71,18 @@
    "hooks": "0x0000000000000000000000000000000000000000",
    "depthUsd": 418172,
    "priceUsd": 128.222183,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 300,
-    "maxJumpTicks": 100
-   }
+   "secondary": {
+    "poolId": "0x6547eea17cc285cac8310de7e87f41e0b172b8609c17e38fbfd81cd30c81f7bc",
+    "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+    "quoteSymbol": "USDC",
+    "assetIs0": true,
+    "fee": 8388608,
+    "tickSpacing": 50,
+    "hooks": "0xd4410c4cb192892320fa370367af7a98510e3de3",
+    "depthUsd": 112101,
+    "assetIsNative": false
+   },
+   "maxDevBps": 300
   },
   {
    "symbol": "wSPYx",
@@ -82,13 +97,8 @@
    "hooks": "0x541b3d6e43e7ceb60250f550466df49e5b98fde3",
    "depthUsd": 97975,
    "priceUsd": 712.676696,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 200,
-    "maxJumpTicks": 50
-   }
+   "secondary": null,
+   "maxDevBps": 300
   },
   {
    "symbol": "wQQQx",
@@ -103,13 +113,18 @@
    "hooks": "0x409c4c55cf32257ac0ba61c4b4ee11ea78097de3",
    "depthUsd": 180001,
    "priceUsd": 640.36893,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 300,
-    "maxJumpTicks": 100
-   }
+   "secondary": {
+    "poolId": "0x8b7d407d46cf79729eb5c6e36d53b065feb5bab7c13ae87dbc6bd35b0a3220d2",
+    "quote": "0x0000000000000000000000000000000000000000",
+    "quoteSymbol": "HYPE",
+    "assetIs0": false,
+    "fee": 3000,
+    "tickSpacing": 60,
+    "hooks": "0x0000000000000000000000000000000000000000",
+    "depthUsd": 10721,
+    "assetIsNative": false
+   },
+   "maxDevBps": 300
   },
   {
    "symbol": "EQQQQ",
@@ -124,13 +139,8 @@
    "hooks": "0xa8add739ae797d29f9d099638c899d1ea4e93de3",
    "depthUsd": 9301,
    "priceUsd": 637.827391,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 200,
-    "maxJumpTicks": 50
-   }
+   "secondary": null,
+   "maxDevBps": 300
   },
   {
    "symbol": "EQSPY",
@@ -145,13 +155,8 @@
    "hooks": "0xe02b5cb1176030d9b1d449276d78a88a34957de3",
    "depthUsd": 10715,
    "priceUsd": 705.409114,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 200,
-    "maxJumpTicks": 50
-   }
+   "secondary": null,
+   "maxDevBps": 300
   },
   {
    "symbol": "EQNVDA",
@@ -166,13 +171,8 @@
    "hooks": "0x005a4e0cbf74c3f02f112143b3d04f175833bde3",
    "depthUsd": 28073,
    "priceUsd": 126.85752,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 200,
-    "maxJumpTicks": 50
-   }
+   "secondary": null,
+   "maxDevBps": 300
   },
   {
    "symbol": "EQTSLA",
@@ -187,13 +187,8 @@
    "hooks": "0x7f66f32a7da585a8d59617a84d98414bc2d1bde3",
    "depthUsd": 6682,
    "priceUsd": 348.875105,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 200,
-    "maxJumpTicks": 50
-   }
+   "secondary": null,
+   "maxDevBps": 300
   },
   {
    "symbol": "EQAAPL",
@@ -208,13 +203,8 @@
    "hooks": "0x50a5dfee4383d0d5a4dad45077f1f5f412c13de3",
    "depthUsd": 6698,
    "priceUsd": 342.60984,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 200,
-    "maxJumpTicks": 50
-   }
+   "secondary": null,
+   "maxDevBps": 300
   },
   {
    "symbol": "EQGOOG",
@@ -229,13 +219,8 @@
    "hooks": "0xa995db850294e9f8f1147aff59b4edcd47c93de3",
    "depthUsd": 6528,
    "priceUsd": 267.767728,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 200,
-    "maxJumpTicks": 50
-   }
+   "secondary": null,
+   "maxDevBps": 300
   },
   {
    "symbol": "EQMETA",
@@ -250,13 +235,8 @@
    "hooks": "0x82a2dbc9bd75358d2096f9a157bb7fa387b7fde3",
    "depthUsd": 8987,
    "priceUsd": 664.931469,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 200,
-    "maxJumpTicks": 50
-   }
+   "secondary": null,
+   "maxDevBps": 300
   },
   {
    "symbol": "EQMSFT",
@@ -271,13 +251,8 @@
    "hooks": "0x26cc42082572e71fa1747e7113ff463a751f3de3",
    "depthUsd": 6511,
    "priceUsd": 440.357414,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 200,
-    "maxJumpTicks": 50
-   }
+   "secondary": null,
+   "maxDevBps": 300
   },
   {
    "symbol": "EQAMZN",
@@ -292,13 +267,8 @@
    "hooks": "0x9c5dca6557005a06e099bd05fc6c705af627fde3",
    "depthUsd": 6666,
    "priceUsd": 252.636671,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 200,
-    "maxJumpTicks": 50
-   }
+   "secondary": null,
+   "maxDevBps": 300
   },
   {
    "symbol": "EQMU",
@@ -313,13 +283,8 @@
    "hooks": "0xc5ca6d737d9598a7d5ac3f3d24819675f8503de3",
    "depthUsd": 37109,
    "priceUsd": 745.802129,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 200,
-    "maxJumpTicks": 50
-   }
+   "secondary": null,
+   "maxDevBps": 300
   },
   {
    "symbol": "EQSPCX",
@@ -334,13 +299,8 @@
    "hooks": "0xf14ae20e9a018e5b4b2a549902b2992c3c2c7de3",
    "depthUsd": 142689,
    "priceUsd": 140.521049,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 300,
-    "maxJumpTicks": 100
-   }
+   "secondary": null,
+   "maxDevBps": 300
   },
   {
    "symbol": "EQANT",
@@ -355,13 +315,8 @@
    "hooks": "0x2ee5c05815c88f837864e7831b3adf9680fd3de3",
    "depthUsd": 83003,
    "priceUsd": 119.418085,
-   "guards": {
-    "window": 1800,
-    "minInterval": 120,
-    "maxStale": 600,
-    "maxDevBps": 200,
-    "maxJumpTicks": 50
-   }
+   "secondary": null,
+   "maxDevBps": 300
   }
  ]
 }

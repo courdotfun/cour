@@ -1,4 +1,12 @@
-# COURPriceReaderV4 — Elysium pair-asset pricing (design + evidence)
+# COURPriceReaderV4 — Elysium pricing
+
+> **FINAL DESIGN (owner decision 2026-12-12, supersedes the recorder/keeper sections further down,
+> which are kept as history):** price = the LIVE spot of the pair asset's primary Uniswap v4 pool,
+> **no keeper**. Guards: depth ≥ $5K (Factory), 3% cross-check vs a second pool with ≥ $5K depth
+> (WHYPE, KNTQ, wNVDAx, wQQQx), per-asset freeze (admin.html), external slot for the HyperCore
+> adapter. Manipulation risk accepted and measured — docs/RISKS.md R-ELY-1. Read only at launch
+> (`createToken`) and for the buyback minimum; never by trades or graduation.
+
 
 Status 2026-12-12: implemented (`src/elysium/COURPriceReaderV4.sol`), unit + fuzz + Elysium-fork
 tested, Slither triaged, internal multi-agent audit run. **Not independently audited** — owner

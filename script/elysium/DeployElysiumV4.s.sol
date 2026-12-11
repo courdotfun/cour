@@ -21,7 +21,7 @@ import { COURPriceReaderV4 } from "../../src/elysium/COURPriceReaderV4.sol";
 /// @notice Elysium (99901) full set with COURPriceReaderV4 (the frozen Factory takes its reader as an
 ///         immutable → a new reader means a new set). Frozen contracts are byte-identical to
 ///         audit-freeze-v1; only the reader is new. Routes + guards from script/config/elysium-pairs.json.
-///   COUR_DEPLOY_CONFIG=script/config/elysium.json DEPLOYER_PK=… TREASURY=… KEEPER=0x… \
+///   COUR_DEPLOY_CONFIG=script/config/elysium.json DEPLOYER_PK=… TREASURY=… MIN_REF_LIQ_USD=5000 \
 ///   forge script script/elysium/DeployElysiumV4.s.sol --rpc-url $ELY [--broadcast]
 contract DeployElysiumV4 is Script {
     address internal constant CREATE2_DEPLOYER = 0x4e59b44847b379578588920cA78FbF26c0B4956C;
@@ -50,7 +50,7 @@ contract DeployElysiumV4 is Script {
 
         uint256 pk = vm.envUint("DEPLOYER_PK");
         address treasury = vm.envAddress("TREASURY");
-        address keeper = vm.envOr("KEEPER", address(0));
+        address keeper = address(0); // no keeper (owner decision 2026-12-12: v4 spot pricing)
         address deployer = vm.addr(pk);
 
         vm.startBroadcast(pk);
@@ -66,8 +66,7 @@ contract DeployElysiumV4 is Script {
         vm.serializeString(k, "priceReaderKind", "COURPriceReaderV4");
         vm.serializeAddress(k, "deployer", deployer);
         vm.serializeAddress(k, "treasury", treasury);
-        vm.serializeAddress(k, "keeper", keeper);
-        vm.serializeAddress(k, "poolManager", pm);
+                vm.serializeAddress(k, "poolManager", pm);
         vm.serializeAddress(k, "positionManager", posm);
         vm.serializeAddress(k, "priceReader", address(o.reader));
         vm.serializeAddress(k, "feeVault", address(o.feeVault));
@@ -111,44 +110,45 @@ contract DeployElysiumV4 is Script {
         console2.log("router       ", address(o.router));
     }
 
-    function _routes(Out memory o, address keeper) internal {
+    function _key(string memory pj, string memory p, address asset, address whype) internal view returns (PoolKey memory key, address quote) {
+        quote = vm.parseJsonAddress(pj, string.concat(p, ".quote"));
+        bool is0 = vm.parseJsonBool(pj, string.concat(p, ".assetIs0"));
+        bool native = asset == whype
+            && (!vm.keyExistsJson(pj, string.concat(p, ".assetIsNative")) || vm.parseJsonBool(pj, string.concat(p, ".assetIsNative")));
+        address assetCur = native ? address(0) : asset; // WHYPE is native HYPE in the HYPE/USDC pool
+        (address c0, address c1) = is0 ? (assetCur, quote) : (quote, assetCur);
+        key = PoolKey({
+            currency0: Currency.wrap(c0),
+            currency1: Currency.wrap(c1),
+            fee: uint24(vm.parseJsonUint(pj, string.concat(p, ".fee"))),
+            tickSpacing: int24(int256(vm.parseJsonUint(pj, string.concat(p, ".tickSpacing")))),
+            hooks: IHooks(vm.parseJsonAddress(pj, string.concat(p, ".hooks")))
+        });
+        require(keccak256(abi.encode(key)) == vm.parseJsonBytes32(pj, string.concat(p, ".poolId")), "pool key != poolId");
+    }
+
+    function _routes(Out memory o, address) internal {
         string memory pj = vm.readFile(vm.envOr("PAIRS_CONFIG", string("script/config/elysium-pairs.json")));
         uint256 n;
         while (vm.keyExistsJson(pj, string.concat(".routes[", vm.toString(n), "]"))) n++;
-        address[] memory assets = new address[](n);
         address whype = o.reader.wrappedNative();
         for (uint256 i; i < n; ++i) {
             string memory p = string.concat(".routes[", vm.toString(i), "]");
             address asset = vm.parseJsonAddress(pj, string.concat(p, ".asset"));
-            address quote = vm.parseJsonAddress(pj, string.concat(p, ".quote"));
-            bool is0 = vm.parseJsonBool(pj, string.concat(p, ".assetIs0"));
-            address assetCur = asset == whype ? address(0) : asset; // WHYPE is native HYPE in v4 pools
-            (address c0, address c1) = is0 ? (assetCur, quote) : (quote, assetCur);
-            PoolKey memory key = PoolKey({
-                currency0: Currency.wrap(c0),
-                currency1: Currency.wrap(c1),
-                fee: uint24(vm.parseJsonUint(pj, string.concat(p, ".fee"))),
-                tickSpacing: int24(int256(vm.parseJsonUint(pj, string.concat(p, ".tickSpacing")))),
-                hooks: IHooks(vm.parseJsonAddress(pj, string.concat(p, ".hooks")))
-            });
-            require(keccak256(abi.encode(key)) == vm.parseJsonBytes32(pj, string.concat(p, ".poolId")), "pool key != poolId");
-            COURPriceReaderV4.Guards memory g = COURPriceReaderV4.Guards({
-                window: uint32(vm.parseJsonUint(pj, string.concat(p, ".guards.window"))),
-                minInterval: uint32(vm.parseJsonUint(pj, string.concat(p, ".guards.minInterval"))),
-                maxStale: uint32(vm.parseJsonUint(pj, string.concat(p, ".guards.maxStale"))),
-                maxDevBps: uint16(vm.parseJsonUint(pj, string.concat(p, ".guards.maxDevBps"))),
-                maxJumpTicks: uint24(vm.parseJsonUint(pj, string.concat(p, ".guards.maxJumpTicks")))
-            });
-            o.reader.setV4Route(asset, key, quote, g);
-            assets[i] = asset;
+            (PoolKey memory k1, address q1) = _key(pj, p, asset, whype);
+            PoolKey memory k2;
+            address q2;
+            string memory sp = string.concat(p, ".secondary");
+            if (vm.keyExistsJson(pj, string.concat(sp, ".poolId"))) {
+                (k2, q2) = _key(pj, sp, asset, whype);
+            }
+            o.reader.setRoute(asset, k1, q1, k2, q2, uint16(vm.parseJsonUint(pj, string.concat(p, ".maxDevBps"))));
             // pairs are activated by the OWNER after handover (script/elysium/admin.html), unless
             // ENABLE_PAIRS=true (fork tests / rehearsals)
             if (vm.envOr("ENABLE_PAIRS", false)) {
                 o.factory.setStock(asset, true, address(0), ICOURPriceReader.RefKind.NONE);
             }
         }
-        // (setV4Route takes each route's first sample in the same tx)
-        if (keeper != address(0)) o.reader.setKeeper(keeper, true);
-        console2.log("routes configured + first sample", n);
+        console2.log("routes configured", n);
     }
 }

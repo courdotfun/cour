@@ -1,32 +1,64 @@
 Compiling 2 files with Solc 0.8.26
-Solc 0.8.26 finished in 72.80s
+Solc 0.8.26 finished in 93.13s
 Compiler run successful!
 
-Ran 3 tests for test/fork/ElysiumV4Fork.t.sol:ElysiumV4ForkTest
-[PASS] test_every_pair_prices_launches_trades() (gas: 49308120)
+Ran 4 tests for test/fork/ElysiumV4Fork.t.sol:ElysiumV4ForkTest
+[PASS] test_big_swap_effect_deep_pool_KNTQ() (gas: 6565814)
 Logs:
   priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
   factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
   router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
-  routes configured + first sample 17
+  routes configured 17
+  KNTQ price before (USD): 0.170826131380718282
+  HYPE swapped in (whole): 10
+    KNTQ launch price move (bps): 6
+    curve vS0 (raw KNTQ): 25073118042795907533982
+  HYPE swapped in (whole): 100
+    KNTQ launch price move (bps): 63
+    curve vS0 (raw KNTQ): 24930614914712387045743
+  HYPE swapped in (whole): 500
+    launch REFUSED (cross-check > 3% vs the second KNTQ pool)
+  HYPE swapped in (whole): 2000
+    launch REFUSED (cross-check > 3% vs the second KNTQ pool)
+
+[PASS] test_big_swap_effect_thin_pool_EQTSLA() (gas: 79754)
+Logs:
+  priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
+  factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
+  router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
+  routes configured 17
+  EQTSLA depth (USD): 6706
+  USDC swapped in (USD): 100
+    est. EQTSLA price move (bps): 605
+  USDC swapped in (USD): 1000
+    est. EQTSLA price move (bps): 6854
+  USDC swapped in (USD): 5000
+    est. EQTSLA price move (bps): 52060
+
+[PASS] test_every_pair_prices_launches_trades() (gas: 38085731)
+Logs:
+  priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
+  factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
+  router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
+  routes configured 17
   pair: WHYPE
-    priceUsd: 58.844531000000000000
-    depthUsd: 3055873
+    priceUsd: 59.127649000000000000
+    depthUsd: 3070540
   pair: KNTQ
-    priceUsd: 0.170195275579867384
-    depthUsd: 3735894
+    priceUsd: 0.170826131380718282
+    depthUsd: 3751668
   pair: wNVDAx
-    priceUsd: 127.786400739418506764
-    depthUsd: 418349
+    priceUsd: 128.093439893516885467
+    depthUsd: 348227
   pair: wSPYx
-    priceUsd: 712.638444000000000000
-    depthUsd: 97972
+    priceUsd: 713.494080000000000000
+    depthUsd: 98031
   pair: wQQQx
-    priceUsd: 640.327363000000000000
-    depthUsd: 179995
+    priceUsd: 641.352655000000000000
+    depthUsd: 180142
   pair: EQQQQ
     priceUsd: 637.769891000000000000
-    depthUsd: 9300
+    depthUsd: 9301
   pair: EQSPY
     priceUsd: 705.405283000000000000
     depthUsd: 10715
@@ -41,7 +73,7 @@ Logs:
     depthUsd: 6697
   pair: EQGOOG
     priceUsd: 267.741227000000000000
-    depthUsd: 6527
+    depthUsd: 6528
   pair: EQMETA
     priceUsd: 664.925804000000000000
     depthUsd: 8987
@@ -53,30 +85,21 @@ Logs:
     depthUsd: 6665
   pair: EQMU
     priceUsd: 745.734566000000000000
-    depthUsd: 37106
+    depthUsd: 37108
   pair: EQSPCX
-    priceUsd: 142.458751000000000000
-    depthUsd: 143669
+    priceUsd: 142.686856000000000000
+    depthUsd: 143789
   pair: EQANT
     priceUsd: 119.409805000000000000
-    depthUsd: 83496
+    depthUsd: 83499
 
-[PASS] test_graduation_hype_and_8dp_stock() (gas: 16106322)
+[PASS] test_graduation_hype_and_8dp_stock() (gas: 5764436)
 Logs:
   priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
   factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
   router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
-  routes configured + first sample 17
+  routes configured 17
 
-[PASS] test_manipulation_does_not_move_launch_price() (gas: 12451051)
-Logs:
-  priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
-  factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
-  router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
-  routes configured + first sample 17
-  tick before pump: 58460
-  tick after pump : 56900
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 71.63s (99.39s CPU time)
 
-Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 71.45s (97.31s CPU time)
-
-Ran 1 test suite in 71.47s (71.45s CPU time): 3 tests passed, 0 failed, 0 skipped (3 total tests)
+Ran 1 test suite in 71.65s (71.63s CPU time): 4 tests passed, 0 failed, 0 skipped (4 total tests)
