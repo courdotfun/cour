@@ -42,7 +42,7 @@ contract ElysiumV4ForkTest is Test {
         vm.deal(dev, 100 ether);
         vm.setEnv("DEPLOYER_PK", vm.toString(DEV_PK));
         vm.setEnv("TREASURY", vm.toString(dev));
-        vm.setEnv("MIN_REF_LIQ_USD", "5000");
+        // minRefLiqUsd comes from script/config/elysium.json (5000), exactly as the real deploy
         vm.setEnv("ENABLE_PAIRS", "true");
         vm.setEnv("DEPLOY_OUT", "deployments/99901-forktest.json");
         DeployElysiumV4 s = new DeployElysiumV4();

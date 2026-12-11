@@ -118,12 +118,26 @@ contract PriceReaderV4Test is Test {
         pr.stockUsd(address(stock));
     }
 
-    function test_thin_secondary_is_ignored() public {
+    function test_owner_turns_cross_check_off() public {
         vm.prank(owner);
-        pr.setMinCrossDepthUsd(1e12); // secondary now "too thin" to matter
+        pr.setCrossCheck(address(stock), false); // e.g. the 2nd pool was abandoned
         _swapHypeIn(hypeStock, 100e18);
         (uint256 s,) = pr.stockUsd(address(stock)); // priced from the moved primary, no revert
         assertGt(s, 100e18);
+    }
+
+    function test_cross_check_fails_closed_when_secondary_unpriceable() public {
+        vm.prank(owner);
+        pr.setFrozen(address(whype), true); // the stock's secondary is USDC-quoted, but the primary is HYPE-quoted
+        vm.expectRevert(COURPriceReaderV4.Frozen.selector);
+        pr.stockUsd(address(stock));
+        vm.prank(owner);
+        pr.setFrozen(address(whype), false);
+        vm.prank(owner);
+        pr.setRoute(address(stock), hypeStock, address(0), none, address(0), 300);
+        vm.prank(owner);
+        vm.expectRevert(COURPriceReaderV4.BadParams.selector);
+        pr.setCrossCheck(address(stock), true);
     }
 
     function test_frozen_reverts_and_unfreezes() public {

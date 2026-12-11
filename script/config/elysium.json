@@ -1,6 +1,6 @@
 {
   "chainId": 99901,
-  "status": "DEPLOYED 2026-12-12 with this config (deployments/99901.json). Ownership handover pending — docs/ELYSIUM_DEPLOY_PLAN.md §8.",
+  "status": "DEPLOYED 2026-12-12 with this config (deployments/99901.json). Ownership handover pending \u00e2\u20ac\u201d docs/ELYSIUM_DEPLOY_PLAN.md \u00c2\u00a78.",
   "rpc": "https://rpc.elysium.kinetiq.xyz",
   "explorer": "https://elysium.kinetiq.xyz/explorer",
   "explorerApi": "https://elysium.kinetiq.xyz/explorer/api",
@@ -31,13 +31,13 @@
     "refPool": "0xda1d723b149736fd1d33373d5596612070c9efbc",
     "refKind": 1,
     "ethInPath": "0x",
-    "note": "Only usable pair asset found. ethInPath is empty: the pair IS the wrapped native, so the frozen router's buyWithETH cannot route it — users wrap HYPE->WHYPE then buy (app must do the wrap step)."
+    "note": "Only usable pair asset found. ethInPath is empty: the pair IS the wrapped native, so the frozen router's buyWithETH cannot route it \u00e2\u20ac\u201d users wrap HYPE->WHYPE then buy (app must do the wrap step)."
   },
   "launchParams": {
     "startMcUsd": 4000,
     "gradMcUsd": 60000,
-    "minRefLiqUsd": 50000,
-    "note": "Same as Robinhood production. WARNING: refLiquidityUsd uses in-range VIRTUAL reserves (~$155.8K for the WHYPE/USDC pool) while the pool's REAL balances are ~$5.6K — the guard passes but real depth is thin. User decision."
+    "minRefLiqUsd": 5000,
+    "note": "Owner decision 2026-12-12: minRefLiqUsd = 5,000 so all 17 pairs are launchable; depth is a nominal gate (docs/RISKS.md R-ELY-1)."
   },
   "safe141": {
     "singleton": "0x41675C099F32341bf84BFc5382aF534df5C7461a",

@@ -1,27 +1,27 @@
 Compiling 2 files with Solc 0.8.26
-Solc 0.8.26 finished in 93.13s
+Solc 0.8.26 finished in 136.26s
 Compiler run successful!
 
 Ran 4 tests for test/fork/ElysiumV4Fork.t.sol:ElysiumV4ForkTest
-[PASS] test_big_swap_effect_deep_pool_KNTQ() (gas: 6565814)
+[PASS] test_big_swap_effect_deep_pool_KNTQ() (gas: 6382116)
 Logs:
   priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
   factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
   router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
   routes configured 17
-  KNTQ price before (USD): 0.170826131380718282
+  KNTQ price before (USD): 0.171031234896993383
   HYPE swapped in (whole): 10
     KNTQ launch price move (bps): 6
-    curve vS0 (raw KNTQ): 25073118042795907533982
+    curve vS0 (raw KNTQ): 25043049940453926923359
   HYPE swapped in (whole): 100
-    KNTQ launch price move (bps): 63
-    curve vS0 (raw KNTQ): 24930614914712387045743
+    KNTQ launch price move (bps): 62
+    curve vS0 (raw KNTQ): 24903207776274487922216
   HYPE swapped in (whole): 500
     launch REFUSED (cross-check > 3% vs the second KNTQ pool)
   HYPE swapped in (whole): 2000
     launch REFUSED (cross-check > 3% vs the second KNTQ pool)
 
-[PASS] test_big_swap_effect_thin_pool_EQTSLA() (gas: 79754)
+[PASS] test_big_swap_effect_thin_pool_EQTSLA() (gas: 79746)
 Logs:
   priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
   factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
@@ -35,21 +35,21 @@ Logs:
   USDC swapped in (USD): 5000
     est. EQTSLA price move (bps): 52060
 
-[PASS] test_every_pair_prices_launches_trades() (gas: 38085731)
+[PASS] test_every_pair_prices_launches_trades() (gas: 37949230)
 Logs:
   priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
   factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
   router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
   routes configured 17
   pair: WHYPE
-    priceUsd: 59.127649000000000000
-    depthUsd: 3070540
+    priceUsd: 59.198641000000000000
+    depthUsd: 1402800
   pair: KNTQ
-    priceUsd: 0.170826131380718282
-    depthUsd: 3751668
+    priceUsd: 0.171031234896993383
+    depthUsd: 3756166
   pair: wNVDAx
-    priceUsd: 128.093439893516885467
-    depthUsd: 348227
+    priceUsd: 128.247236123177911744
+    depthUsd: 348645
   pair: wSPYx
     priceUsd: 713.494080000000000000
     depthUsd: 98031
@@ -93,13 +93,13 @@ Logs:
     priceUsd: 119.409805000000000000
     depthUsd: 83499
 
-[PASS] test_graduation_hype_and_8dp_stock() (gas: 5764436)
+[PASS] test_graduation_hype_and_8dp_stock() (gas: 5756511)
 Logs:
   priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
   factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
   router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
   routes configured 17
 
-Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 71.63s (99.39s CPU time)
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 71.12s (98.31s CPU time)
 
-Ran 1 test suite in 71.65s (71.63s CPU time): 4 tests passed, 0 failed, 0 skipped (4 total tests)
+Ran 1 test suite in 71.14s (71.12s CPU time): 4 tests passed, 0 failed, 0 skipped (4 total tests)

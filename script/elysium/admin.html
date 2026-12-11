@@ -27,7 +27,7 @@ function $(i) { return document.getElementById(i); }
 function say(t, bad) { $("msg").textContent = t; $("msg").className = bad ? "bad" : "m"; }
 function w(x) { return String(x).replace(/^0x/, "").toLowerCase().padStart(64, "0"); }
 // selectors (cast sig)
-var SEL = { setStock: "0xcc56c02e", stockAllowed: "0xc4c8d1ee", stockUsd: "0x48e18159", refLiquidityUsd: "0x640d600d", setFrozen: "0xac869cd8", routeOf: "0x988c8dcb" }; // cast sig
+var SEL = { setStock: "0xcc56c02e", stockAllowed: "0xc4c8d1ee", stockUsd: "0x48e18159", refLiquidityUsd: "0x640d600d", setFrozen: "0xac869cd8", routeOf: "0x988c8dcb", setCrossCheck: "0xf92612d5" }; // cast sig
 function setStockData(a, on) { return SEL.setStock + w(a) + w(on ? 1 : 0) + w(0) + w(0); }
 async function call(to, data, from) { return eth.request({ method: "eth_call", params: [{ from: from || undefined, to: to, data: data }, "latest"] }); }
 async function ensureChain() {
@@ -60,17 +60,18 @@ async function render() {
   var host = $("pairs"); host.innerHTML = "";
   for (var i = 0; i < CFG.pairs.length; i++) {
     var p = CFG.pairs[i], c = document.createElement("div"); c.className = "card"; host.appendChild(c);
-    var on = false, px = "—", dep = "—", frozen = false;
-    try { var ro = await call(CFG.priceReader, SEL.routeOf + w(p.asset)); frozen = BigInt("0x" + ro.slice(66, 130)) === 1n; } catch (e) {}
+    var on = false, px = "—", dep = "—", frozen = false, cross = false, has2 = false;
+    try { var ro = await call(CFG.priceReader, SEL.routeOf + w(p.asset)); frozen = BigInt("0x" + ro.slice(66, 130)) === 1n; cross = BigInt("0x" + ro.slice(130, 194)) === 1n; has2 = !/^0+$/.test(ro.slice(2 + 64 * 8, 2 + 64 * 9)); } catch (e) {}
     try { on = BigInt(await call(CFG.factory, SEL.stockAllowed + w(p.asset))) === 1n; } catch (e) {}
     try { var r = await call(CFG.priceReader, SEL.stockUsd + w(p.asset)); px = "$" + (Number(BigInt("0x" + r.slice(2, 66))) / 1e18).toFixed(4); } catch (e) { px = "not ready (keeper / guard)"; }
     try { dep = "$" + Number(BigInt(await call(CFG.priceReader, SEL.refLiquidityUsd + w(p.asset)))).toLocaleString("en-US"); } catch (e) {}
     var h = document.createElement("div"); h.innerHTML = "<b></b> <small></small><br><small></small>";
     h.children[0].textContent = p.symbol; h.children[1].textContent = p.asset;
-    h.children[3].textContent = "status: " + (on ? "ACTIVE" : "off") + (frozen ? " · FROZEN (price)" : "") + " · price " + px + " · depth " + dep;
+    h.children[3].textContent = "status: " + (on ? "ACTIVE" : "off") + (frozen ? " · FROZEN (price)" : "") + (has2 ? (cross ? " · cross-check ON" : " · cross-check OFF") : "") + " · price " + px + " · depth " + dep;
     c.appendChild(h);
     action(c, (on ? "Disable " : "Activate ") + p.symbol, CFG.factory, setStockData(p.asset, !on), render);
     action(c, (frozen ? "Unfreeze " : "Freeze ") + p.symbol + " price", CFG.priceReader, SEL.setFrozen + w(p.asset) + w(frozen ? 0 : 1), render);
+    if (has2) action(c, "Cross-check " + (cross ? "OFF" : "ON") + " for " + p.symbol, CFG.priceReader, SEL.setCrossCheck + w(p.asset) + w(cross ? 0 : 1), render);
   }
 }
 $("cn").onclick = async function () {

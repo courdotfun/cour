@@ -41,8 +41,11 @@
     /** HYPE/USD spot from Elysium's WHYPE/USDC v3 pool (server read); 0 if unreadable. */
     hypeUsd: function () { return (D.nets && D.nets.elysium && D.nets.elysium.nativeUsd) || 0; },
     /** v9 network switcher: Robinhood until COUR is live on Elysium; then the user's choice. */
-    defaultNet: function () { return "robinhood"; },
-    netSelectable: function (k) { return k === "robinhood" || !!(D.nets && D.nets[k] && D.nets[k].live); },
+    /** v9 network switcher: the server's default network (Elysium in Elysium mode, E1/E2) */
+    defaultNet: function () { return D.defaultNet || "robinhood"; },
+    netSelectable: function (k) { return !!(D.nets && D.nets[k] && D.nets[k].live && D.nets[k].visible !== false); },
+    /** hidden networks are not listed at all (Robinhood while NEXT_PUBLIC_ENABLE_ROBINHOOD is off) */
+    netVisible: function (k) { return !D.nets || !D.nets[k] || D.nets[k].visible !== false; },
     /** v8 news items {cat,title,src}: no real feed configured yet → empty. */
     news: function () { return []; },
     /** v8 top movers {t,p,c}: stocks with a real price AND a real 24h change, biggest movers first. */
@@ -94,10 +97,10 @@
   // httpOnly cookie for 7 days, per network, so reloads don't ask again (replaces K4).
   // EIP-6963 discovery + injected window.ethereum (wallet in-app browsers).
   // =====================================================================
-  var PROVS = [], cur = null, CHAIN = 4663;
+  var PROVS = [], cur = null, CHAIN = D.defaultChainId || 4663;
   var NETKEY = "cour-net-v1";
   /** network the user picked in v9's switcher (same rule as the switcher's default) */
-  function netKey() { var v = null; try { v = localStorage.getItem(NETKEY); } catch (x) {} return v && window.__V8BRIDGE__.netSelectable(v) ? v : "robinhood"; }
+  function netKey() { var v = null; try { v = localStorage.getItem(NETKEY); } catch (x) {} return v && window.__V8BRIDGE__.netSelectable(v) ? v : window.__V8BRIDGE__.defaultNet(); }
   function netChainId(k) { return (D.nets && D.nets[k || netKey()] && D.nets[k || netKey()].chainId) || CHAIN; }
   window.addEventListener("eip6963:announceProvider", function (e) { if (e && e.detail && e.detail.provider) PROVS.push(e.detail); });
   try { window.dispatchEvent(new Event("eip6963:requestProvider")); } catch (x) {}
@@ -146,7 +149,8 @@
     try { await p.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hex }] }); }
     catch (e) {
       if (e && (e.code === 4902 || /unrecognized|not added|unknown chain/i.test(String(e.message)))) {
-        await p.request({ method: "wallet_addEthereumChain", params: [{ chainId: hex, chainName: "Robinhood Chain", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: ["https://rpc.mainnet.chain.robinhood.com"], blockExplorerUrls: ["https://robin.etherscan.io"] }] });
+        var add = null; Object.keys(D.nets || {}).forEach(function (k) { if (D.nets[k].chainId === CHAIN) add = D.nets[k].add; });
+        await p.request({ method: "wallet_addEthereumChain", params: [add || { chainId: hex, chainName: "Robinhood Chain", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: ["https://rpc.mainnet.chain.robinhood.com"], blockExplorerUrls: ["https://robin.etherscan.io"] }] });
       } else throw e;
     }
   }
@@ -407,7 +411,8 @@
       var head = Number(BigInt(await rpc("eth_blockNumber", [])));
       if (RT.a !== a) { RT.a = a; RT.from = head + 1; return; } // start at "now"; history comes from the indexer
       if (head < RT.from) return;
-      var from = Math.max(RT.from, head - 400), pm = D.nets && D.nets.robinhood && D.nets.robinhood.poolManager;
+      var from = Math.max(RT.from, head - 400), pm = null;
+      Object.keys(D.nets || {}).forEach(function (k) { if (D.nets[k].chainId === CHAIN) pm = D.nets[k].poolManager; });
       var f = d.graduated ? (d.poolId && pm ? { address: pm, topics: [T_SWAP, d.poolId] } : null) : { address: d.curve, topics: [T_CURVE, topicOf(a)] };
       if (!f) return;
       var logs = await rpc("eth_getLogs", [{ address: f.address, topics: f.topics, fromBlock: hex(from), toBlock: hex(head) }]);

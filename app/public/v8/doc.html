@@ -8989,7 +8989,7 @@ body.theme-light .net-o .ck{color:#2f5d0c}
     if(document.body.dataset.chain!==cur) document.body.dataset.chain=cur;
   }
   var menu=document.createElement('div'); menu.className='net-menu'; menu.setAttribute('role','menu'); document.body.appendChild(menu);
-  function build(){ menu.innerHTML='<div class="net-h">Network</div>'+Object.keys(NETS).map(function(k){ var n=NETS[k]; return '<button class="net-o'+(k===cur?' on':'')+'" role="menuitem" data-k="'+k+'"><span class="net-ic">'+logo(k)+'</span><span>'+n.name+'<small>'+(k==='robinhood'?'Stock Tokens and community tokens':'Switch to Elysium')+'</small></span><span class="ck">✓</span></button>'; }).join(''); }
+  function build(){ menu.innerHTML='<div class="net-h">Network</div>'+Object.keys(NETS).filter(function(k){ return window.__V8BRIDGE__.netVisible(k); }).map(function(k){ var n=NETS[k]; return '<button class="net-o'+(k===cur?' on':'')+'" role="menuitem" data-k="'+k+'"><span class="net-ic">'+logo(k)+'</span><span>'+n.name+'<small>'+(k==='robinhood'?'Stock Tokens and community tokens':'Switch to Elysium')+'</small></span><span class="ck">✓</span></button>'; }).join(''); }
   function open(btn){ build(); if(getComputedStyle(btn).position==='static') btn.style.position='relative'; btn.appendChild(menu); menu.style.left='auto'; menu.style.right='0'; menu.classList.add('show'); var r=menu.getBoundingClientRect(); if(r.left<8){ menu.style.right='auto'; menu.style.left='0'; r=menu.getBoundingClientRect(); if(r.right>innerWidth-8){ menu.style.left=Math.max(-r.left+8,(innerWidth-8-r.right))+'px'; } } }
   function close(){ menu.classList.remove('show'); }
   document.addEventListener('click',function(e){

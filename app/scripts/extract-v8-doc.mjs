@@ -59,6 +59,9 @@ const SEAMS = [
         h+='<div class="tu-pc p'`, `      [1,0,2].forEach(function(i){
         var u=U[i]; if(!u) return;
         h+='<div class="tu-pc p'`],
+  // E2: networks hidden by the server (Robinhood while NEXT_PUBLIC_ENABLE_ROBINHOOD is off) are not listed
+  ["net-menu-visible", `Object.keys(NETS).map(function(k){ var n=NETS[k];`,
+    `Object.keys(NETS).filter(function(k){ return window.__V8BRIDGE__.netVisible(k); }).map(function(k){ var n=NETS[k];`],
   // ---- live toasts: v8's random POOL ticker → real indexer events (bridge.onLiveEvent) ----
   ["toast-random", `setTimeout(function tick(){ if(live) show(); setTimeout(tick, 2600+Math.random()*1800); }, 1400);`,
     `window.__V8BRIDGE__.onLiveEvent(function(e){ if(live) show(e); });`],

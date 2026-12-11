@@ -33,8 +33,9 @@ interface ICOURPriceSource {
 ///         Quote legs: ASSET → (USD stable | native HYPE → the WHYPE route → USD stable).
 ///         Guards — a failing guard REVERTS (a launch never gets a made-up price):
 ///         - depth: `refLiquidityUsd` = primary pool in-range reserves ×2 (Factory: minRefLiqUsd)
-///         - cross-check: |primary − secondary| ≤ maxDevBps, applied when the secondary pool has at
-///           least `minCrossDepthUsd` of depth (an abandoned secondary cannot block launches)
+///         - cross-check: |primary − secondary| ≤ maxDevBps whenever a secondary pool is configured and
+///           the check is on (fail closed: a secondary that cannot be priced reverts). The owner turns
+///           it off per asset (`setCrossCheck`, admin.html) if a secondary is abandoned
 ///         - per-asset `frozen` switch (owner, admin.html)
 ///         - EXTERNAL source (HyperCore adapter later, no redeploy): age ≤ maxStale and within
 ///           maxDevBps of the primary spot
@@ -56,6 +57,7 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
     event RouteSet(address indexed asset, bytes32 indexed poolId, bytes32 secondaryPoolId, address quote, uint16 maxDevBps);
     event FrozenSet(address indexed asset, bool frozen);
     event ExternalSourceSet(address indexed asset, address source, uint32 maxStale);
+    event CrossCheckSet(address indexed asset, bool on);
 
     /// @dev one v4 pool leg: id, the asset's side, and the other currency (USD stable or native HYPE)
     struct Leg {
@@ -67,6 +69,7 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
     struct Route {
         bool set;
         bool frozen;
+        bool crossOn; // cross-check against the secondary pool
         uint16 maxDevBps; // cross-check / external tolerance
         uint32 maxStale; // EXTERNAL only
         Leg primary;
@@ -81,9 +84,6 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
 
     /// @notice Factory — may call `setRefPool` (interface parity only; routes are owner-set here).
     address public authorizedSetter;
-    /// @notice the secondary pool is used for the cross-check only when it has this much depth
-    uint256 public minCrossDepthUsd = 5_000;
-
     mapping(address => Route) internal _route;
 
     constructor(address owner_, IPoolManager poolManager_, address usd_, address wrappedNative_) Ownable(owner_) {
@@ -102,8 +102,13 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         authorizedSetter = s;
     }
 
-    function setMinCrossDepthUsd(uint256 v) external onlyOwner {
-        minCrossDepthUsd = v;
+    /// @notice turn the secondary-pool cross-check on/off for an asset (e.g. its 2nd pool was abandoned)
+    function setCrossCheck(address asset, bool on) external onlyOwner {
+        Route storage r = _route[asset];
+        if (!r.set) revert NotConfigured();
+        if (on && r.secondary.poolId == bytes32(0)) revert BadParams();
+        r.crossOn = on;
+        emit CrossCheckSet(asset, on);
     }
 
     function setFrozen(address asset, bool f) external onlyOwner {
@@ -129,7 +134,7 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         Leg memory s;
         if (secondary.tickSpacing != 0) s = _leg(asset, secondary, secondaryQuote);
         bool fr = _route[asset].frozen;
-        _route[asset] = Route(true, fr, maxDevBps, 0, p, s, address(0));
+        _route[asset] = Route(true, fr, s.poolId != bytes32(0), maxDevBps, 0, p, s, address(0));
         emit RouteSet(asset, p.poolId, s.poolId, primaryQuote, maxDevBps);
     }
 
@@ -153,6 +158,7 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         else if (a1 && c0 == quote) l.assetIs0 = false;
         else revert BadParams();
         if (quote != usd && quote != address(0)) revert BadParams(); // quotes: USD stable or native HYPE
+        if (asset == wrappedNative && quote != usd) revert BadParams(); // WHYPE must price in USD (no self-loop)
         l.quote = quote;
         l.poolId = keccak256(abi.encode(key));
         (uint160 sqrtP,,,) = poolManager.getSlot0(PoolId.wrap(l.poolId));
@@ -261,9 +267,10 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         uint256 oneWhole = 10 ** uint256(IERC20Metadata(asset).decimals());
         uint256 spot = _toUsdX18(r.primary.quote, _spotQuote(r.primary, oneWhole), depth + 1);
         if (spot == 0) revert PoolEmpty();
-        // cross-check against the secondary pool when it is deep enough to mean something
-        if (r.secondary.poolId != bytes32(0) && _depthUsd(r.secondary) >= minCrossDepthUsd) {
+        // cross-check against the secondary pool (fail closed: pricing errors revert)
+        if (r.crossOn) {
             uint256 other = _toUsdX18(r.secondary.quote, _spotQuote(r.secondary, oneWhole), depth + 1);
+            if (other == 0) revert PoolEmpty();
             if (_devBps(spot, other) > r.maxDevBps) revert PriceDeviation();
         }
         if (r.source == address(0)) return spot;

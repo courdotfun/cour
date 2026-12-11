@@ -4,7 +4,7 @@ import { loadStocks } from "@/lib/server/stocks";
 import type { UiToken } from "@/lib/live/map";
 import { snapshotCandles } from "@/lib/server/stock";
 import { nativeUsd } from "@/lib/server/nativePrice";
-import { DEFAULT_CHAIN_ID, launchablePairAssets, getChain } from "@/lib/chains/registry";
+import { DEFAULT_CHAIN_ID, VISIBLE_CHAIN_IDS, launchablePairAssets, getChain } from "@/lib/chains/registry";
 import { v8TokenDetail } from "@/lib/server/v8token";
 
 // Serves design/cour-v8.html (copied verbatim by scripts/extract-v8-doc.mjs → /v8/doc.html)
@@ -51,6 +51,22 @@ function initHash(path: string, tokens: ReturnType<typeof v8Token>[]): string {
   return "";
 }
 
+/** per-network data for the v9 switcher + wallet: live (COUR deployed), visible (E2), the
+ *  wallet_addEthereumChain params, explorers and the v4 PoolManager (realtime trades) */
+function netData(id: number, extra: Record<string, unknown>) {
+  const c = getChain(id);
+  return {
+    chainId: id,
+    live: !!(c?.active && c.contracts),
+    visible: VISIBLE_CHAIN_IDS.includes(id),
+    poolManager: c?.contracts?.poolManager ?? null,
+    explorer: c?.explorer.url ?? "",
+    explorerAlt: c?.explorerAlt?.url ?? "",
+    add: c ? { chainId: "0x" + id.toString(16), chainName: c.name, nativeCurrency: c.nativeCurrency, rpcUrls: [c.rpcUrl], blockExplorerUrls: c.explorer.url ? [c.explorer.url] : [] } : null,
+    ...extra,
+  };
+}
+
 export async function GET(req: NextRequest) {
   const path = req.nextUrl.searchParams.get("p") ?? "/";
   const ely = getChain(99901);
@@ -70,10 +86,13 @@ export async function GET(req: NextRequest) {
     nativeUsd: ethUsd,
     // v9 network switcher: Elysium is selectable as a network (wallet + HYPE balance), but COUR
     // itself is live there only once its contracts are deployed (registry active + contracts).
+    // E1/E2: default network = Elysium unless NEXT_PUBLIC_ENABLE_ROBINHOOD=true (lib/chains/registry.ts)
+    defaultChainId: DEFAULT_CHAIN_ID,
+    defaultNet: getChain(DEFAULT_CHAIN_ID)?.key ?? "robinhood",
     nets: {
       // explorers: links are real <a href> per chain; an empty URL hides the link (ux.js)
-      robinhood: { chainId: DEFAULT_CHAIN_ID, live: true, poolManager: getChain(DEFAULT_CHAIN_ID)?.contracts?.poolManager ?? null, explorer: getChain(DEFAULT_CHAIN_ID)?.explorer.url ?? "", explorerAlt: getChain(DEFAULT_CHAIN_ID)?.explorerAlt?.url ?? "" },
-      elysium: { chainId: 99901, live: !!(ely?.active && ely.contracts), nativeUsd: hypeUsd, explorer: ely?.explorer.url ?? "", explorerAlt: ely?.explorerAlt?.url ?? "" },
+      robinhood: netData(4663, {}),
+      elysium: netData(99901, { nativeUsd: hypeUsd }),
     },
     topUsers: market.topUsers.map((u) => ({ address: u.address.toLowerCase(), volumeUsd: u.volumeUsd, tradeCount: u.tradeCount, name: u.name ? clean(u.name) : null })),
     totalTokens: market.totalTokens,
