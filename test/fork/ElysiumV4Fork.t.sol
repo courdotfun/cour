@@ -49,6 +49,7 @@ contract ElysiumV4ForkTest is Test {
         vm.setEnv("TREASURY", vm.toString(dev));
         vm.setEnv("KEEPER", vm.toString(keeper));
         vm.setEnv("MIN_REF_LIQ_USD", "5000");
+        vm.setEnv("ENABLE_PAIRS", "true");
         vm.setEnv("DEPLOY_OUT", "deployments/99901-forktest.json");
         DeployElysiumV4 s = new DeployElysiumV4();
         o = s.run();
@@ -156,8 +157,9 @@ contract ElysiumV4ForkTest is Test {
     }
 
     /// one-block pump of the real KNTQ/HYPE pool (flash-loan style, 2,000 HYPE in) right before a
-    /// launch: the reader refuses (deviation) → createToken reverts, no curve is sized on a pumped price.
-    function test_manipulation_blocks_launch() public {
+    /// launch: the reader reads RECORDED samples only, so the launch is priced exactly as before the
+    /// pump; the keeper's next sample is clamped.
+    function test_manipulation_does_not_move_launch_price() public {
         if (!on) return;
         _keep(1920);
         address kntq;
@@ -167,20 +169,16 @@ contract ElysiumV4ForkTest is Test {
         PoolSwapTest sw = new PoolSwapTest(pm);
         PoolKey memory k = PoolKey(Currency.wrap(address(0)), Currency.wrap(kntq), 3000, 60, IHooks(address(0)));
         require(PoolId.unwrap(PoolId.wrap(keccak256(abi.encode(k)))) == poolId, "pool key");
+        (uint256 before,) = o.reader.stockUsd(kntq);
         (, int24 t0,,) = pm.getSlot0(PoolId.wrap(poolId));
         vm.deal(address(this), 10_000 ether);
         sw.swap{ value: 2_000 ether }(k, SwapParams(true, -2_000 ether, TickMath.MIN_SQRT_PRICE + 1), PoolSwapTest.TestSettings(false, false), "");
         (, int24 t1,,) = pm.getSlot0(PoolId.wrap(poolId));
         emit log_named_int("tick before pump", t0);
         emit log_named_int("tick after pump ", t1);
-        vm.expectRevert(COURPriceReaderV4.PriceDeviation.selector);
-        o.reader.stockUsd(kntq);
-        vm.prank(dev);
-        vm.expectRevert(COURPriceReaderV4.PriceDeviation.selector);
-        o.factory.createToken(
-            ICOURFactory.CreateParams("Pumped", "PMP", "ipfs://x", kntq, 100, 0, dev, 0, 0, bytes32(uint256(7)))
-        );
-        // recorded sample after the pump is clamped to ≤ maxJump from the previous one
+        (uint256 during,) = o.reader.stockUsd(kntq);
+        assertEq(during, before, "pumped spot is not an input");
+        _launch(kntq, "PUMPED"); // launch in the same block is priced at the recorded TWAP
         _tick(120);
         vm.prank(keeper);
         o.reader.record(kntq);

@@ -167,13 +167,73 @@ contract PriceReaderV4Test is Test {
         pr.stockUsd(address(stock));
     }
 
-    function test_only_keepers_record_unless_open() public {
+    function test_only_keepers_record_never_open() public {
         _tick(61);
         vm.expectRevert(COURPriceReaderV4.NotAuthorized.selector);
         pr.record(address(stock));
-        vm.prank(owner);
-        pr.setOpenRecording(true);
+        vm.prank(keeper);
         pr.record(address(stock));
+    }
+
+    /// one-block pump (flash-loan style) around a launch: the price is read only from RECORDED
+    /// samples, so a swap in the launch tx changes nothing; a pumped sample is clamped.
+    function test_flash_pump_does_not_move_the_price() public {
+        _recordFor(1860);
+        (uint256 before,) = pr.stockUsd(address(stock));
+        _swapHype(hypeStock, -1000e18); // ~ doubles the stock price in HYPE
+        (uint256 during,) = pr.stockUsd(address(stock));
+        assertEq(during, before, "live spot is not an input");
+        (, int24 spot,,) = IPoolManager(address(pm)).getSlot0(hypeStock.toId());
+        _tick(60);
+        vm.prank(keeper);
+        pr.record(address(stock));
+        COURPriceReaderV4.Obs memory o = pr.observation(address(stock), pr.obsHead(address(stock)));
+        assertTrue(o.tick > spot, "stored sample is clamped, not the pumped spot");
+        (uint256 after1,) = pr.stockUsd(address(stock));
+        assertTrue(_near(after1, before, 100), "one clamped sample moves the TWAP < 1%");
+    }
+
+    /// a sustained ramp (keeper sandwiched every sample) is refused once the samples disagree by
+    /// more than 2 x maxDev inside the window: the attacker gets a revert, not a price.
+    function test_sustained_ramp_hits_the_span_guard() public {
+        _recordFor(1860);
+        int24 t0 = pr.twapTick(address(stock));
+        _swapHype(hypeStock, -1000e18);
+        for (uint256 i; i < 7; ++i) {
+            _tick(60);
+            vm.prank(keeper);
+            pr.record(address(stock));
+        }
+        COURPriceReaderV4.Obs memory o = pr.observation(address(stock), pr.obsHead(address(stock)));
+        assertLe(t0 - o.tick, 7 * 100 + 1, "stored tick walked at most 7 x maxJump");
+        vm.expectRevert(COURPriceReaderV4.PriceDeviation.selector);
+        pr.stockUsd(address(stock));
+    }
+
+    /// the first sample after a gap has no anchor: a manipulated restart sample followed by honest
+    /// (clamped) samples leaves a wide span → revert, never the manipulated price.
+    function test_manipulated_restart_anchor_is_refused() public {
+        _recordFor(1860);
+        _tick(1801); // keeper gap > window → next sample restarts the history
+        _swapHype(hypeStock, -1000e18);
+        vm.prank(keeper);
+        pr.record(address(stock)); // unanchored, manipulated
+        _rebalanceTo(hypeStock, _sqrt(25e6, 1e18));
+        _recordFor(1860); // honest samples walk back 100 ticks each
+        vm.expectRevert(COURPriceReaderV4.PriceDeviation.selector);
+        pr.stockUsd(address(stock));
+    }
+
+    /// JIT: liquidity added right before the depth read (and removed after) does not count —
+    /// depth comes from the smallest RECORDED liquidity in the window.
+    function test_jit_liquidity_does_not_raise_depth() public {
+        _recordFor(1860);
+        uint256 d0 = pr.refLiquidityUsd(address(stock));
+        (, int24 t,,) = IPoolManager(address(pm)).getSlot0(hypeStock.toId());
+        int24 lo = (t / 60) * 60 - 60;
+        lp.modifyLiquidity{ value: 1e27 }(hypeStock, ModifyLiquidityParams(lo, lo + 120, 1e20, 0), "");
+        assertGt(IPoolManager(address(pm)).getLiquidity(hypeStock.toId()), 1e19, "live L inflated");
+        assertEq(pr.refLiquidityUsd(address(stock)), d0, "depth unchanged");
     }
 
     function test_too_soon() public {
@@ -185,44 +245,6 @@ contract PriceReaderV4Test is Test {
     }
 
     // ------------------------------------------------------------- manipulation
-
-    /// one-block pump (flash-loan style): spot jumps, the stored sample is clamped (≤ maxJump ticks)
-    /// and the launch-time read reverts on the deviation guard instead of using the pumped price.
-    function test_flash_pump_is_refused() public {
-        _recordFor(1860);
-        (uint256 before,) = pr.stockUsd(address(stock));
-        _swapHype(hypeStock, -1000e18); // ~ doubles the stock price in HYPE
-        (, int24 spot,,) = IPoolManager(address(pm)).getSlot0(hypeStock.toId());
-        _tick(60);
-        vm.prank(keeper);
-        pr.record(address(stock));
-        COURPriceReaderV4.Obs memory o = pr.observation(address(stock), pr.obsHead(address(stock)));
-        assertTrue(o.tick > spot, "stored sample is clamped, not the pumped spot");
-        vm.expectRevert(COURPriceReaderV4.PriceDeviation.selector);
-        pr.stockUsd(address(stock));
-        // once the market is arbitraged back, pricing resumes at the honest level
-        _rebalanceTo(hypeStock, _sqrt(25e6, 1e18));
-        _recordFor(1860);
-        (uint256 afterP,) = pr.stockUsd(address(stock));
-        assertTrue(_near(afterP, before, 50), "back to honest price");
-    }
-
-    /// sustained manipulation that the attacker keeps up for several samples can only walk the
-    /// stored tick by maxJump per sample → TWAP moves far less than the spot.
-    function test_sustained_walk_is_bounded() public {
-        _recordFor(1860);
-        int24 t0 = pr.twapTick(address(stock));
-        _swapHype(hypeStock, -1000e18);
-        // keep the pumped price for 5 samples (deviation guard would block launches meanwhile)
-        for (uint256 i; i < 5; ++i) {
-            _tick(60);
-            vm.prank(keeper);
-            pr.record(address(stock));
-        }
-        COURPriceReaderV4.Obs memory o = pr.observation(address(stock), pr.obsHead(address(stock)));
-        int24 moved = t0 - o.tick;
-        assertLe(moved, 5 * 100 + 1, "stored tick walked at most 5 x maxJump");
-    }
 
     function _rebalanceTo(PoolKey memory k, uint160 target) internal {
         (uint160 cur,,,) = IPoolManager(address(pm)).getSlot0(k.toId());
@@ -271,19 +293,17 @@ contract PriceReaderV4Test is Test {
         pr.setExternalSource(address(whype), address(src));
     }
 
-    function test_external_fresh_price_used_and_no_keeper_needed() public {
+    function test_external_fresh_price_used() public {
+        _recordFor(1860); // the v4 pool keeps being recorded: cross-check + depth
         MockSource src = _ext();
         src.set(address(whype), 25.1e18, clock);
         (uint256 p, uint8 s) = pr.stockUsd(address(whype));
         assertEq(p, 25.1e18);
         assertEq(s, 4);
-        assertFalse(pr.due(address(whype)), "no recording for EXTERNAL");
-        vm.prank(keeper);
-        vm.expectRevert(COURPriceReaderV4.NotConfigured.selector);
-        pr.record(address(whype));
     }
 
     function test_external_stale_reverts() public {
+        _recordFor(1860);
         MockSource src = _ext();
         src.set(address(whype), 25e18, clock);
         _tick(301);
@@ -294,16 +314,17 @@ contract PriceReaderV4Test is Test {
         pr.stockUsd(address(whype));
     }
 
-    function test_external_deviation_vs_pool_reverts() public {
+    function test_external_deviation_vs_twap_reverts() public {
+        _recordFor(1860);
         MockSource src = _ext();
-        src.set(address(whype), 27e18, clock); // +8% vs the pool's $25
+        src.set(address(whype), 27e18, clock); // +8% vs the recorded TWAP of $25
         vm.expectRevert(COURPriceReaderV4.PriceDeviation.selector);
         pr.stockUsd(address(whype));
     }
 
     function test_external_hype_leg_prices_the_stock() public {
-        MockSource src = _ext();
         _recordFor(1860); // stock still uses its recorded v4 route
+        MockSource src = _ext();
         src.set(address(whype), 25e18, clock);
         (uint256 s,) = pr.stockUsd(address(stock));
         assertTrue(_near(s, 100e18, 10), "stock = 4 HYPE x external $25");

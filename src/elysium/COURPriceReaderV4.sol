@@ -62,7 +62,6 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
     event Recorded(address indexed asset, int24 spotTick, int24 storedTick, uint32 timestamp);
     event FrozenSet(address indexed asset, bool frozen);
     event KeeperSet(address indexed keeper, bool allowed);
-    event OpenRecordingSet(bool open);
     event ExternalSourceSet(address indexed asset, address source);
 
     enum Src {
@@ -93,6 +92,7 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         uint32 ts;
         int24 tick; // stored (clamped) tick held from ts until the next sample
         int56 cum; // tick·seconds accumulated up to ts
+        uint128 liq; // in-range liquidity of the pool at the sample (depth is measured from these)
     }
 
     uint16 public constant BUF = 96; // ≥ window / minInterval + slack (30 min / 60 s = 30)
@@ -104,7 +104,6 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
 
     /// @notice Factory — may call `setRefPool` (kept for interface parity; V4 routes are owner-set).
     address public authorizedSetter;
-    bool public openRecording; // false = only keepers may record
     mapping(address => bool) public isKeeper;
 
     mapping(address => Route) public routeOf;
@@ -132,11 +131,6 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
     function setKeeper(address k, bool allowed) external onlyOwner {
         isKeeper[k] = allowed;
         emit KeeperSet(k, allowed);
-    }
-
-    function setOpenRecording(bool open) external onlyOwner {
-        openRecording = open;
-        emit OpenRecordingSet(open);
     }
 
     function setFrozen(address asset, bool f) external onlyOwner {
@@ -209,15 +203,18 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
 
     /// @notice Take one sample of the v4 spot tick (clamped). Keepers call this ~every minInterval.
     function record(address asset) public {
-        if (!openRecording && !isKeeper[msg.sender] && msg.sender != owner()) revert NotAuthorized();
+        if (!isKeeper[msg.sender] && msg.sender != owner()) revert NotAuthorized(); // never open
         Route memory r = routeOf[asset];
-        if (r.src != Src.V4) revert NotConfigured();
+        if (r.src != Src.V4 && r.src != Src.EXTERNAL) revert NotConfigured();
         Guards memory g = guardsOf[asset];
         int24 spot = _spotTick(r.poolId);
+        uint128 liq = poolManager.getLiquidity(PoolId.wrap(r.poolId));
         uint32 nowTs = uint32(block.timestamp);
         uint16 n = obsCount[asset];
         if (n == 0) {
-            _obs[asset][0] = Obs(nowTs, spot, 0);
+            // first sample has no anchor: the span guard in _window refuses any window whose
+            // samples disagree, so a manipulated anchor ends in a revert, never in a price
+            _obs[asset][0] = Obs(nowTs, spot, 0, liq);
             obsHead[asset] = 0;
             obsCount[asset] = 1;
             emit Recorded(asset, spot, spot, nowTs);
@@ -228,7 +225,8 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         if (nowTs < last.ts + g.minInterval) revert TooSoon();
         if (nowTs - last.ts > g.window) {
             // gap longer than the window: old samples say nothing about now → restart the history
-            _obs[asset][0] = Obs(nowTs, spot, 0);
+            // (same protection as the first sample: the span guard)
+            _obs[asset][0] = Obs(nowTs, spot, 0, liq);
             obsHead[asset] = 0;
             obsCount[asset] = 1;
             emit Recorded(asset, spot, spot, nowTs);
@@ -239,7 +237,7 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         int24 stored = spot < lo ? lo : (spot > hi ? hi : spot);
         int56 cum = last.cum + int56(last.tick) * int56(uint56(nowTs - last.ts));
         uint16 nh = (h + 1) % BUF;
-        _obs[asset][nh] = Obs(nowTs, stored, cum);
+        _obs[asset][nh] = Obs(nowTs, stored, cum, liq);
         obsHead[asset] = nh;
         if (n < BUF) obsCount[asset] = n + 1;
         emit Recorded(asset, spot, stored, nowTs);
@@ -253,7 +251,8 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
     }
 
     function due(address asset) public view returns (bool) {
-        if (routeOf[asset].src != Src.V4) return false;
+        Src s = routeOf[asset].src;
+        if (s != Src.V4 && s != Src.EXTERNAL) return false;
         uint16 n = obsCount[asset];
         if (n == 0) return true;
         return block.timestamp >= _obs[asset][obsHead[asset]].ts + guardsOf[asset].minInterval;
@@ -281,10 +280,17 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         uint256 quoteReserve;
         if (r.src == Src.V3) {
             quoteReserve = _v3InRangeReserve(r.pool, r.quote);
-        } else { // V4 or EXTERNAL: the asset's v4 pool
-            uint128 l = poolManager.getLiquidity(PoolId.wrap(r.poolId));
-            (uint160 sqrtP,,,) = poolManager.getSlot0(PoolId.wrap(r.poolId));
-            if (l == 0 || sqrtP == 0) return 0;
+        } else { // V4 or EXTERNAL: RECORDED liquidity (min over the window) at the TWAP price, so
+            //          liquidity added and removed around the launch tx (JIT) does not count
+            int24 m;
+            uint128 l;
+            try this.windowOf(asset) returns (int24 m_, uint128 l_) {
+                (m, l) = (m_, l_);
+            } catch {
+                return 0;
+            }
+            uint160 sqrtP = TickMath.getSqrtPriceAtTick(m);
+            if (l == 0) return 0;
             // quote is currency1 when the asset is currency0
             quoteReserve = r.assetIs0
                 ? FixedPointMathLib.fullMulDiv(l, sqrtP, 1 << 96)
@@ -320,7 +326,8 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
 
     /// @notice Recorded mean tick over the asset's window (reverts like stockUsd's guards).
     function twapTick(address asset) external view returns (int24) {
-        return _recordedTick(asset, routeOf[asset].poolId);
+        (int24 m,) = _window(asset);
+        return m;
     }
 
     // ================================================================= internal
@@ -332,7 +339,7 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
             int24 t3 = V3Oracle.consult(r.pool, Constants.TWAP_WINDOW);
             return (V3Oracle.getQuoteAtTick(t3, amount, asset, r.quote), r.quote); // v3: real token order
         }
-        int24 tick = _recordedTick(asset, r.poolId);
+        (int24 tick,) = _window(asset);
         // v4: orientation from the pool key, NOT address sorting (native HYPE = address(0) in the pool
         // while the route may name WHYPE). getQuoteAtTick only compares the two addresses, so pass a
         // stand-in pair ordered like the pool: base < quote ⇔ asset is currency0.
@@ -363,11 +370,11 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         Guards memory g = guardsOf[asset];
         (uint256 p, uint256 updatedAt) = ICOURPriceSource(r.pool).priceUsdX18(asset);
         if (p == 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > g.maxStale) revert PriceStale();
-        // cross-check against the v4 pool spot (valued through the quote route)
-        int24 spot = _spotTick(r.poolId);
+        // cross-check against the RECORDED v4 TWAP (not the live spot, which a caller can move in-tx)
+        (int24 m,) = _window(asset);
         (address b, address qq) = r.assetIs0 ? (address(1), address(2)) : (address(2), address(1));
-        uint256 spotUsd = _toUsdX18(r.quote, V3Oracle.getQuoteAtTick(spot, oneWhole, b, qq), depth + 1);
-        uint256 diff = p > spotUsd ? p - spotUsd : spotUsd - p;
+        uint256 twapUsd = _toUsdX18(r.quote, V3Oracle.getQuoteAtTick(m, oneWhole, b, qq), depth + 1);
+        uint256 diff = p > twapUsd ? p - twapUsd : twapUsd - p;
         if (diff * 10_000 > uint256(g.maxDevBps) * p) revert PriceDeviation();
         return p;
     }
@@ -378,8 +385,15 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         return t;
     }
 
-    /// @dev time-weighted mean of the stored (clamped) ticks over `window`, with all guards.
-    function _recordedTick(address asset, bytes32 poolId) internal view returns (int24) {
+    /// @dev time-weighted mean of the stored (clamped) ticks over `window`, plus the smallest recorded
+    ///      in-range liquidity in that window. Every input is RECORDED data, never the live pool, so
+    ///      nothing a caller does inside its own transaction (swap, JIT liquidity) changes the result.
+    ///      Guards (fail closed):
+    ///      - stale newest sample → PriceStale;  history shorter than the window → TwapNotReady
+    ///      - span: max − min stored tick in the window ≤ 2 × maxDev  → PriceDeviation
+    ///        (a manipulated anchor after a reset, or a ramp, makes the samples disagree → revert)
+    ///      - newest stored tick vs mean ≤ maxDev → PriceDeviation (genuine fast move: wait it out)
+    function _window(address asset) internal view returns (int24 mean, uint128 minLiq) {
         Guards memory g = guardsOf[asset];
         uint16 n = obsCount[asset];
         if (n < 2) revert TwapNotReady();
@@ -388,28 +402,35 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         uint32 nowTs = uint32(block.timestamp);
         if (nowTs - last.ts > g.maxStale) revert PriceStale();
         uint32 target = nowTs - g.window;
-        // cumulative now (last stored tick held until now)
         int56 cumNow = last.cum + int56(last.tick) * int56(uint56(nowTs - last.ts));
-        // walk back to the newest sample at or before `target`
+        int24 lo = last.tick;
+        int24 hi = last.tick;
+        minLiq = last.liq;
         uint16 i = h;
         Obs memory o = last;
         for (uint16 k = 0; k < n; ++k) {
-            if (o.ts <= target) break;
+            if (o.tick < lo) lo = o.tick;
+            if (o.tick > hi) hi = o.tick;
+            if (o.liq < minLiq) minLiq = o.liq;
+            if (o.ts <= target) break; // o's tick is held into the window: counted above, then stop
             if (k == n - 1) revert TwapNotReady(); // history does not reach back `window`
             i = (i + BUF - 1) % BUF;
             o = _obs[asset][i];
         }
-        // cumulative at target (o.tick held from o.ts to the next sample, which is after target)
         int56 cumT = o.cum + int56(o.tick) * int56(uint56(target - o.ts));
         int56 d = cumNow - cumT;
-        int24 mean = int24(d / int56(uint56(g.window)));
+        mean = int24(d / int56(uint56(g.window)));
         if (d < 0 && (d % int56(uint56(g.window)) != 0)) mean--;
-        // deviation guard: current spot vs mean, in price terms (1 tick = 1.0001×)
-        int24 spot = _spotTick(poolId);
-        uint24 dt = uint24(spot > mean ? spot - mean : mean - spot);
-        // ln(1+dev) / ln(1.0001) ≈ dev_bps (for small dev): compare ticks against a bps bound
-        if (uint256(dt) > _bpsToTicks(g.maxDevBps)) revert PriceDeviation();
-        return mean;
+        uint256 dev = _bpsToTicks(g.maxDevBps);
+        if (uint256(int256(hi) - int256(lo)) > 2 * dev) revert PriceDeviation();
+        if (uint256(last.tick > mean ? int256(last.tick) - int256(mean) : int256(mean) - int256(last.tick)) > dev) {
+            revert PriceDeviation();
+        }
+    }
+
+    /// @notice (mean tick, min recorded liquidity) over the window — external so views can try/catch.
+    function windowOf(address asset) external view returns (int24 mean, uint128 minLiq) {
+        return _window(asset);
     }
 
     /// @dev ticks for a price move of `bps` (exact enough: log1.0001(1+bps/1e4)), rounded down.

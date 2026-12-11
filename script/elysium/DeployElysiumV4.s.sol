@@ -130,7 +130,11 @@ contract DeployElysiumV4 is Script {
                 vm.parseJsonBool(pj, string.concat(p, ".assetIs0")),
                 g
             );
-            o.factory.setStock(asset, true, address(0), ICOURPriceReader.RefKind.NONE);
+            // pairs are activated by the OWNER after handover (script/elysium/admin.html), unless
+            // ENABLE_PAIRS=true (fork tests / rehearsals)
+            if (vm.envOr("ENABLE_PAIRS", false)) {
+                o.factory.setStock(asset, true, address(0), ICOURPriceReader.RefKind.NONE);
+            }
         }
         if (keeper != address(0)) o.reader.setKeeper(keeper, true);
         console2.log("routes configured", n);

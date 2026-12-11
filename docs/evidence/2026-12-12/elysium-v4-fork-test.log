@@ -1,36 +1,36 @@
 No files changed, compilation skipped
 
 Ran 3 tests for test/fork/ElysiumV4Fork.t.sol:ElysiumV4ForkTest
-[PASS] test_every_pair_prices_launches_trades() (gas: 48972967)
+[PASS] test_every_pair_prices_launches_trades() (gas: 49911905)
 Logs:
   priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
   factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
   router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
   routes configured 17
   pair: WHYPE
-    priceUsd: 58.662404000000000000
-    depthUsd: 1398094
+    priceUsd: 58.656539000000000000
+    depthUsd: 3073407
   pair: KNTQ
-    priceUsd: 0.169160000000000000
-    depthUsd: 3694662
+    priceUsd: 0.169855242616685127
+    depthUsd: 3702218
   pair: wNVDAx
-    priceUsd: 127.378158000000000000
-    depthUsd: 417029
+    priceUsd: 128.221592480943844025
+    depthUsd: 418391
   pair: wSPYx
-    priceUsd: 711.712662000000000000
-    depthUsd: 689247
+    priceUsd: 712.638444000000000000
+    depthUsd: 97972
   pair: wQQQx
-    priceUsd: 640.711655000000000000
-    depthUsd: 180058
+    priceUsd: 640.327363000000000000
+    depthUsd: 179995
   pair: EQQQQ
     priceUsd: 637.769891000000000000
-    depthUsd: 9301
+    depthUsd: 9300
   pair: EQSPY
     priceUsd: 705.405283000000000000
     depthUsd: 10715
   pair: EQNVDA
-    priceUsd: 126.603276000000000000
-    depthUsd: 28072
+    priceUsd: 126.856723000000000000
+    depthUsd: 28100
   pair: EQTSLA
     priceUsd: 348.872913000000000000
     depthUsd: 6706
@@ -39,7 +39,7 @@ Logs:
     depthUsd: 6697
   pair: EQGOOG
     priceUsd: 267.741227000000000000
-    depthUsd: 6528
+    depthUsd: 6527
   pair: EQMETA
     priceUsd: 664.925804000000000000
     depthUsd: 8987
@@ -50,31 +50,31 @@ Logs:
     priceUsd: 252.629464000000000000
     depthUsd: 6665
   pair: EQMU
-    priceUsd: 747.975017000000000000
-    depthUsd: 37162
+    priceUsd: 745.734566000000000000
+    depthUsd: 37106
   pair: EQSPCX
-    priceUsd: 140.858107000000000000
-    depthUsd: 259258
+    priceUsd: 140.520470000000000000
+    depthUsd: 142689
   pair: EQANT
-    priceUsd: 118.588754000000000000
-    depthUsd: 83213
+    priceUsd: 119.409805000000000000
+    depthUsd: 83496
 
-[PASS] test_graduation_hype_and_8dp_stock() (gas: 16431987)
+[PASS] test_graduation_hype_and_8dp_stock() (gas: 16840111)
 Logs:
   priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
   factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
   router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
   routes configured 17
 
-[PASS] test_manipulation_blocks_launch() (gas: 12787279)
+[PASS] test_manipulation_does_not_move_launch_price() (gas: 15090201)
 Logs:
   priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
   factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
   router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
   routes configured 17
-  tick before pump: 58490
-  tick after pump : 56932
+  tick before pump: 58448
+  tick after pump : 56880
 
-Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 152.49s (227.30s CPU time)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 75.14s (115.60s CPU time)
 
-Ran 1 test suite in 152.50s (152.49s CPU time): 3 tests passed, 0 failed, 0 skipped (3 total tests)
+Ran 1 test suite in 75.15s (75.14s CPU time): 3 tests passed, 0 failed, 0 skipped (3 total tests)

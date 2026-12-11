@@ -1,7 +1,10 @@
 {
  "chainId": 99901,
- "generatedFrom": "docs/evidence/2026-12-12/elysium-depth-all-pools.json (eth_getLogs Initialize + StateView, 2026-12-12)",
- "note": "deepest v4 pool per asset vs native HYPE or USDC; guards tighter for pools < $100K in-range depth",
+ "generatedFrom": [
+  "docs/evidence/2026-12-12/elysium-depth-all-pools.json",
+  "docs/evidence/2026-12-12/elysium-depth-all-pools-recheck.json"
+ ],
+ "note": "pool with the highest MINIMUM depth across surveys (stable liquidity) per asset vs native HYPE or USDC; depthUsd = that minimum; owner can re-route with setV4Route",
  "routes": [
   {
    "symbol": "WHYPE",
@@ -15,7 +18,7 @@
    "tickSpacing": 60,
    "hooks": "0x0000000000000000000000000000000000000000",
    "depthUsd": 2655080,
-   "priceUsd": 58.85434578237169,
+   "priceUsd": 58.658188,
    "guards": {
     "window": 1800,
     "minInterval": 120,
@@ -35,8 +38,8 @@
    "fee": 3000,
    "tickSpacing": 60,
    "hooks": "0x0000000000000000000000000000000000000000",
-   "depthUsd": 3706752,
-   "priceUsd": 0.169699,
+   "depthUsd": 3702242,
+   "priceUsd": 0.169853,
    "guards": {
     "window": 1800,
     "minInterval": 120,
@@ -57,7 +60,7 @@
    "tickSpacing": 60,
    "hooks": "0x0000000000000000000000000000000000000000",
    "depthUsd": 418172,
-   "priceUsd": 127.656824,
+   "priceUsd": 128.222183,
    "guards": {
     "window": 1800,
     "minInterval": 120,
@@ -70,21 +73,21 @@
    "symbol": "wSPYx",
    "asset": "0x437c847644ff22cbcf0ea56896aa25504aad93b4",
    "decimals": 18,
-   "poolId": "0xd94125778d903b6eff55896e4b86a1a2ce62a38aca095a3e460d0b4cdc523a85",
-   "quote": "0x0000000000000000000000000000000000000000",
-   "quoteSymbol": "HYPE",
-   "assetIs0": false,
-   "fee": 3000,
-   "tickSpacing": 60,
-   "hooks": "0x0000000000000000000000000000000000000000",
-   "depthUsd": 691393,
-   "priceUsd": 713.810861,
+   "poolId": "0x2bd3c32637912a6fa1186cf3e15b205da139dbe3dda0f260a4fc0bfa50cb7d43",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "fee": 8388608,
+   "tickSpacing": 10,
+   "hooks": "0x541b3d6e43e7ceb60250f550466df49e5b98fde3",
+   "depthUsd": 97975,
+   "priceUsd": 712.676696,
    "guards": {
     "window": 1800,
     "minInterval": 120,
     "maxStale": 600,
-    "maxDevBps": 300,
-    "maxJumpTicks": 100
+    "maxDevBps": 200,
+    "maxJumpTicks": 50
    }
   },
   {
@@ -98,8 +101,8 @@
    "fee": 8388608,
    "tickSpacing": 10,
    "hooks": "0x409c4c55cf32257ac0ba61c4b4ee11ea78097de3",
-   "depthUsd": 180058,
-   "priceUsd": 640.774965,
+   "depthUsd": 180001,
+   "priceUsd": 640.36893,
    "guards": {
     "window": 1800,
     "minInterval": 120,
@@ -162,7 +165,7 @@
    "tickSpacing": 50,
    "hooks": "0x005a4e0cbf74c3f02f112143b3d04f175833bde3",
    "depthUsd": 28073,
-   "priceUsd": 126.605915,
+   "priceUsd": 126.85752,
    "guards": {
     "window": 1800,
     "minInterval": 120,
@@ -183,7 +186,7 @@
    "tickSpacing": 50,
    "hooks": "0x7f66f32a7da585a8d59617a84d98414bc2d1bde3",
    "depthUsd": 6682,
-   "priceUsd": 346.33688,
+   "priceUsd": 348.875105,
    "guards": {
     "window": 1800,
     "minInterval": 120,
@@ -308,8 +311,8 @@
    "fee": 8388608,
    "tickSpacing": 50,
    "hooks": "0xc5ca6d737d9598a7d5ac3f3d24819675f8503de3",
-   "depthUsd": 37163,
-   "priceUsd": 747.989415,
+   "depthUsd": 37109,
+   "priceUsd": 745.802129,
    "guards": {
     "window": 1800,
     "minInterval": 120,
@@ -322,15 +325,15 @@
    "symbol": "EQSPCX",
    "asset": "0x8264c91cedfe6cc078116083d5a3e198c16b1898",
    "decimals": 8,
-   "poolId": "0x1878bbe14eefc6b2f49934ba4df740a37171ce20e3b753f685100ccf839aded0",
-   "quote": "0x0000000000000000000000000000000000000000",
-   "quoteSymbol": "HYPE",
-   "assetIs0": false,
-   "fee": 3000,
-   "tickSpacing": 60,
-   "hooks": "0x0000000000000000000000000000000000000000",
-   "depthUsd": 1730002,
-   "priceUsd": 141.460373,
+   "poolId": "0x8933f608cfc472951e481dd4011e00e65506e51c627bfd119de0ac147b795eea",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "fee": 8388608,
+   "tickSpacing": 50,
+   "hooks": "0xf14ae20e9a018e5b4b2a549902b2992c3c2c7de3",
+   "depthUsd": 142689,
+   "priceUsd": 140.521049,
    "guards": {
     "window": 1800,
     "minInterval": 120,
@@ -351,7 +354,7 @@
    "tickSpacing": 50,
    "hooks": "0x2ee5c05815c88f837864e7831b3adf9680fd3de3",
    "depthUsd": 83003,
-   "priceUsd": 118.001019,
+   "priceUsd": 119.418085,
    "guards": {
     "window": 1800,
     "minInterval": 120,
