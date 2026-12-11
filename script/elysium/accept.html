@@ -21,11 +21,11 @@ button[disabled]{opacity:.4;cursor:default}.row{display:flex;justify-content:spa
 <p class="m" id="msg"></p>
 <script>
 var CHAIN = 99901, HEX = "0x" + CHAIN.toString(16), EXP = "https://elysium.kinetiq.xyz/explorer";
-var C = [ // deployments/99901.json
-  ["COURFactory", "0x597e0FE5254FBeA0EE7C9b8345Aa98AD6fb68383"],
-  ["COURPriceReader", "0x7487993bdf078eE04d6b23bbC01a4C81C4477431"],
-  ["COURFeeVault", "0x9aA52E110eA7Eb891748a8CB1fefc31D8CB7F096"],
-  ["COURRouter", "0x4CFa30Eac33Ef40B4651d83E39909dC614CdDa84"]];
+var C = [ // deployments/99901.json (final set)
+  ["COURFactory", "0x6F0B7F6D5818998B0000eEeD4D1FEfbed7Cbee10"],
+  ["COURPriceReaderV4", "0xB95A3c6296ffb228EC4ce825F29F4CC3D4ACD006"],
+  ["COURFeeVault", "0x4f07776ccca39C37263f903F817b6F207538BB7D"],
+  ["COURRouter", "0x6C3229f0BC33bD8d3709c0215d62BBF099C907F6"]];
 var eth = window.ethereum, me = null;
 function $(i) { return document.getElementById(i); }
 function addr(h) { return "0x" + String(h || "").slice(-40); }

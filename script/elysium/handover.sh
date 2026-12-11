@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 OWNER=${1:?usage: handover.sh 0xOWNER [--sweep]}
 [[ "$OWNER" =~ ^0x[0-9a-fA-F]{40}$ ]] || { echo "bad owner address"; exit 1; }
-RPC=https://rpc.elysium.kinetiq.xyz
+RPC=${ELYSIUM_RPC_URL:-$(grep -E "^ELYSIUM_RPC_URL=" .env | cut -d= -f2-)}; RPC=${RPC:-https://rpc.elysium.kinetiq.xyz}
 [ "$(cast chain-id --rpc-url $RPC)" = 99901 ] || { echo "RPC is not Elysium"; exit 1; }
 PK=$(grep -E '^ELYSIUM_DEPLOYER_PK=' .env | cut -d= -f2-)
 [ -n "$PK" ] || { echo "ELYSIUM_DEPLOYER_PK not in .env"; exit 1; }
