@@ -5,6 +5,12 @@ start **(b)+B — multi-chain HyperIndex indexer**. Read `CLAUDE.md` first (buil
 
 ---
 
+## 0000. UPDATE 2026-12-11 14:05 UTC — HyperIndex 24h gate PASSED
+- 4663 stable 24h: p50 9 s / p99 18 s / max 20 s, 0 samples > 60 s, coverage 100%.
+- Old Ponder deployment removed (service + schema `cour13` kept for rollback); monitor lag
+  stopgap removed + monitor redeployed healthy. Details: docs/INDEXER_LAG.md top.
+- v8 port work is on branch `v8-port` (docs/V8_PORT_MAP.md); production cour.fun unchanged.
+
 ## 000. UPDATE 2026-12-11 — trading live, parity closed, Elysium researched
 **Rules (unchanged):** no domain moves, no mainnet Safe txs without the user. **Upgrade HyperSync to
 Starter BEFORE activating Elysium or any 2nd chain** — the Free quota (15k units/60 s, 1k/query ≈ 15
