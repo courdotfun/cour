@@ -1,6 +1,6 @@
 {
  "chainId": 99901,
- "note": "generated from script/config/elysium-pairs.json; ref = Hyperliquid reference for the keeper anchor (null = no reference: KNTQ, SPY, QQQ)",
+ "note": "ref = keeper anchor: mid/xyz = Hyperliquid price; pool = another Elysium pool of the same underlying (independent liquidity); null = no reference (KNTQ: deep $3.7M pool)",
  "usdc": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
  "assets": [
   "0xba876237b0f021a6c6d852d6c26e107997cc5e81",
@@ -66,7 +66,10 @@
    "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
    "quoteSymbol": "USDC",
    "assetIs0": true,
-   "ref": null
+   "ref": {
+    "kind": "pool",
+    "coin": "EQSPY"
+   }
   },
   {
    "symbol": "wQQQx",
@@ -76,7 +79,10 @@
    "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
    "quoteSymbol": "USDC",
    "assetIs0": true,
-   "ref": null
+   "ref": {
+    "kind": "pool",
+    "coin": "EQQQQ"
+   }
   },
   {
    "symbol": "EQQQQ",
@@ -86,7 +92,10 @@
    "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
    "quoteSymbol": "USDC",
    "assetIs0": true,
-   "ref": null
+   "ref": {
+    "kind": "pool",
+    "coin": "wQQQx"
+   }
   },
   {
    "symbol": "EQSPY",
@@ -96,7 +105,10 @@
    "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
    "quoteSymbol": "USDC",
    "assetIs0": true,
-   "ref": null
+   "ref": {
+    "kind": "pool",
+    "coin": "wSPYx"
+   }
   },
   {
    "symbol": "EQNVDA",

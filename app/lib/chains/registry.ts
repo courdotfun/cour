@@ -11,6 +11,8 @@
 // the network menu can show it honestly as "Coming soon", but it has no COUR contracts
 // and every action on it is blocked. Activating a chain = docs/MULTICHAIN.md.
 import deploymentJson from "../chain/deployment.json";
+import elyDeployJson from "../chain/deployment-99901.json";
+import elyPairsJson from "./elysium-pairs.json";
 
 export type Hex = `0x${string}`;
 
@@ -25,13 +27,10 @@ export interface CourContracts {
 }
 
 /** On-chain USD price source for a pair asset (read by /api/stocks + PriceReader). */
-export interface PriceSource {
-  kind: "v3-twap";
-  pool: Hex;
-  quote: "USDG" | "USDC" | "WETH";
-  quoteDecimals: number;
-  feeTier: number;
-}
+export type PriceSource =
+  | { kind: "v3-twap"; pool: Hex; quote: "USDG" | "USDC" | "WETH"; quoteDecimals: number; feeTier: number }
+  /** Elysium: v4 pool recorded by COURPriceReaderV4 (launch price); display reads the pool spot */
+  | { kind: "v4-recorded"; poolId: Hex; quote: "USDC" | "HYPE"; quoteDecimals: number; assetIs0: boolean; fee: number; tickSpacing: number; hooks: Hex };
 
 export interface PairAsset {
   symbol: string;
@@ -71,6 +70,25 @@ const d = deploymentJson as Record<string, any>;
 // through it: all app reads go via the same-origin proxy /api/rpc (server-side upstreams, paid keys
 // stay server-only). Never put a keyed URL here or in any NEXT_PUBLIC_* variable.
 const ROBINHOOD_RPC = "https://rpc.mainnet.chain.robinhood.com";
+
+type ElyDeploy = { factory?: Hex; feeVault?: Hex; hook?: Hex; router?: Hex; priceReader?: Hex; poolManager?: Hex; positionManager?: Hex; block?: number };
+const ELY = elyDeployJson as unknown as ElyDeploy;
+const ELY_NAMES: Record<string, string> = {
+  WHYPE: "HYPE (wrapped)", KNTQ: "Kinetiq", wNVDAx: "NVIDIA xStock", wSPYx: "S&P 500 xStock", wQQQx: "Nasdaq 100 xStock",
+  EQQQQ: "Nasdaq 100 (EQX)", EQSPY: "S&P 500 (EQX)", EQNVDA: "NVIDIA (EQX)", EQTSLA: "Tesla (EQX)", EQAAPL: "Apple (EQX)",
+  EQGOOG: "Alphabet (EQX)", EQMETA: "Meta (EQX)", EQMSFT: "Microsoft (EQX)", EQAMZN: "Amazon (EQX)", EQMU: "Micron (EQX)",
+  EQSPCX: "SpaceX (EQX)", EQANT: "Anthropic (EQX)",
+};
+type ElyRoute = { symbol: string; asset: Hex; decimals: number; poolId: Hex; quoteSymbol: "USDC" | "HYPE"; assetIs0: boolean; fee: number; tickSpacing: number; hooks: Hex };
+const ELY_PAIRS: PairAsset[] = (elyPairsJson as unknown as { routes: ElyRoute[] }).routes.map((r) => ({
+  symbol: r.symbol,
+  name: ELY_NAMES[r.symbol] ?? r.symbol,
+  address: r.asset.toLowerCase() as Hex,
+  decimals: r.decimals,
+  kind: "stock" as const,
+  launchable: !!ELY.factory,
+  price: { kind: "v4-recorded" as const, poolId: r.poolId, quote: r.quoteSymbol, quoteDecimals: r.quoteSymbol === "USDC" ? 6 : 18, assetIs0: r.assetIs0, fee: r.fee, tickSpacing: r.tickSpacing, hooks: r.hooks },
+}));
 
 export const CHAINS: readonly ChainConfig[] = [
   {
@@ -122,25 +140,18 @@ export const CHAINS: readonly ChainConfig[] = [
     id: 99901,
     key: "elysium",
     name: "Elysium",
-    tagline: "Coming soon",
-    active: false,
+    tagline: "HYPE, KNTQ and stock tokens",
+    // live as soon as lib/chain/deployment-99901.json holds the FINAL set (scripts/sync-elysium.mjs)
+    active: !!ELY.factory,
     nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
     rpcUrl: "https://rpc.elysium.kinetiq.xyz",
     explorer: { name: "Elysium Explorer", url: "https://elysium.kinetiq.xyz/explorer" },
-    contracts: null, // not deployed — see docs/ELYSIUM_DEPLOY_PLAN.md
-    // Only candidate with an on-chain USD price source (WHYPE/USDC v3 0.05%). Not launchable
-    // until deployed + allowlisted on Elysium's factory.
-    pairAssets: [
-      {
-        symbol: "WHYPE",
-        name: "Wrapped HYPE",
-        address: "0xba876237b0f021a6c6d852d6c26e107997cc5e81",
-        decimals: 18,
-        kind: "stock",
-        launchable: false,
-        price: { kind: "v3-twap", pool: "0xda1d723b149736fd1d33373d5596612070c9efbc", quote: "USDC", quoteDecimals: 6, feeTier: 500 },
-      },
-    ],
+    contracts: ELY.factory
+      ? { factory: ELY.factory, feeVault: ELY.feeVault!, hook: ELY.hook!, router: ELY.router!, priceReader: ELY.priceReader!, poolManager: ELY.poolManager!, positionManager: ELY.positionManager! }
+      : null,
+    // 17 pair assets (script/config/elysium-pairs.json): WHYPE, KNTQ, 3 xStocks, 12 EQX stocks.
+    // launchable mirrors the Factory's stockAllowed (activated by the owner in admin.html).
+    pairAssets: ELY_PAIRS,
     extra: {
       usdg: "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65", // USDC (USD-stable role)
       weth: "0xba876237b0f021a6c6d852d6c26e107997cc5e81", // WHYPE (wrapped-native role)
@@ -153,7 +164,13 @@ export const CHAINS: readonly ChainConfig[] = [
   },
 ];
 
-export const DEFAULT_CHAIN_ID = 4663;
+/** E1/E2 (2026-12-12): Elysium is the default and only network shown unless
+ *  NEXT_PUBLIC_ENABLE_ROBINHOOD=true. Falls back to Robinhood while the final Elysium set is not
+ *  deployed yet (lib/chain/deployment-99901.json empty). */
+export const ROBINHOOD_ENABLED = process.env.NEXT_PUBLIC_ENABLE_ROBINHOOD === "true" || !ELY.factory;
+export const DEFAULT_CHAIN_ID = ROBINHOOD_ENABLED ? 4663 : 99901;
+/** chains the UI may show (switcher, docs, footer): Robinhood hidden in Elysium mode */
+export const VISIBLE_CHAIN_IDS: number[] = ROBINHOOD_ENABLED ? [4663, 99901] : [99901];
 
 export function getChain(chainId: number): ChainConfig | undefined {
   return CHAINS.find((c) => c.id === chainId);

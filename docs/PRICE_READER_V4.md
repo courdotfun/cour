@@ -93,3 +93,19 @@ what that can do to a launch price; prices cross-check (EQNVDA $126.6 vs wNVDAx 
   pool buy; a 2,000-HYPE one-block pump of the real KNTQ pool makes `createToken` revert
   `PriceDeviation` and the stored sample is clamped (`elysium-v4-fork-test.log`).
 - Slither: 13 results, all expected patterns (`slither-price-reader-v4.txt`).
+
+
+## 8. Internal audit (pashov solidity-auditor, 12 agents in 3 batches, 2026-12-12) — outcome
+| Finding (agents) | Status |
+|---|---|
+| Unclamped first/restart sample sets the TWAP anchor (1,2,4,5,8) | **Fixed**: restart clamped to maxJump × elapsed intervals; first sample of every route recorded in the deploy broadcast |
+| `openRecording` lets anyone pump→record→unpump (1,2,4) | **Fixed**: removed; keepers/owner only |
+| JIT liquidity passes the depth gate in the launch tx (2,3,4) | **Fixed**: depth = min RECORDED liquidity over the window |
+| Deviation check vs live spot is movable in-tx (1,3,4) | **Fixed**: price only from recorded samples; spot is a revert-only guard (2×maxDev) |
+| setV4Route accepts any pool / orientation (6) | **Fixed**: takes the PoolKey, checks asset+quote, derives orientation |
+| V3 branch reads live liquidity (5,6,8) | **Fixed**: V3 routes removed |
+| setGuards over old samples; 3-hop depth off-by-one (8) | **Fixed** |
+| Sandwich of every keeper tx biases samples / slow ramp (5,6,7,8) | **Mitigated** (needs same-block ordering control around every keeper tx — Elysium sequencer is FCFS with a private mempool): span + newest-vs-mean guards; keeper **anchor** refuses samples > 5% off an independent price (Hyperliquid HYPE mid + HIP-3 `xyz` stock oracles for 12 assets; cross-pool EQSPY↔wSPYx, EQQQQ↔wQQQx); random jitter. KNTQ has no anchor (pool $3.7M deep) |
+| Narrow-range liquidity held over the window inflates `refLiquidityUsd` 400–2000× (9,10,11) | **Accepted / informational**: with `minRefLiqUsd = $5,000` (owner decision) the depth gate is nominal by design; protection against a held manipulated price is the recorded TWAP + clamp + span + keeper anchor (a pool held away from the market is not recorded → pair stale → launches revert) |
+| Spot guard griefing (move spot > 6% to block a launch) (3,9) | **Accepted**: revert-only, costs the attacker a held off-market price |
+| EQX dynamic-fee hooks control their pools' liquidity/trades (11) | **Accepted risk, documented**: third-party hooks; bounded by clamp/guards/anchor; owner can `setFrozen` or re-route |

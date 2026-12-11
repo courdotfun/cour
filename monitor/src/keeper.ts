@@ -34,7 +34,7 @@ const DEPTH_EVERY_MS = num('KEEPER_DEPTH_EVERY_MS', 600_000);
 if (!RPC || !PK || !READER) {
   throw new Error('keeper: set ELYSIUM_RPC_URL, KEEPER_PK and KEEPER_READER');
 }
-type PoolCfg = { symbol: string; asset: Hex; decimals: number; poolId: Hex; quote: Hex; quoteSymbol: string; assetIs0: boolean; ref: { kind: 'mid' | 'xyz'; coin: string } | null };
+type PoolCfg = { symbol: string; asset: Hex; decimals: number; poolId: Hex; quote: Hex; quoteSymbol: string; assetIs0: boolean; ref: { kind: 'mid' | 'xyz' | 'pool'; coin: string } | null };
 const cfgFile = JSON.parse(fs.readFileSync(new URL('../keeper-assets.json', import.meta.url), 'utf8')) as { assets: string[]; pools: PoolCfg[] };
 const assets: Hex[] = (env('KEEPER_ASSETS')?.split(',') ?? cfgFile.assets) as Hex[];
 const poolOf = new Map(cfgFile.pools.map((p) => [p.asset.toLowerCase(), p]));
@@ -125,8 +125,14 @@ async function tick(): Promise<void> {
         const keep: Hex[] = [];
         for (const a of due) {
           const p = poolOf.get(a.toLowerCase());
-          const ref = p?.ref ? refs.get(p.ref.coin) : undefined;
-          if (!p || !p.ref || !ref) { keep.push(a); continue; } // no reference for this asset
+          if (!p || !p.ref) { keep.push(a); continue; } // no reference for this asset
+          let ref: number | null | undefined = undefined;
+          if (p.ref.kind === 'pool') {
+            // cross-pool anchor: the same underlying in an independent Elysium pool
+            const other = cfgFile.pools.find((x) => x.symbol === p.ref!.coin);
+            ref = other ? await spotUsd(other, hype).catch(() => null) : null;
+          } else ref = refs.get(p.ref.coin);
+          if (!ref) { keep.push(a); continue; }
           const sp = await spotUsd(p, hype);
           if (sp == null) { keep.push(a); continue; }
           const devBps = Math.abs(sp / ref - 1) * 10_000;
