@@ -23,12 +23,17 @@ import { DEFAULT_CHAIN_ID } from "@/lib/chains/registry";
 
 export interface Session {
   address: string;
-  /** The network the wallet signed the SIWE message on. Actions on another chain need a new signature. */
+  /** The network the wallet signed the SIWE message on most recently (profile/follow use this). */
   chainId: number;
+  /** Every network this address approved with a signature during this session (7 days). */
+  chains: number[];
 }
 
+/** New session, or the same address approving one more network (keeps the earlier ones). */
 export async function createSession(address: string, chainId: number): Promise<void> {
-  const token = await new SignJWT({ address: address.toLowerCase(), chainId })
+  const prev = await getSession();
+  const chains = prev && prev.address === address.toLowerCase() ? [...new Set([...prev.chains, chainId])] : [chainId];
+  const token = await new SignJWT({ address: address.toLowerCase(), chainId, chains })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
@@ -44,7 +49,8 @@ export async function getSession(): Promise<Session | null> {
     const address = typeof payload.address === "string" ? payload.address : null;
     // Sessions issued before multi-chain had no chainId; verify enforced 4663 then.
     const chainId = typeof payload.chainId === "number" ? payload.chainId : DEFAULT_CHAIN_ID;
-    return address ? { address, chainId } : null;
+    const chains = Array.isArray(payload.chains) ? payload.chains.filter((x): x is number => typeof x === "number") : [chainId];
+    return address ? { address, chainId, chains } : null;
   } catch {
     return null;
   }

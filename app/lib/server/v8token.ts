@@ -24,6 +24,13 @@ export async function v8TokenDetail(address: string) {
       feeBps: d.raw.feeBps,
       pair: clean(pair, 16),
       graduated: d.ui.graduated,
+      // for the bridge's realtime fast path (eth_getLogs via /api/rpc): where the trades are
+      // emitted and how to price them before the indexer has them
+      curve: d.raw.curve.toLowerCase(),
+      stock: d.raw.stock.toLowerCase(),
+      stockDecimals: d.raw.stockDecimals,
+      poolId: d.raw.poolId ? d.raw.poolId.toLowerCase() : null,
+      stockUsd: d.raw.lastPriceUsd != null && d.raw.lastPriceStock > 0 ? d.raw.lastPriceUsd / d.raw.lastPriceStock : null,
       desc: d.description ? clean(d.description, 600) : "",
       trades: d.trades.slice(0, 30).map((t) => ({
         side: t.side,

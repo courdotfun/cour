@@ -2,7 +2,7 @@ import { SiweMessage } from "siwe";
 import { z } from "zod";
 import { takeNonce, createSession } from "@/lib/server/session";
 import { limitOr429 } from "@/lib/server/ratelimit";
-import { isActiveChainId } from "@/lib/chains/registry";
+import { getChain } from "@/lib/chains/registry";
 
 export const dynamic = "force-dynamic";
 
@@ -22,8 +22,12 @@ export async function POST(req: Request) {
     const msg = new SiweMessage(parsed.data.message);
     const res = await msg.verify({ signature: parsed.data.signature, nonce: expectedNonce });
     if (!res.success) return Response.json({ error: "verify_failed" }, { status: 401 });
-    // The session is bound to the network the user signed on; only live COUR chains.
-    if (!isActiveChainId(msg.chainId)) return Response.json({ error: "wrong_chain" }, { status: 401 });
+    // The approval is bound to the network the user signed on; only networks COUR knows
+    // (registry). On-chain actions are still gated to LIVE chains by lib/chain/guard.ts.
+    if (!getChain(msg.chainId)) return Response.json({ error: "wrong_chain" }, { status: 401 });
+    // Freshness: issued within the last 10 minutes (the nonce is single-use as well).
+    const issued = msg.issuedAt ? Date.parse(msg.issuedAt) : NaN;
+    if (!(Math.abs(Date.now() - issued) < 600_000)) return Response.json({ error: "stale" }, { status: 401 });
     // Domain binding: the message must be for this host (anti-phishing replay).
     const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
     if (host && msg.domain !== host) return Response.json({ error: "wrong_domain" }, { status: 401 });

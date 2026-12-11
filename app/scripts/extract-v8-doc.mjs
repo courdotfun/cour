@@ -1,4 +1,4 @@
-// Copy design/cour-v8.html into app/public/v8/doc.html VERBATIM, except for the named SEAMS
+// Copy design/cour-v9.html (v9 replaced v8 on 2026-12-11; docs/V9_CHANGES.md) into app/public/v8/doc.html VERBATIM, except for the named SEAMS
 // below (docs/V8_PORT_MAP.md). Each seam must match exactly once or the script fails, so a
 // v8 update can never silently drop a seam. Next serves this document (app/v8doc/route.ts);
 // only fake data is swapped for real data (public/v8/bridge.js + window.__V8DATA__).
@@ -9,9 +9,18 @@ import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
-const src = join(root, "..", "design", "cour-v8.html");
+const src = join(root, "..", "design", "cour-v9.html");
 const outDir = join(root, "public", "v8");
 let html = readFileSync(src, "utf8").replace(/\r\n/g, "\n"); // seams are written with LF
+// v9 was saved through a previewer that wrapped the real document in a second skeleton
+// (<!doctype html><html><head>…</head><body> … </body></html>). Strip that wrapper only.
+{
+  const start = html.indexOf("<!DOCTYPE html>");
+  const last = html.lastIndexOf("</html>");
+  const end = start > 0 ? html.lastIndexOf("</html>", last - 1) : last;
+  if (start < 0 || end < 0) { console.error("v9: real document not found"); process.exit(1); }
+  html = html.slice(start, end + "</html>".length);
+}
 
 /** [name, find, replace] — find is an exact string (or RegExp with a single match). */
 const SEAMS = [
@@ -51,7 +60,6 @@ const SEAMS = [
     `    if(!NEWS_POOL.length) list.innerHTML='<div class="news-empty" style="font:12px/1.5 var(--mono);color:var(--muted);padding:14px 2px">No live news yet. Headlines will appear here once a real news feed is connected.</div>';
     else for(var i=0;i<14;i++){ pushNews(false); }`],
   ["news-pool", /var NEWS_POOL=\[\n[\s\S]*?\n    \];/, `var NEWS_POOL=window.__V8BRIDGE__.news();`],
-  ["news-tick", `    setInterval(function(){ pushNews(true); },5000);`, `    if(NEWS_POOL.length) setInterval(function(){ pushNews(true); },5000);`],
   // ---- top movers: real stock prices + 24h change; no random jitter ----
   ["movers-data", /var data=\[\n      \{t:"NVDA",p:142\.30,c:8\.2\}[\s\S]*?\n    \];/, `var data=window.__V8BRIDGE__.movers();`],
   ["movers-jitter", `var i=Math.floor(Math.random()*data.length), d=data[i], dp=(Math.random()-0.5)*0.5;
@@ -61,7 +69,26 @@ const SEAMS = [
       var dp=nx&&d.p?(nx/d.p-1)*100:0; if(nx) d.p=nx; if(nc!=null) d.c=nc;`],
   // ---- wallet: v8's demo wallet starts EMPTY; v8's own adapter gets real bodies (bridge.wallet) ----
   ["w-demo-addr", `addr:'0x7Af3c91e0b2D5a64E8f1C3b9A0d4E6f8215c24b0',`, `addr:'',`],
-  ["w-demo-cash", `cash:{ETH:60/3200},   // ~$60 of ETH (at $3,200)`, `cash:{ETH:0},`],
+  ["w-demo-cash", /cash:\{ETH:60\/3200,HYPE:60\/35\}, +\/\/ ~\$60 of ETH[^\n]*/, `cash:{ETH:0,HYPE:0},`],
+  // ---- v9 Elysium: HYPE price/24h = real (WHYPE/USDC v3 pool on Elysium), balance via the bridge ----
+  ["hype-px", `var HYPE_PX=35;`, `var HYPE_PX=window.__V8BRIDGE__.hypeUsd();`],
+  ["hype-row", `bal:W.cash.HYPE||0,px:HYPE_PX,chg:2.1,`, `bal:W.cash.HYPE||0,px:window.__V8BRIDGE__.hypeUsd(),chg:null,`],
+  ["eth-row-chg", `bal:W.cash.ETH,px:ETH_PX,chg:1.2,`, `bal:W.cash.ETH,px:window.__V8BRIDGE__.nativeUsd(),chg:null,`],
+  // 24h change unknown (no fake number) → "—" in v9's own cell
+  ["wl-row-chg", `+'<div class="wl-num hide-m '+(up?'up':'down')+'">'+(up?'+':'')+a.chg.toFixed(1)+'%</div>'`,
+    `+(a.chg==null?'<div class="wl-num hide-m">\\u2014</div>':'<div class="wl-num hide-m '+(up?'up':'down')+'">'+(up?'+':'')+a.chg.toFixed(1)+'%</div>')`],
+  // ---- v9 network switcher: exact UI; default Robinhood until COUR is live on Elysium, then the
+  //      user's saved choice; a pick switches the wallet's chain + asks the approval signature ----
+  ["net-default", `var cur='elysium'; try{ var v=localStorage.getItem(KEY); if(NETS[v]) cur=v; }catch(e){}`,
+    `var cur=window.__V8BRIDGE__.defaultNet(); try{ var v=localStorage.getItem(KEY); if(NETS[v]&&window.__V8BRIDGE__.netSelectable(v)) cur=v; }catch(e){}`],
+  ["net-pick", `if(o){ cur=o.getAttribute('data-k'); try{ localStorage.setItem(KEY,cur); }catch(x){} apply(); close(); try{ if(window.wRefresh) wRefresh(); }catch(x){} return; }`,
+    `if(o){ cur=o.getAttribute('data-k'); try{ localStorage.setItem(KEY,cur); }catch(x){} apply(); close(); try{ if(window.wRefresh) wRefresh(); }catch(x){} window.__V8BRIDGE__.onNetChange(cur); return; }`],
+  // ---- v9 Oink packs: no pack contract yet → no demo inventory, no fake creator pack, Buy = Soon ----
+  ["packs-demo-inv", `INV.starter=2; INV.surge=1;`, `/* COUR: inventory comes from the pack contract once it ships (none yet) */`],
+  ["packs-fake-creator", /,\n      \{id:'crewdeg',name:"Hari's Degen Pack"[^\n]*\}/, ``],
+  ["packs-buy-soon", `<button class="oc-btn" data-buypack="'+p.id+'">Buy</button>`, `<button class="oc-btn" disabled>Soon</button>`],
+  ["packs-publish-soon", `      PACKS.push(pack); PACKBY[pack.id]=pack; INV[pack.id]=0;`,
+    `      err.textContent='Publishing packs is coming soon.'; void pack; return;`],
   ["w-demo-log", /log:\[\n      \{type:'in',title:'Received 5 NVDA'[\s\S]*?\n    \]\n  \};/, `log:[]\n  };`],
   ["eon-wallet", /var EON_WALLET=\{\n    connect:function\(via\)[\s\S]*?\n  \};\n  window\.EON_WALLET=EON_WALLET;/,
     `var EON_WALLET=window.__V8BRIDGE__.wallet;\n  window.EON_WALLET=EON_WALLET;`],
@@ -94,8 +121,6 @@ const SEAMS = [
     `function renderChart(burst){var host=document.getElementById("tkChart");if(!host)return;if(!_tkCandles||!_tkCandles.length){var _eh=_tkMode==="candle"?196+(_tkInd.vol?56:0)+(_tkInd.rsi?68:0):300;host.innerHTML='<svg viewBox="0 0 800 '+_eh+'" preserveAspectRatio="none" style="width:100%;height:'+_eh+'px;display:block;overflow:visible"></svg><div style="position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:var(--muted);font:500 13px var(--sans);pointer-events:none">No trades yet. The chart appears after the first trade.</div>';host.style.position='relative';return;}`],
   ["tok-trades-tab", `which==='holders'?tkGenHolders(_tkTok.tick,12):tkGenTrades(_tkTok.tick,12);`,
     `which==='holders'?window.__V8BRIDGE__.holdersHTML(_tkTok):window.__V8BRIDGE__.tradesHTML(_tkTok);`],
-  ["tok-sim-ticks", `    if(window._ctScript && _ctScript.tick===_tkTok.tick) return; // scripted launch drives this token\n`,
-    `    if(window._ctScript && _ctScript.tick===_tkTok.tick) return; // scripted launch drives this token\n    return; /* COUR: no simulated ticks — the chart moves only on real trades (bridge polls the indexer) */\n`],
   // ---- price engine: EON_PX = real prices only (no random walk, no catch-up simulation) ----
   ["px-init", `tokens.forEach(function(t){ EON_PX[t.tick]=parseFloat(t.mc)*(/K/i.test(t.mc)?1e3:1e6)/SUPPLY; });`,
     `tokens.forEach(function(t){ EON_PX[t.tick]=window.__V8BRIDGE__.tokenPx(t); });`],

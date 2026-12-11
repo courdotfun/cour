@@ -4,7 +4,7 @@ import { loadStocks } from "@/lib/server/stocks";
 import type { UiToken } from "@/lib/live/map";
 import { snapshotCandles } from "@/lib/server/stock";
 import { nativeUsd } from "@/lib/server/nativePrice";
-import { DEFAULT_CHAIN_ID, launchablePairAssets } from "@/lib/chains/registry";
+import { DEFAULT_CHAIN_ID, launchablePairAssets, getChain } from "@/lib/chains/registry";
 import { v8TokenDetail } from "@/lib/server/v8token";
 
 // Serves design/cour-v8.html (copied verbatim by scripts/extract-v8-doc.mjs → /v8/doc.html)
@@ -53,7 +53,8 @@ function initHash(path: string, tokens: ReturnType<typeof v8Token>[]): string {
 
 export async function GET(req: NextRequest) {
   const path = req.nextUrl.searchParams.get("p") ?? "/";
-  const [html, market, stocks, ethUsd] = await Promise.all([v8Doc(req.nextUrl.origin), loadMarket(), loadStocks(), nativeUsd(DEFAULT_CHAIN_ID)]);
+  const ely = getChain(99901);
+  const [html, market, stocks, ethUsd, hypeUsd] = await Promise.all([v8Doc(req.nextUrl.origin), loadMarket(), loadStocks(), nativeUsd(DEFAULT_CHAIN_ID), nativeUsd(99901)]);
   // real hourly closes (price snapshots) per stock, last 140 points — v8's EX.hist length
   const hist = await Promise.all(stocks.map(async (s) => (await snapshotCandles(s.token)).map((c) => c.c).slice(-140)));
   const seen = new Set<string>();
@@ -67,6 +68,12 @@ export async function GET(req: NextRequest) {
     tokens,
     stocks: stocks.map((s, i) => ({ sym: clean(s.sym), name: clean(s.name), token: s.token, priceUsd: s.priceUsd, chg24h: s.chg24h, chainId: s.chainId, hist: hist[i] })),
     nativeUsd: ethUsd,
+    // v9 network switcher: Elysium is selectable as a network (wallet + HYPE balance), but COUR
+    // itself is live there only once its contracts are deployed (registry active + contracts).
+    nets: {
+      robinhood: { chainId: DEFAULT_CHAIN_ID, live: true, poolManager: getChain(DEFAULT_CHAIN_ID)?.contracts?.poolManager ?? null },
+      elysium: { chainId: 99901, live: !!(ely?.active && ely.contracts), nativeUsd: hypeUsd },
+    },
     topUsers: market.topUsers.map((u) => ({ address: u.address.toLowerCase(), volumeUsd: u.volumeUsd, tradeCount: u.tradeCount, name: u.name ? clean(u.name) : null })),
     totalTokens: market.totalTokens,
     // launch pairs = pair assets the factory accepts on this chain (registry launchable)

@@ -12,6 +12,8 @@ import { createToken, randomSalt, uploadImageToIpfs, uploadMetadata, pinataConfi
 import { friendlyError } from "@/lib/ui/errors";
 import { explorerTxUrl, explorerAddressUrl, getChain, findPairAsset, DEFAULT_CHAIN_ID } from "@/lib/chains/registry";
 import { toRaw, fromRaw } from "@/lib/ui/format";
+import { approveConnection, getClientSession, signOut, siweSignIn } from "@/lib/auth-client";
+import { ensureChain, walletChainId } from "@/lib/chain/wallet";
 
 (window as unknown as { COURChain: unknown }).COURChain = {
   DEFAULT_CHAIN_ID,
@@ -22,4 +24,5 @@ import { toRaw, fromRaw } from "@/lib/ui/format";
   createToken, randomSalt, uploadImageToIpfs, uploadMetadata, pinataConfigured,
   friendlyError, explorerTxUrl, explorerAddressUrl, getChain, findPairAsset,
   toRaw, fromRaw,
+  approveConnection, getClientSession, signOut, siweSignIn, ensureChain, walletChainId,
 };
