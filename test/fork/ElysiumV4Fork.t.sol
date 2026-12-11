@@ -192,6 +192,18 @@ contract ElysiumV4ForkTest is Test {
         assertLe(moved, 100, "clamped");
     }
 
+    /// keeper cost: gas of ONE recordMany(all 17 assets) once they are due (steady state)
+    function test_keeper_recordMany_gas() public {
+        if (!on) return;
+        _keep(1920);
+        _tick(120);
+        vm.prank(keeper);
+        uint256 g0 = gasleft();
+        o.reader.recordMany(assets);
+        uint256 used = g0 - gasleft();
+        emit log_named_uint("recordMany gas (17 assets, steady state)", used);
+    }
+
     function _route(address a) internal view returns (bytes32 poolId, address quote, bool assetIs0, bool frozen) {
         (COURPriceReaderV4.Src src, bool is0, bool fr, address q,, bytes32 id) = o.reader.routeOf(a);
         require(src == COURPriceReaderV4.Src.V4, "not v4");
