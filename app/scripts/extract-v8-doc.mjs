@@ -192,6 +192,47 @@ const SEAMS = [
       });
     };
     document.getElementById('ctView').onclick`],
+  // ---- footer (owner request 2026-12-11; v9 has none): 4 columns in v9's own tokens/type ----
+  ["footer", `\n</main>\n`, `\n<footer class="cf" id="courFoot">
+  <div class="cf-cols">
+    <div class="cf-col"><b>COUR</b>
+      <a href="/" data-cfv="home">Explore</a><a href="/create" data-cfv="create">Launch a token</a><a href="/" data-cfswap>Swap</a><a href="/profile" data-cfv="profile">Portfolio</a><a href="/docs/fees">Fees</a><a href="/docs/holder-rewards#buyback">Buyback</a></div>
+    <div class="cf-col"><b>Products</b>
+      <a href="/docs/how-cour-works">COUR tokens</a><a href="/docs/stock-tokens">Stock tokens</a><a href="/pools" data-cfv="pools">Earn / Pools</a></div>
+    <div class="cf-col"><b>Learn</b>
+      <a href="/docs/how-cour-works">How COUR works</a><a href="/docs/robinhood-chain">Getting on Robinhood Chain</a><a href="/docs/elysium">Getting on Elysium</a><a href="/docs/launching">Launching a token</a><a href="/docs/fees">Fees explained</a><a href="/docs/holder-rewards">Holder rewards</a><a href="/docs/cour">$COUR</a></div>
+    <div class="cf-col"><b>Build</b>
+      <a href="/docs/api">Public API</a><a href="/docs/contracts">Contracts</a><a href="/docs/keeper">Run a keeper</a><span class="cf-soon">Builder programme <i>Soon</i></span></div>
+  </div>
+  <div class="cf-bar"><span>COUR · Uniswap v4 · LP burned at graduation</span><span>© 2026 COUR</span><span class="cf-social" id="cfSocial"></span></div>
+  <p class="cf-note">Trading tokens is risky and you can lose what you put in. Stock tokens are not shares: price exposure only, no ownership, dividends or voting rights. Nothing here is financial advice.</p>
+</footer>
+<style id="cour-foot-css">
+.cf{margin:56px auto 0;max-width:1240px;padding:28px 24px 120px;border-top:1px solid var(--border);color:var(--muted);font:500 13.5px/1.5 var(--sans)}
+.cf-cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.cf-col{display:flex;flex-direction:column;gap:9px;min-width:0}
+.cf-col b{color:var(--text);font:800 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}
+.cf a{color:var(--muted);text-decoration:none;transition:color .15s}.cf a:hover{color:var(--lime)}
+.cf-soon i{font-style:normal;font:700 10px var(--mono);color:var(--lime);border:1px solid var(--lime);border-radius:999px;padding:1px 7px;margin-left:6px}
+.cf-bar{display:flex;flex-wrap:wrap;gap:10px 22px;justify-content:space-between;margin-top:28px;padding-top:16px;border-top:1px dashed var(--border);font:600 12px var(--mono)}
+.cf-social{display:flex;gap:14px}
+.cf-note{margin:14px 0 0;font-size:11.5px;opacity:.8;max-width:760px}
+body.theme-light .cf a:hover{color:var(--text);text-decoration:underline}
+body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
+@media(max-width:820px){.cf{padding:24px 18px calc(120px + env(safe-area-inset-bottom))}.cf-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 16px}}
+</style>
+<script id="cour-foot-js">
+(function(){
+  var S=(window.__V8DATA__&&window.__V8DATA__.social)||{}, h=document.getElementById('cfSocial');
+  if(h){ if(S.x) h.innerHTML+='<a href="'+S.x+'" target="_blank" rel="noopener">X</a>'; if(S.discord) h.innerHTML+='<a href="'+S.discord+'" target="_blank" rel="noopener">Discord</a>'; }
+  document.addEventListener('click',function(e){
+    var a=e.target.closest&&e.target.closest('#courFoot a'); if(!a) return;
+    if(a.hasAttribute('data-cfswap')&&window.openWModal){ e.preventDefault(); openWModal('swap'); return; }
+    var v=a.getAttribute('data-cfv'); if(v&&window.showView){ e.preventDefault(); showView(v); scrollTo(0,0); }
+  });
+})();
+</script>
+</main>\n`],
   // forbidden claims (docs/V8_PORT_MAP.md "Copy changes")
   ["stock-backing-stat", `['Type','Stock token'],['Backing','1:1 share'],`, `['Type','Stock token'],`],
   ["stock-desc", `is a tokenized debt security on '+courNet()+'. It tracks the price of the stock 1:1. It is not a share: no ownership`,

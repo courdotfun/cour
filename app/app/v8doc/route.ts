@@ -79,6 +79,11 @@ export async function GET(req: NextRequest) {
     // launch pairs = pair assets the factory accepts on this chain (registry launchable)
     pairs: launchablePairAssets(DEFAULT_CHAIN_ID).map((a) => ({ symbol: a.symbol, address: a.address, decimals: a.decimals })),
     token,
+    // official social links (footer) — only shown when set; never guessed
+    social: {
+      x: /^https:\/\/(x|twitter)\.com\/\w+$/.test(process.env.COUR_X_URL ?? "") ? process.env.COUR_X_URL : null,
+      discord: /^https:\/\/discord\.(gg|com)\/[\w/]+$/.test(process.env.COUR_DISCORD_URL ?? "") ? process.env.COUR_DISCORD_URL : null,
+    },
     at: Date.now(),
   };
   const hash = initHash(path, tokens);
