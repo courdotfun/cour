@@ -4,6 +4,7 @@ import { jwtVerify } from "jose";
 import { takeNonce, createSession } from "@/lib/server/session";
 import { limitOr429 } from "@/lib/server/ratelimit";
 import { getChain } from "@/lib/chains/registry";
+import { consumeNonce } from "@/lib/server/nonces";
 
 export const dynamic = "force-dynamic";
 
@@ -20,19 +21,14 @@ function allowedHost(host: string): boolean {
   );
 }
 
-// nonces accepted through the body token (cookie-less WebViews): single-use per instance
-const usedTokenNonces = new Map<string, number>();
-
+// nonces accepted through the body token (cookie-less WebViews). Single use is enforced for
+// BOTH paths after the signature checks out: consumeNonce() (Postgres app.used_nonces).
 async function nonceFromToken(token: string | undefined): Promise<string | null> {
   const s = process.env.SESSION_SECRET;
   if (!token || !s || s.length < 16) return null;
   try {
     const { payload } = await jwtVerify(token, new TextEncoder().encode(s)); // checks exp (5 min)
     if (payload.k !== "siwe-nonce" || typeof payload.n !== "string") return null;
-    const now = Date.now();
-    for (const [k, t] of usedTokenNonces) if (now - t > 600_000) usedTokenNonces.delete(k);
-    if (usedTokenNonces.has(payload.n)) return null;
-    usedTokenNonces.set(payload.n, now);
     return payload.n;
   } catch {
     return null;
@@ -80,6 +76,13 @@ export async function POST(req: Request) {
     if (!res.success) {
       console.warn("[auth] verify: signature check failed", res.error?.type);
       return Response.json({ error: "verify_failed" }, { status: 401 });
+    }
+    // anti-replay: the nonce is spent now; a second verify with it (replayed token, or replayed
+    // cookie + signature) is refused even on another serverless instance
+    const used = await consumeNonce(expectedNonce);
+    if (used !== "ok") {
+      console.warn("[auth] verify: nonce", used === "replay" ? "already used (replay)" : "store unavailable");
+      return Response.json({ error: used === "replay" ? "nonce_used" : "try_again" }, { status: used === "replay" ? 401 : 503 });
     }
     await createSession(msg.address, msg.chainId);
     console.info("[auth] verify ok", { chainId: msg.chainId, via: cookieNonce ? "cookie" : "token" });

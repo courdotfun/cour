@@ -94,3 +94,17 @@ export const stockSnapshots = app.table(
 export type Profile = typeof profiles.$inferSelect;
 export type TokenUpdate = typeof tokenUpdates.$inferSelect;
 export type StockSnapshot = typeof stockSnapshots.$inferSelect;
+
+// SIWE anti-replay (2026-12-12, owner-approved): every nonce that completed a successful
+// /api/auth/verify is recorded once. A second verify with the same nonce (replayed body token
+// or replayed cookie + signature) hits the primary key and is refused. Rows expire after the
+// nonce's own lifetime (5 min token / cookie) + margin; lib/server/nonces.ts deletes them.
+export const usedNonces = app.table(
+  "used_nonces",
+  {
+    nonce: text("nonce").primaryKey(),
+    usedAt: timestamp("used_at", { withTimezone: true }).defaultNow().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => ({ expiresIdx: index("used_nonces_expires_idx").on(t.expiresAt) }),
+);
