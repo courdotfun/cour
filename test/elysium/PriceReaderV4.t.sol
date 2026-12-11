@@ -15,7 +15,14 @@ import { PoolModifyLiquidityTest } from "v4-core/test/PoolModifyLiquidityTest.so
 import { PoolSwapTest } from "v4-core/test/PoolSwapTest.sol";
 import { FixedPointMathLib } from "solady/utils/FixedPointMathLib.sol";
 
-import { COURPriceReaderV4 } from "../../src/elysium/COURPriceReaderV4.sol";
+import { COURPriceReaderV4, ICOURPriceSource } from "../../src/elysium/COURPriceReaderV4.sol";
+
+contract MockSource is ICOURPriceSource {
+    mapping(address => uint256) public px;
+    mapping(address => uint256) public at;
+    function set(address a, uint256 p, uint256 t) external { px[a] = p; at[a] = t; }
+    function priceUsdX18(address a) external view returns (uint256, uint256) { return (px[a], at[a]); }
+}
 import { MockERC20 } from "../mocks/MockERC20.sol";
 
 /// @notice PriceReaderV4 on a REAL v4 PoolManager, Elysium-shaped: native HYPE (address(0)) as
@@ -253,6 +260,54 @@ contract PriceReaderV4Test is Test {
             assertGe(m, lo - 100);
             assertLe(m, hi + 100);
         } catch { } // deviation guard may refuse — that is the fail-closed outcome
+    }
+
+
+    // ------------------------------------------------------------- external source (HyperCore adapter slot)
+
+    function _ext() internal returns (MockSource src) {
+        src = new MockSource();
+        vm.prank(owner);
+        pr.setExternalSource(address(whype), address(src));
+    }
+
+    function test_external_fresh_price_used_and_no_keeper_needed() public {
+        MockSource src = _ext();
+        src.set(address(whype), 25.1e18, clock);
+        (uint256 p, uint8 s) = pr.stockUsd(address(whype));
+        assertEq(p, 25.1e18);
+        assertEq(s, 4);
+        assertFalse(pr.due(address(whype)), "no recording for EXTERNAL");
+        vm.prank(keeper);
+        vm.expectRevert(COURPriceReaderV4.NotConfigured.selector);
+        pr.record(address(whype));
+    }
+
+    function test_external_stale_reverts() public {
+        MockSource src = _ext();
+        src.set(address(whype), 25e18, clock);
+        _tick(301);
+        vm.expectRevert(COURPriceReaderV4.PriceStale.selector);
+        pr.stockUsd(address(whype));
+        src.set(address(whype), 25e18, clock + 10); // future timestamp is refused too
+        vm.expectRevert(COURPriceReaderV4.PriceStale.selector);
+        pr.stockUsd(address(whype));
+    }
+
+    function test_external_deviation_vs_pool_reverts() public {
+        MockSource src = _ext();
+        src.set(address(whype), 27e18, clock); // +8% vs the pool's $25
+        vm.expectRevert(COURPriceReaderV4.PriceDeviation.selector);
+        pr.stockUsd(address(whype));
+    }
+
+    function test_external_hype_leg_prices_the_stock() public {
+        MockSource src = _ext();
+        _recordFor(1860); // stock still uses its recorded v4 route
+        src.set(address(whype), 25e18, clock);
+        (uint256 s,) = pr.stockUsd(address(stock));
+        assertTrue(_near(s, 100e18, 10), "stock = 4 HYPE x external $25");
+        assertTrue(_near(pr.refLiquidityUsd(address(whype)), 50_000, 50), "depth still from the v4 pool");
     }
 
     receive() external payable { }

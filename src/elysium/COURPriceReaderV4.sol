@@ -14,6 +14,12 @@ import { PoolId } from "v4-core/types/PoolId.sol";
 import { StateLibrary } from "v4-core/libraries/StateLibrary.sol";
 import { TickMath } from "v4-core/libraries/TickMath.sol";
 
+/// @notice Pluggable USD price source (e.g. an adapter over Elysium's HyperCore read precompile once
+///         it is live). Returns USD per WHOLE asset ×1e18 and the source's own update timestamp.
+interface ICOURPriceSource {
+    function priceUsdX18(address asset) external view returns (uint256 priceX18, uint256 updatedAt);
+}
+
 /// @title COURPriceReaderV4 (Elysium)
 /// @notice Drop-in `ICOURPriceReader` for chains where pair assets trade on Uniswap **v4** (which has
 ///         no built-in TWAP) — Elysium (99901) has no external oracle either. Same interface as the
@@ -57,11 +63,13 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
     event FrozenSet(address indexed asset, bool frozen);
     event KeeperSet(address indexed keeper, bool allowed);
     event OpenRecordingSet(bool open);
+    event ExternalSourceSet(address indexed asset, address source);
 
     enum Src {
         NONE,
         V3,
-        V4
+        V4,
+        EXTERNAL // price from an ICOURPriceSource; the asset's v4 pool stays for depth + cross-check
     }
 
     struct Route {
@@ -69,7 +77,7 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         bool assetIs0; // V4: asset is currency0 of the pool
         bool frozen;
         address quote; // USD stable, native (address(0) on v4 / wrapped on v3) or another configured asset
-        address pool; // V3 pool
+        address pool; // V3 pool, or the ICOURPriceSource for EXTERNAL
         bytes32 poolId; // V4 pool id
     }
 
@@ -164,6 +172,18 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         emit GuardsSet(asset, g.window, g.minInterval, g.maxStale, g.maxDevBps, g.maxJumpTicks);
     }
 
+    /// @notice Switch a configured v4 asset to an external source (no keeper needed for it). The v4
+    ///         pool, quote and guards stay: `maxStale` bounds the source's age and `maxDevBps` bounds
+    ///         |source − v4 spot|. Return to the recorder with `setV4Route`.
+    function setExternalSource(address asset, address source) external onlyOwner {
+        Route storage r = routeOf[asset];
+        if (source == address(0)) revert ZeroAddress();
+        if (r.src != Src.V4 && r.src != Src.EXTERNAL) revert NotConfigured();
+        r.src = Src.EXTERNAL;
+        r.pool = source;
+        emit ExternalSourceSet(asset, source);
+    }
+
     function setGuards(address asset, Guards calldata g) external onlyOwner {
         _checkGuards(g);
         guardsOf[asset] = g;
@@ -248,12 +268,9 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
     /// @inheritdoc ICOURPriceReader
     /// @return priceX18 USD per WHOLE asset ×1e18. source: 1 = v3 TWAP, 3 = v4 recorded TWAP.
     function stockUsd(address asset) public view returns (uint256 priceX18, uint8 source) {
-        Route memory r = routeOf[asset];
-        if (r.src == Src.NONE) revert NotConfigured();
-        uint256 oneWhole = 10 ** uint256(IERC20Metadata(asset).decimals());
-        (uint256 inQuote, address q) = _quoteOf(asset, r, oneWhole); // raw quote units for one whole asset
-        priceX18 = _toUsdX18(q, inQuote, 1);
-        source = r.src == Src.V3 ? 1 : 3;
+        priceX18 = _usdPerWholeX18(asset, 1);
+        Src s = routeOf[asset].src;
+        source = s == Src.V3 ? 1 : (s == Src.V4 ? 3 : 4);
         if (priceX18 == 0) revert TwapNotReady();
     }
 
@@ -264,7 +281,7 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         uint256 quoteReserve;
         if (r.src == Src.V3) {
             quoteReserve = _v3InRangeReserve(r.pool, r.quote);
-        } else {
+        } else { // V4 or EXTERNAL: the asset's v4 pool
             uint128 l = poolManager.getLiquidity(PoolId.wrap(r.poolId));
             (uint160 sqrtP,,,) = poolManager.getSlot0(PoolId.wrap(r.poolId));
             if (l == 0 || sqrtP == 0) return 0;
@@ -328,10 +345,31 @@ contract COURPriceReaderV4 is ICOURPriceReader, Ownable2Step {
         if (depth > 3) revert RouteTooDeep();
         if (token == usd) return (amount * Constants.PRICE_PRECISION) / (10 ** uint256(usdDecimals));
         if (token == address(0)) token = wrappedNative; // native HYPE legs are valued as WHYPE
-        Route memory r = routeOf[token];
+        uint256 perWhole = _usdPerWholeX18(token, depth);
+        return FixedPointMathLib.fullMulDiv(amount, perWhole, 10 ** uint256(IERC20Metadata(token).decimals()));
+    }
+
+    /// @dev USD ×1e18 for ONE WHOLE `asset`, following its route (all guards apply).
+    function _usdPerWholeX18(address asset, uint256 depth) internal view returns (uint256) {
+        if (depth > 3) revert RouteTooDeep();
+        Route memory r = routeOf[asset];
         if (r.src == Src.NONE) revert NotConfigured();
-        (uint256 inQuote, address q) = _quoteOf(token, r, amount);
-        return _toUsdX18(q, inQuote, depth + 1);
+        if (r.frozen) revert Frozen();
+        uint256 oneWhole = 10 ** uint256(IERC20Metadata(asset).decimals());
+        if (r.src != Src.EXTERNAL) {
+            (uint256 inQuote, address q) = _quoteOf(asset, r, oneWhole);
+            return _toUsdX18(q, inQuote, depth + 1);
+        }
+        Guards memory g = guardsOf[asset];
+        (uint256 p, uint256 updatedAt) = ICOURPriceSource(r.pool).priceUsdX18(asset);
+        if (p == 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > g.maxStale) revert PriceStale();
+        // cross-check against the v4 pool spot (valued through the quote route)
+        int24 spot = _spotTick(r.poolId);
+        (address b, address qq) = r.assetIs0 ? (address(1), address(2)) : (address(2), address(1));
+        uint256 spotUsd = _toUsdX18(r.quote, V3Oracle.getQuoteAtTick(spot, oneWhole, b, qq), depth + 1);
+        uint256 diff = p > spotUsd ? p - spotUsd : spotUsd - p;
+        if (diff * 10_000 > uint256(g.maxDevBps) * p) revert PriceDeviation();
+        return p;
     }
 
     function _spotTick(bytes32 poolId) internal view returns (int24 tick) {

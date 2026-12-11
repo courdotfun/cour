@@ -48,3 +48,5 @@ docs/lighthouse/
 
 .vercel
 .env*
+.solidity-auditor/
+.audit-*/
