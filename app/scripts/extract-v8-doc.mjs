@@ -96,9 +96,20 @@ const SEAMS = [
   ["connect-catch", `        if(W.pending){ var f=W.pending; W.pending=null; setTimeout(f,150); }
       });`, `        if(W.pending){ var f=W.pending; W.pending=null; setTimeout(f,150); }
       }).catch(function(e){
+        // failure: spinner STOPS, the error replaces the hint, then "Try again" / "Use another wallet"
+        var wt=document.getElementById('cwWait'), sp=wt.querySelector('.cw-spin'), hint=wt.querySelector('span');
+        if(sp) sp.style.display='none';
         document.getElementById('cwWaitT').textContent=window.__V8BRIDGE__.friendly(e,'Connecting');
-        setTimeout(function(){ document.getElementById('cwWait').classList.remove('on'); document.getElementById('cwList').style.display=''; },2200);
+        if(hint) hint.textContent='';
+        var acts=document.getElementById('cwFailActs'); if(!acts){ acts=document.createElement('div'); acts.id='cwFailActs'; acts.style.cssText='display:flex;flex-direction:column;gap:10px;width:100%;max-width:280px'; wt.appendChild(acts); }
+        acts.innerHTML='<button type="button" class="btn-connect" style="width:100%" data-cwretry>Try again</button><button type="button" style="background:none;border:0;color:var(--muted);font:600 13.5px var(--sans);cursor:pointer;text-decoration:underline" data-cwother>Use another wallet</button>';
+        acts.querySelector('[data-cwretry]').onclick=function(){ b.click(); };
+        acts.querySelector('[data-cwother]').onclick=function(){ wt.classList.remove('on'); document.getElementById('cwList').style.display=''; };
       });`],
+  // every new attempt / reopen starts clean: spinner on, hint back, failure buttons gone
+  ["connect-reset", `      document.getElementById('cwWaitT').textContent=via==='Smart wallet'?'Signing you in…':'Connecting to '+via+'…';`,
+    `      document.getElementById('cwWaitT').textContent=via==='Smart wallet'?'Signing you in…':'Connecting to '+via+'…';
+      (function(){ var wt=document.getElementById('cwWait'), sp=wt.querySelector('.cw-spin'), hint=wt.querySelector('span'), a=document.getElementById('cwFailActs'); if(sp) sp.style.display=''; if(hint) hint.textContent='Approve the request in your wallet, then sign the free approval'; if(a) a.remove(); })();`],
   // ---- token page: real price / stats / about / candles / trades / holders ----
   ["tok-price", `var up=t.chg>=0, mcNum=parseFloat(t.mc)*1e6, price=mcNum/1e9; _tkPrice=price;
     var holders=Math.floor(600+Math.random()*8000);

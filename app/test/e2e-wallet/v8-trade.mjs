@@ -25,17 +25,25 @@ const erc20 = parseAbi(["function balanceOf(address) view returns (uint256)"]);
 const bal = (t) => pc.readContract({ address: t, abi: erc20, functionName: "balanceOf", args: [me.address] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [], errors = [], signed = [];
+let rejectNextSign = false;
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const assert = (c, m) => { if (!c) throw new Error("assert: " + m); };
 let page;
 
 async function walletRpc(method, params) {
   switch (method) {
-    case "eth_requestAccounts": case "eth_accounts": return [me.address];
+    // like Bitget / Trust on iOS: accounts come back LOWERCASE (the SIWE bug of 2026-12-11)
+    case "eth_requestAccounts": case "eth_accounts": return [me.address.toLowerCase()];
     case "eth_chainId": return "0x1237";
     case "net_version": return "4663";
     case "wallet_switchEthereumChain": case "wallet_addEthereumChain": return null;
-    case "personal_sign": { const [m] = params; const txt = isHex(m) ? hexToString(m) : m; signed.push(txt); return me.signMessage({ message: txt }); }
+    case "personal_sign": {
+      const [m, a] = params;
+      if (rejectNextSign) { rejectNextSign = false; return { __err: true, code: 4001, message: "User rejected the request." }; }
+      if (!isHex(m)) throw new Error("e2e wallet expects a 0x-hex UTF-8 message"); // what we send now
+      if (String(a).toLowerCase() !== me.address.toLowerCase()) throw new Error("personal_sign param order must be [message, address]");
+      const txt = hexToString(m); signed.push(txt); return me.signMessage({ message: txt });
+    }
     case "eth_sendTransaction": { const tx = params[0]; return wc.sendTransaction({ to: tx.to, data: tx.data, value: tx.value ? BigInt(tx.value) : undefined, gas: tx.gas ? BigInt(tx.gas) : undefined }); }
     default: return pc.request({ method, params });
   }
@@ -80,8 +88,13 @@ async function order({ side, pay, amount }) {
 
 (async () => {
   mkdirSync("test/e2e-wallet/out", { recursive: true });
-  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || "chrome" });
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  // BROWSER=webkit → Playwright WebKit (closest to iOS Safari / WKWebView in Bitget, Trust, MetaMask)
+  const { webkit } = require("@playwright/test");
+  const browser = process.env.BROWSER === "webkit"
+    ? await webkit.launch()
+    : await chromium.launch({ channel: process.env.BROWSER_CHANNEL || "chrome" });
+  const { devices } = require("@playwright/test");
+  const ctx = await browser.newContext(process.env.BROWSER === "webkit" && process.env.PHONE ? { ...devices["iPhone 14"] } : { viewport: { width: 1440, height: 1000 } });
   await ctx.exposeFunction("__courWallet", async (m, p) => { try { return await walletRpc(m, p); } catch (e) { return { __err: true, code: e?.code ?? -32603, message: String(e?.shortMessage ?? e?.message ?? e) }; } });
   await ctx.addInitScript(INJECT);
   // no real IPFS pins from tests: /api/upload answers with a test CID
@@ -103,9 +116,18 @@ async function order({ side, pay, amount }) {
       await page.click("#lgOv .lg-btn:not(.ghost)");
       await page.waitForSelector("#lgOv.show", { state: "detached", timeout: 5000 }).catch(() => {});
     });
-    await step("connect (v9 modal → MetaMask → EIP-4361 approval signature → 7-day session)", async () => {
+    await step("connect: user cancels the signature → clear message, spinner stops, Try again / Use another wallet", async () => {
+      rejectNextSign = true;
       await page.click("header .btn-connect");
       await page.click('#cwList .cw-opt[data-w="MetaMask"]');
+      await page.waitForSelector("#cwFailActs [data-cwretry]", { timeout: 15_000 });
+      const t = await page.textContent("#cwWaitT");
+      assert(/You cancelled the signature/.test(t ?? ""), "message: " + t);
+      assert(await page.$eval("#cwWait .cw-spin", (e) => getComputedStyle(e).display === "none"), "spinner still visible with the error");
+      assert(await page.isVisible("#cwFailActs [data-cwother]"), "no 'Use another wallet'");
+    });
+    await step("connect (Try again → EIP-4361 approval signature → 7-day session)", async () => {
+      await page.click("#cwFailActs [data-cwretry]");
       await page.waitForSelector("header .w-chip", { timeout: 15_000 });
       await page.waitForFunction(() => window.EON_W && window.EON_W.cash.ETH > 0, null, { timeout: 20_000 });
       const me2 = await page.evaluate(() => fetch("/api/auth/me").then((r) => r.json()));

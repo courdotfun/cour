@@ -61,7 +61,7 @@ export async function clearSession(): Promise<void> {
 }
 
 export async function setNonce(nonce: string): Promise<void> {
-  (await cookies()).set(NONCE_COOKIE, nonce, { ...base, maxAge: 600 });
+  (await cookies()).set(NONCE_COOKIE, nonce, { ...base, maxAge: 300 });
 }
 
 /** Read and consume (single-use) the SIWE nonce cookie. */

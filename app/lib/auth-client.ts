@@ -11,6 +11,7 @@
 // siwe is lazy-imported to keep it off the initial bundle.
 import { connect, ensureChain, getWallet, onIdentityChange } from "./chain/wallet";
 import { DEFAULT_CHAIN_ID, requireChain } from "./chains/registry";
+import { getAddress, toHex } from "viem";
 
 export interface ClientSession {
   address: string;
@@ -64,14 +65,27 @@ export async function siweSignIn(chainId: number = DEFAULT_CHAIN_ID): Promise<st
   }
 }
 
+/** A wallet error the UI can explain. code 4001 = the user rejected it in the wallet. */
+export class SignError extends Error {
+  constructor(message: string, public code?: number, public step?: string) {
+    super(message);
+  }
+}
+const rejected = (e: any) => e?.code === 4001 || /reject|denied|cancel/i.test(String(e?.message ?? e));
+
 async function signIn(chainId: number): Promise<string> {
   const chain = requireChain(chainId);
-  const { provider, address } = await walletProvider();
+  const { provider, address: raw } = await walletProvider();
+  const address = getAddress(raw); // EIP-55 — siwe throws on lowercase (Bitget/Trust return lowercase)
+  // the message's chain = the wallet's ACTIVE chain: switch first, then re-read it
   await ensureChain(chain.id);
+  const live = Number(await provider.request({ method: "eth_chainId" }));
+  if (live !== chain.id) throw new SignError(`Switch your wallet to ${chain.name} and try again.`, undefined, "chain");
   const { SiweMessage } = await import("siwe");
-  const nonceRes = await fetch("/api/auth/nonce", { cache: "no-store" });
-  const { nonce } = await nonceRes.json();
-  // EIP-4361: domain, address, chain, nonce and time are all part of the signed text.
+  const nonceRes = await fetch("/api/auth/nonce", { cache: "no-store", credentials: "same-origin" });
+  if (!nonceRes.ok) throw new SignError("Couldn't start the approval. Please try again.", undefined, "nonce");
+  const { nonce, token } = (await nonceRes.json()) as { nonce: string; token?: string };
+  // EIP-4361: domain + uri = THIS page's origin (cour.fun, www, or the preview host)
   const now = new Date();
   const message = new SiweMessage({
     domain: window.location.host,
@@ -84,13 +98,30 @@ async function signIn(chainId: number): Promise<string> {
     issuedAt: now.toISOString(),
     expirationTime: new Date(now.getTime() + 7 * 86400_000).toISOString(),
   }).prepareMessage();
-  const signature: string = await provider.request({ method: "personal_sign", params: [message, address] });
+  // personal_sign [message, address]; message as 0x-hex UTF-8 (what most wallets expect), and
+  // a plain-string retry for wallets that refuse hex. A user rejection is never retried.
+  let signature: string;
+  try {
+    signature = await provider.request({ method: "personal_sign", params: [toHex(message), address] });
+  } catch (e: any) {
+    if (rejected(e)) throw new SignError("You cancelled the signature.", 4001, "sign");
+    try {
+      signature = await provider.request({ method: "personal_sign", params: [message, address] });
+    } catch (e2: any) {
+      if (rejected(e2)) throw new SignError("You cancelled the signature.", 4001, "sign");
+      throw new SignError("Your wallet couldn't sign the approval. Try again or use another wallet.", e2?.code, "sign");
+    }
+  }
   const verify = await fetch("/api/auth/verify", {
     method: "POST",
+    credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ message, signature }),
+    body: JSON.stringify({ message, signature, token }),
   });
-  if (!verify.ok) throw new Error("Sign-in failed");
+  if (!verify.ok) {
+    const why = await verify.json().catch(() => ({}));
+    throw new SignError("The approval couldn't be checked (" + (why.error || verify.status) + "). Please try again.", undefined, "verify");
+  }
   const j = await verify.json();
   const prev = cached && cached.address === String(j.address).toLowerCase() ? cached.chains : [];
   setCached({ address: String(j.address).toLowerCase(), chainId: Number(j.chainId), chains: [...new Set([...prev, Number(j.chainId)])] });

@@ -118,12 +118,26 @@
     if (e && e.friendly) return e.message;
     var m = String((e && (e.shortMessage || e.message)) || e || "");
     try { console.error("[cour] " + what, e); } catch (x) {}
-    if (e && e.sign) return (e.code === 4001 || /reject|denied|cancel/i.test(m)) ? "Connecting needs the free approval signature. Nothing was signed." : "The approval signature didn't go through. Please try again.";
+    if (e && e.sign) {
+      var rej = e.code === 4001 || /reject|denied|cancel/i.test(m);
+      clientLog(e, what);
+      if (rej) return "You cancelled the signature.";
+      if (e.step) return e.message; // SignError from lib/auth-client.ts: already user-facing
+      return "The approval signature didn't go through. Please try again.";
+    }
     if ((e && e.code === 4001) || /reject|denied|cancel/i.test(m)) return "You cancelled it in your wallet.";
     if (/insufficient funds/i.test(m)) return "Not enough ETH for this transaction and gas.";
     return what + " didn't go through. Please try again.";
   }
   window.__V8BRIDGE__.friendly = friendly;
+  /** connect/sign failures → server log (/api/auth/client-log) so phone failures can be diagnosed */
+  function clientLog(e, what) {
+    try {
+      var body = JSON.stringify({ what: what, step: e && e.step, code: e && e.code, msg: String((e && (e.shortMessage || e.message)) || e).slice(0, 300), wallet: (function () { var x = window.ethereum || {}; return Object.keys(x).filter(function (k) { return /^is[A-Z]/.test(k) && x[k] === true; }).join(","); })(), ua: navigator.userAgent.slice(0, 200) });
+      if (navigator.sendBeacon) navigator.sendBeacon("/api/auth/client-log", new Blob([body], { type: "application/json" }));
+      else fetch("/api/auth/client-log", { method: "POST", headers: { "content-type": "application/json" }, body: body, keepalive: true });
+    } catch (x) {}
+  }
 
   async function ensureChain(p) {
     var hex = "0x" + CHAIN.toString(16);

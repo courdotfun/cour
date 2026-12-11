@@ -5,6 +5,11 @@ import {
   type EIP1193Provider,
 } from "viem";
 import { viemChain } from "./client";
+import { getAddress } from "viem";
+/** EIP-55 checksum (SIWE rejects lowercase addresses: "invalid EIP-55 address"). */
+function checksum(a: string): `0x${string}` {
+  return getAddress(a);
+}
 import { DEFAULT_CHAIN_ID, requireChain } from "../chains/registry";
 
 // --- EIP-6963 multi-injected provider discovery -----------------------------
@@ -109,7 +114,8 @@ function bindProviderEvents(provider: EIP1193Provider) {
   if (bound.has(provider)) return;
   bound.add(provider);
   provider.on?.("accountsChanged", (accounts: unknown) => {
-    const a = (accounts as string[])[0] as `0x${string}` | undefined;
+    const a0 = (accounts as string[])[0];
+    const a = a0 ? checksum(a0) : undefined; // wallets (Bitget, Trust…) often return lowercase
     state.address = a ?? null;
     if (a && state.provider) state.walletClient = makeWalletClient(state.provider, a, state.chainId);
     if (!a) {
@@ -147,7 +153,7 @@ export async function connect(provider: EIP1193Provider): Promise<WalletState> {
   const accounts = (await provider.request({
     method: "eth_requestAccounts",
   })) as string[];
-  const address = accounts[0] as `0x${string}`;
+  const address = checksum(accounts[0]); // EIP-55: mobile wallets often return lowercase
   const chainIdHex = (await provider.request({ method: "eth_chainId" })) as string;
   state.address = address;
   state.chainId = Number(chainIdHex);
@@ -175,7 +181,7 @@ async function restore(): Promise<void> {
   try {
     const accounts = (await provider.request({ method: "eth_accounts" })) as string[];
     if (!accounts?.[0] || state.address) return;
-    const address = accounts[0] as `0x${string}`;
+    const address = checksum(accounts[0]);
     state.address = address;
     state.chainId = Number((await provider.request({ method: "eth_chainId" })) as string);
     state.provider = provider;
