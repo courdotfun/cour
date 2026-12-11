@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>COUR · Elysium · owner admin</title>
+<!-- Standalone (no CDN, no backend). Open with file:// in a browser with MetaMask (owner account).
+     Every action shows its calldata, is simulated with eth_call FROM your address first, and is only
+     sent when you click Send. Addresses + pairs are filled in by script/elysium/gen-admin.mjs. -->
+<style>
+body{margin:0;background:#060907;color:#eef2ee;font:15px/1.55 system-ui,-apple-system,sans-serif}
+main{max-width:860px;margin:0 auto;padding:26px 16px}h1{font-size:21px;margin:0 0 4px}h2{font-size:16px;margin:26px 0 8px}
+small,.m{color:#8b968e}code{font:12px ui-monospace,monospace;word-break:break-all}
+.card{background:#0e1310;border:1px solid rgba(184,220,190,.12);border-radius:13px;padding:12px 14px;margin:10px 0}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+button{background:#c3f53c;color:#060907;border:0;border-radius:9px;padding:8px 12px;font-weight:700;cursor:pointer}
+button.g{background:transparent;color:#c3f53c;border:1px solid #c3f53c}button[disabled]{opacity:.35;cursor:default}
+.ok{color:#4ade80}.bad{color:#f87171}a{color:#c3f53c}details{margin-top:6px}
+</style></head><body><main>
+<h1>COUR on Elysium — owner actions</h1>
+<p class="m">Connect the <b>owner</b> MetaMask account. Each button: <b>Simulate</b> (eth_call from you, no gas) → <b>Send</b>. Nothing is sent without your click.</p>
+<div class="card"><div class="row"><div>Wallet <code id="me">not connected</code><br><small id="st"></small></div><button id="cn">Connect MetaMask</button></div></div>
+<h2>Pairs (Factory.setStock)</h2><div id="pairs"></div>
+<h2>Other</h2><div id="other"></div>
+<p id="msg" class="m"></p>
+<script>
+var CFG = /*CFG*/{"chainId":99901,"explorer":"https://elysium.kinetiq.xyz/explorer","factory":"0x0000000000000000000000000000000000000000","priceReader":"0x0000000000000000000000000000000000000000","pairs":[]}/*END*/;
+var HEX = "0x" + CFG.chainId.toString(16), eth = window.ethereum, me = null;
+function $(i) { return document.getElementById(i); }
+function say(t, bad) { $("msg").textContent = t; $("msg").className = bad ? "bad" : "m"; }
+function w(x) { return String(x).replace(/^0x/, "").toLowerCase().padStart(64, "0"); }
+// selectors (cast sig)
+var SEL = { setStock: "0xcc56c02e", stockAllowed: "0xc4c8d1ee", stockUsd: "0x48e18159", refLiquidityUsd: "0x640d600d" }; // cast sig
+function setStockData(a, on) { return SEL.setStock + w(a) + w(on ? 1 : 0) + w(0) + w(0); }
+async function call(to, data, from) { return eth.request({ method: "eth_call", params: [{ from: from || undefined, to: to, data: data }, "latest"] }); }
+async function ensureChain() {
+  if (parseInt(await eth.request({ method: "eth_chainId" }), 16) === CFG.chainId) return;
+  try { await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: HEX }] }); }
+  catch (e) { if (e && (e.code === 4902 || /unrecognized|not added|unknown/i.test(e.message))) await eth.request({ method: "wallet_addEthereumChain", params: [{ chainId: HEX, chainName: "Elysium", nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 }, rpcUrls: ["https://rpc.elysium.kinetiq.xyz"], blockExplorerUrls: [CFG.explorer] }] }); else throw e; }
+}
+function action(host, label, to, data, after) {
+  var d = document.createElement("div"); d.className = "row";
+  d.innerHTML = '<span></span><span><button class="g">Simulate</button> <button disabled>Send</button></span>';
+  d.firstChild.textContent = label; host.appendChild(d);
+  var det = document.createElement("details"); det.innerHTML = "<summary><small>calldata</small></summary><code></code>"; det.lastChild.textContent = "to " + to + "\n" + data; host.appendChild(det);
+  var sim = d.querySelector(".g"), send = d.querySelector("button:not(.g)");
+  sim.onclick = async function () {
+    if (!me) return say("Connect first.", true);
+    try { await ensureChain(); await call(to, data, me); send.disabled = false; say("Simulation OK: " + label); }
+    catch (e) { send.disabled = true; say("Simulation reverted: " + (e && (e.data && e.data.message || e.message) || e), true); }
+  };
+  send.onclick = async function () {
+    send.disabled = true; send.textContent = "Confirm…";
+    try {
+      var tx = await eth.request({ method: "eth_sendTransaction", params: [{ from: me, to: to, data: data }] });
+      say("Sent " + label + ": " + tx); send.textContent = "Pending…";
+      for (var k = 0; k < 60; k++) { var r = await eth.request({ method: "eth_getTransactionReceipt", params: [tx] }); if (r) { say((r.status === "0x1" ? "Done " : "REVERTED ") + label + " — " + CFG.explorer + "/tx/" + tx, r.status !== "0x1"); break; } await new Promise(function (s) { setTimeout(s, 1500); }); }
+      send.textContent = "Send"; if (after) after();
+    } catch (e) { send.disabled = false; send.textContent = "Send"; say(e && e.code === 4001 ? "You cancelled it." : "Failed: " + (e && e.message || e), true); }
+  };
+}
+async function render() {
+  var host = $("pairs"); host.innerHTML = "";
+  for (var i = 0; i < CFG.pairs.length; i++) {
+    var p = CFG.pairs[i], c = document.createElement("div"); c.className = "card"; host.appendChild(c);
+    var on = false, px = "—", dep = "—";
+    try { on = BigInt(await call(CFG.factory, SEL.stockAllowed + w(p.asset))) === 1n; } catch (e) {}
+    try { var r = await call(CFG.priceReader, SEL.stockUsd + w(p.asset)); px = "$" + (Number(BigInt("0x" + r.slice(2, 66))) / 1e18).toFixed(4); } catch (e) { px = "not ready (keeper / guard)"; }
+    try { dep = "$" + Number(BigInt(await call(CFG.priceReader, SEL.refLiquidityUsd + w(p.asset)))).toLocaleString("en-US"); } catch (e) {}
+    var h = document.createElement("div"); h.innerHTML = "<b></b> <small></small><br><small></small>";
+    h.children[0].textContent = p.symbol; h.children[1].textContent = p.asset;
+    h.children[3].textContent = "status: " + (on ? "ACTIVE" : "off") + " · price " + px + " · depth " + dep;
+    c.appendChild(h);
+    action(c, (on ? "Disable " : "Activate ") + p.symbol, CFG.factory, setStockData(p.asset, !on), render);
+  }
+}
+$("cn").onclick = async function () {
+  if (!eth) return say("No wallet found. Open this file in a browser with MetaMask.", true);
+  try {
+    me = String((await eth.request({ method: "eth_requestAccounts" }))[0]).toLowerCase();
+    await ensureChain(); $("me").textContent = me; $("st").textContent = "Elysium (" + CFG.chainId + ") · factory " + CFG.factory; $("cn").textContent = "Refresh";
+    await render();
+  } catch (e) { say("Couldn't connect: " + (e && e.message || e), true); }
+};
+</script></main></body></html>
