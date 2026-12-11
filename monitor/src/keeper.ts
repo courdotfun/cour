@@ -28,6 +28,8 @@ const READER = env('KEEPER_READER') as Hex | undefined;
 const POLL_MS = num('KEEPER_POLL_MS', 30_000);
 const STALL_MS = num('KEEPER_STALL_MS', 600_000);
 const MIN_DAYS = num('KEEPER_MIN_DAYS', 2);
+const MIN_DEPTH_USD = num('KEEPER_MIN_DEPTH_USD', 5000); // = Factory minRefLiqUsd
+const DEPTH_EVERY_MS = num('KEEPER_DEPTH_EVERY_MS', 600_000);
 
 if (!RPC || !PK || !READER) {
   throw new Error('keeper: set ELYSIUM_RPC_URL, KEEPER_PK and KEEPER_READER');
@@ -49,7 +51,7 @@ const abi = parseAbi([
   'function due(address) view returns (bool)',
   'function recordMany(address[] assets)',
   'function isKeeper(address) view returns (bool)',
-  'function openRecording() view returns (bool)',
+  'function refLiquidityUsd(address) view returns (uint256)',
 ]);
 
 // rolling cost measurement (real receipts)
@@ -107,6 +109,18 @@ async function tick(): Promise<void> {
   }
 }
 
+async function depthWatch(): Promise<void> {
+  try {
+    const d = await Promise.all(assets.map((a) => pc.readContract({ address: READER!, abi, functionName: 'refLiquidityUsd', args: [a] })));
+    const thin = assets.filter((_, i) => d[i] < BigInt(MIN_DEPTH_USD));
+    if (thin.length) {
+      await sendAlert({ severity: 'warn', title: `${thin.length} pair(s) below $${MIN_DEPTH_USD} depth (launches closed)`, dedupeKey: `keeper-depth-${thin.join(',')}`, data: { assets: thin.join(',') } });
+    }
+  } catch (e) {
+    logger.warn('depth watch failed', { error: String((e as Error).message).slice(0, 160) });
+  }
+}
+
 /** last measured costs, for the report: avg gas / tx, avg HYPE / tx, projected HYPE per day */
 export function keeperStats() {
   const n = costs.length;
@@ -118,16 +132,16 @@ export function keeperStats() {
 async function main() {
   const id = await pc.getChainId();
   if (id !== 99901) throw new Error(`keeper: RPC chainId ${id} != 99901`);
-  const [isK, open] = await Promise.all([
-    pc.readContract({ address: READER!, abi, functionName: 'isKeeper', args: [account.address] }),
-    pc.readContract({ address: READER!, abi, functionName: 'openRecording' }),
-  ]);
-  if (!isK && !open) throw new Error(`keeper: ${account.address} is not a keeper on ${READER}`);
+  const isK = await pc.readContract({ address: READER!, abi, functionName: 'isKeeper', args: [account.address] });
+  if (!isK) throw new Error(`keeper: ${account.address} is not a keeper on ${READER}`);
   logger.info('Elysium keeper online', { keeper: account.address, reader: READER, assets: assets.length, pollMs: POLL_MS });
   await sendAlert({ severity: 'info', title: 'Elysium keeper online', dedupeKey: `keeper-up-${Date.now()}`, data: { keeper: account.address, assets: assets.length } });
   void tick();
   setInterval(() => void tick(), POLL_MS);
   setInterval(() => logger.info('keeper stats', keeperStats()), 3_600_000);
+  // depth watch: an LP can leave a pool within hours; below the Factory floor the pair closes
+  // itself (launches revert ThinReferencePool) — tell the owner so they can re-route it
+  setInterval(() => void depthWatch(), DEPTH_EVERY_MS);
 }
 
 main().catch((e) => {
