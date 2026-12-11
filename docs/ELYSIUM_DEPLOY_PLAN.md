@@ -51,7 +51,7 @@ scripted (§5–§6).
 | CREATE2 deployer (hook mining) | `0x4e59b44847b379578588920cA78FbF26c0B4956C` |
 | **Safe v1.4.1** singleton / L2 / ProxyFactory / FallbackHandler / MultiSendCallOnly | `0x41675C09…461a` / `0x29fcB43b…C762` / `0x4e1DCf7A…ec67` / `0xfd0732Dc…Ec99` / `0x9641d764…02e2` — canonical, all present |
 
-`app.safe.global` support for 99901 is unverified → plan to drive the Safe like on Robinhood
+**Not used — Elysium has no Safe (K2, 2026-12-11); listed for reference only.** `app.safe.global` support for 99901 is unverified → plan to drive the Safe like on Robinhood
 (`script/safe/` + EIP-712 signing in MetaMask).
 
 ## 3. Pair assets
@@ -90,10 +90,11 @@ Owner = you, run from your machine; nothing here runs without you.
 1. **Decide** the pair-asset question (§0/§3): accept WHYPE with its thin reference pool, wait
    for liquidity, or obtain an official KNTQ/kHYPE/stock pool with real depth.
 2. **HyperSync Starter** active (shared quota; see `docs/INDEXER_LAG.md` numbers).
-3. **Deployer**: a fresh key (never reused), funded with **1 HYPE** (deploy ≈ 0.01 HYPE at
-   today's gas; 100× buffer for L1 posting-fee spikes + configure + Safe txs).
-4. **Safe on Elysium**: deploy a 2-of-3 Safe v1.4.1 (`script/07_DeploySafe.s.sol` pattern) with
-   the same three owners as Robinhood (or new ones); give each owner ~0.1 HYPE for signing gas.
+3. **Deployer**: fresh key generated 2026-12-11 → `0x79024445A8C532ec460Da587a7008815858c8eD4`
+   (key only in the gitignored `.env` as `ELYSIUM_DEPLOYER_PK`). Owner funds it with **1 HYPE**
+   (deploy ≈ 0.01 HYPE at today's gas; 100× buffer for L1 posting-fee spikes + configure + handover).
+4. **Owner = the owner's MetaMask EOA — NO Safe on Elysium (decision K2, 2026-12-11).** No Safe
+   deploy, no per-signer HYPE.
 5. Dry-run then deploy:
    ```
    COUR_DEPLOY_CONFIG=script/config/elysium.json forge script script/01_DeployCore.s.sol --rpc-url https://rpc.elysium.kinetiq.xyz            # dry-run
@@ -105,8 +106,8 @@ Owner = you, run from your machine; nothing here runs without you.
    `--verifier blockscout --verifier-url https://elysium.kinetiq.xyz/explorer/api`.)
 6. Smoke on Elysium (launch tiny token from the allowlisted deployer, buy/sell, graduation path on
    a fork first — reuse `app/test/e2e-wallet/*` with `--chain-id 99901`).
-7. Hand ownership to the Elysium Safe (`09_TransferOwnershipToSafe` pattern) → Safe accepts
-   (**you sign**). Allowlist stays ON.
+7. Hand ownership to the owner's EOA (two-step: deployer `transferOwnership(EOA)` → **you call
+   `acceptOwnership()` from MetaMask** on each Ownable2Step contract). Allowlist decision at launch.
 8. Indexer: fill `hyperindex/src/chains.ts` + `config.yaml` (start_block from
    `deployments/99901.json`, `block_throttle`), set `skip:false`/`active:true`, deploy.
 9. App: registry `contracts` from `deployments/99901.json`, WHYPE `launchable:true`,
@@ -117,7 +118,7 @@ Owner = you, run from your machine; nothing here runs without you.
 ## 6. Cost estimate
 | Item | Estimate |
 |---|---|
-| Core deploy + configure + Safe + handover | ≈ 20.6M gas (Robinhood actuals: DeployCore 19.69M, configure 0.39M, Safe 0.31M, handover 0.18M) × ~0.503 gwei ≈ **0.0104 HYPE ≈ $0.65**; fund **1 HYPE** for safety |
+| Core deploy + configure + handover (Safe gas no longer needed, K2) | ≈ 20.6M gas (Robinhood actuals: DeployCore 19.69M, configure 0.39M, Safe 0.31M, handover 0.18M) × ~0.503 gwei ≈ **0.0104 HYPE ≈ $0.65**; fund **1 HYPE** for safety |
 | Contract verification | free (explorer API) |
 | HyperSync | **Starter ≈ $70/month** (required: Free 15 q/min is shared with Robinhood, which already uses ~7.6 q/min) |
 | RPC for eth_call effects | public RPC works; a paid Elysium RPC (QuickNode/Chainstack/Alchemy list 99901) recommended for prod |
@@ -135,7 +136,7 @@ transaction stayed on the local fork (nothing sent to Elysium; fork artifacts de
 | Post-graduation `router.buy` 1 WHYPE / `router.sell` 1M tokens on the v4 pool | ✅ +1,043,052 tokens / ✅ +0.939 WHYPE |
 Conclusion: the frozen contracts work unchanged on Elysium. The open issues are economic (thin
 reference pool) and product ones (pair-asset choice, wrap step), not technical.
-Gas estimate updated: ≈ 26.2M gas (deploy 25.88M + configure 0.33M) + Safe/handover ≈ 0.5M → at
+Gas estimate updated: ≈ 26.2M gas (deploy 25.88M + configure 0.33M) + handover ≈ 0.2M → at
 0.503 gwei ≈ **0.0134 HYPE (~$0.85)**; fund 1 HYPE.
 
 ## 7. What you need to prepare / decide
@@ -143,7 +144,7 @@ Gas estimate updated: ≈ 26.2M gas (deploy 25.88M + configure 0.33M) + Safe/han
 - **Decision:** what "token COUR" means (doesn't exist; new token = separate design/legal).
 - **Official addresses** from Kinetiq for KNTQ/kHYPE if you want them as pair assets, plus
   their intended liquidity (a deep v3 pool vs USDC or WHYPE is required by PriceReader).
-- **Funds:** ~1 HYPE for the deployer, ~0.1 HYPE per Safe owner.
-- **Safe owners** for the Elysium Safe (same three or new).
+- **Funds:** 1 HYPE for the deployer (`0x79024445A8C532ec460Da587a7008815858c8eD4`); a little HYPE
+  in the owner's MetaMask for `acceptOwnership` gas. No Safe (K2).
 - **HyperSync Starter** subscription before activation.
 - **Legal:** geo/eligibility for a new chain + its assets.

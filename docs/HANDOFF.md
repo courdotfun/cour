@@ -5,6 +5,13 @@ start **(b)+B — multi-chain HyperIndex indexer**. Read `CLAUDE.md` first (buil
 
 ---
 
+## 00000. UPDATE 2026-12-11 23:28 WIB — openAllowlist EXECUTED; v9 port on `v8-port`
+- Launches are open: tx `0xefa2615494660d8e8073fed96579e1509def42021cf413475ec9e7816f134a33` (2026-12-11 16:28:04 UTC (23:28:04 WIB), block 135661600); `launchAllowlistEnabled()==false` (docs/LAUNCH_DAY.md).
+- Elysium: owner = owner's EOA (no Safe, K2). Fresh deployer key generated (address in the session
+  report; key only in the gitignored `.env` as `ELYSIUM_DEPLOYER_PK`).
+- v9 port: docs/V9_CHANGES.md, docs/V8_PORT_MAP.md. Merge v8-port → master planned Sat 12 Dec
+  evening AFTER the owner's phone test; rollback = docs/ROLLBACK_V9.md.
+
 ## 000. UPDATE 2026-12-11 — trading live, parity closed, Elysium researched
 **Rules (unchanged):** no domain moves, no mainnet Safe txs without the user. **Upgrade HyperSync to
 Starter BEFORE activating Elysium or any 2nd chain** — the Free quota (15k units/60 s, 1k/query ≈ 15

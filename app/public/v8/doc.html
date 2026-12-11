@@ -3065,8 +3065,8 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     var PICK="Tap a question below.";
     // NOTE (for Hari): put the real official links here. An empty url shows the button as "soon".
     var OFFICIAL={
-      x:{label:'X (Twitter)',url:''}, telegram:{label:'Telegram',url:''}, discord:{label:'Discord',url:''},
-      docs:{label:'Docs',url:''}, support:{label:'Support chat',url:''}, email:{label:'Email us',url:''}
+      x:{label:'X (Twitter)',url:((window.__V8DATA__||{}).social||{}).x||''}, telegram:{label:'Telegram',url:''}, discord:{label:'Discord',url:((window.__V8DATA__||{}).social||{}).discord||''},
+      docs:{label:'Docs',url:'/docs'}, support:{label:'Support chat',url:''}, email:{label:'Email us',url:''}
     };
     var TOPICS={
       main:[

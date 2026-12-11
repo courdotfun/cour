@@ -362,3 +362,12 @@ human decides scope — STATUS: ALL PASS stays withheld until then:
   single Safe tx transferring ownership to a deployed TimelockController if desired.
 - GO_LIVE.md + HANDOVER.md edited to remove the Timelock step; `deployment.json` ownership note
   updated (Safe is the final owner, no Timelock).
+
+## 2026-12-11 — launches open to everyone (allowlist off)
+Owner executed `setLaunchAllowlistEnabled(false)` via the Safe: tx `0xefa2615494660d8e8073fed96579e1509def42021cf413475ec9e7816f134a33`, 2026-12-11 16:28:04 UTC (23:28:04 WIB), block 135661600.
+Verified: receipt success, `ExecutionSuccess`, Safe nonce 1→2, `launchAllowlistEnabled()==false`.
+Log: docs/LAUNCH_DAY.md.
+
+## 2026-12-11 — Elysium is owned by the owner's EOA, no Safe (K2)
+Elysium contracts will be owned directly by the owner's MetaMask address (no Safe, no per-signer
+HYPE). A fresh deployer key is generated for the deploy only; ownership is handed to the EOA.

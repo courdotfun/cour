@@ -25,9 +25,16 @@ article h1{font-size:34px;line-height:1.15;margin:0 0 18px}article h2{font-size:
 article code{font:13px var(--mono);background:var(--surface-2);padding:1px 6px;border-radius:6px;word-break:break-all}
 table{width:100%;border-collapse:collapse;margin:14px 0;background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;font-size:14px}
 th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);vertical-align:top}th{font:800 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-small{color:var(--muted)}.note{margin-top:34px;font-size:12.5px;color:var(--muted);border-top:1px dashed var(--border);padding-top:14px}
+small{color:var(--muted)}.soc{margin-top:30px;font:600 13px var(--mono);color:var(--muted)}.note{margin-top:34px;font-size:12.5px;color:var(--muted);border-top:1px dashed var(--border);padding-top:14px}
 @media(max-width:820px){.wrap{grid-template-columns:1fr;gap:12px;padding:20px 16px}nav.side{display:flex;flex-wrap:wrap;gap:4px}nav.side b{width:100%;margin:8px 0 2px}article h1{font-size:27px}table{display:block;overflow-x:auto}}
 `;
+
+function social(): string {
+  const x = /^https:\/\/(x|twitter)\.com\/\w+$/.test(process.env.COUR_X_URL ?? "") ? process.env.COUR_X_URL! : null;
+  const d = /^https:\/\/discord\.(gg|com)\/[\w/]+$/.test(process.env.COUR_DISCORD_URL ?? "") ? process.env.COUR_DISCORD_URL! : null;
+  const l = [x && `<a href="${esc(x)}" target="_blank" rel="noopener">X</a>`, d && `<a href="${esc(d)}" target="_blank" rel="noopener">Discord</a>`].filter(Boolean);
+  return l.length ? `<p class="soc">Official: ${l.join(" · ")}</p>` : "";
+}
 
 function page(slug: string): string {
   const p = DOCS_BY_SLUG[slug];
@@ -41,7 +48,7 @@ function page(slug: string): string {
 <style>${CSS}</style><script src="/docs-theme.js"></script></head><body>
 <header class="top"><a class="logo" href="/">COUR</a><span style="color:var(--muted);font:600 13px var(--mono)">Docs</span><a class="back-btn" href="/">← Back to COUR</a></header>
 <div class="wrap"><nav class="side">${side}</nav><article><h1>${esc(p.title)}</h1>${p.html}
-<p class="note">Trading tokens is risky and you can lose what you put in. Stock tokens are not shares: price exposure only, no ownership, dividends or voting rights. Nothing here is financial advice.</p></article></div>
+${social()}<p class="note">Trading tokens is risky and you can lose what you put in. Stock tokens are not shares: price exposure only, no ownership, dividends or voting rights. Nothing here is financial advice.</p></article></div>
 </body></html>`;
 }
 

@@ -123,8 +123,8 @@ export const DOCS: DocPage[] = [
     title: "$COUR",
     group: "Learn",
     html: `
-<p><b>There is no $COUR token yet.</b> COUR has not launched one. Any token that claims to be $COUR today is not ours. Prices shown in "COUR" in the Oink Collection are a preview; that store is not open yet.</p>
-<p>Official announcements are published only on cour.fun.</p>`,
+<p><b>Launching on Elysium via cour.fun — 14 Dec 2026.</b></p>
+<p>The contract address and parameters will be published here once it is live. Until then, any token that claims to be $COUR is not ours. Official announcements are made only on cour.fun and COUR's official channels.</p>`,
   },
   {
     slug: "contracts",

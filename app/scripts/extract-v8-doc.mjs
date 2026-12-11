@@ -235,6 +235,11 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
 </main>\n`],
   // chart pointer handlers (hover / drag / wheel) on an EMPTY real chart: v9 only checks !_tkCandles
   ["chart-empty-guard", `if(_tkMode!=='candle'||!_tkCandles)return;`, `if(_tkMode!=='candle'||!_tkCandles||_tkCandles.length<2)return;`, "all"],
+  // Oink chat official links: X / Discord from server env (footer uses the same), Docs = /docs.
+  // Telegram / support / email stay "soon" until the owner gives real ones.
+  ["official-links", `x:{label:'X (Twitter)',url:''}, telegram:{label:'Telegram',url:''}, discord:{label:'Discord',url:''},
+      docs:{label:'Docs',url:''},`, `x:{label:'X (Twitter)',url:((window.__V8DATA__||{}).social||{}).x||''}, telegram:{label:'Telegram',url:''}, discord:{label:'Discord',url:((window.__V8DATA__||{}).social||{}).discord||''},
+      docs:{label:'Docs',url:'/docs'},`],
   // forbidden claims (docs/V8_PORT_MAP.md "Copy changes")
   ["stock-backing-stat", `['Type','Stock token'],['Backing','1:1 share'],`, `['Type','Stock token'],`],
   ["stock-desc", `is a tokenized debt security on '+courNet()+'. It tracks the price of the stock 1:1. It is not a share: no ownership`,
