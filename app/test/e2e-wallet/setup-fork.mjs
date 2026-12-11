@@ -60,3 +60,15 @@ if (nvBefore < parseEther("5")) {
 }
 const nv = await pc.readContract({ address: deployment.nvda, abi: erc20, functionName: "balanceOf", args: [me.address] });
 console.log("test account", me.address, "ETH", formatUnits(await pc.getBalance({ address: me.address }), 18), "NVDA", formatUnits(nv, 18));
+
+// 3) warm the fork's state cache for every slot the E2E touches later. The upstream RPC is not an
+//    archive node (Robinhood Chain ~10 blocks/s → the fork block becomes "historical" within
+//    seconds), so a slot first read minutes later fails with "historical state … not available".
+const allowAbi = [{ type: "function", name: "allowance", stateMutability: "view", inputs: [{ type: "address" }, { type: "address" }], outputs: [{ type: "uint256" }] }];
+const spenders = [deployment.factory, deployment.router, deployment.feeVault, "0xCaf681a66D020601342297493863E78C959E5cb2"];
+await Promise.all(
+  [deployment.nvda, deployment.usdg, deployment.weth].flatMap((t) =>
+    spenders.map((s) => pc.readContract({ address: t, abi: allowAbi, functionName: "allowance", args: [me.address, s] }).catch(() => null)),
+  ),
+);
+console.log("fork cache warmed (allowances)");

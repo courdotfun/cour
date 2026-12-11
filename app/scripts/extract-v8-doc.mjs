@@ -233,6 +233,8 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
 })();
 </script>
 </main>\n`],
+  // chart pointer handlers (hover / drag / wheel) on an EMPTY real chart: v9 only checks !_tkCandles
+  ["chart-empty-guard", `if(_tkMode!=='candle'||!_tkCandles)return;`, `if(_tkMode!=='candle'||!_tkCandles||_tkCandles.length<2)return;`, "all"],
   // forbidden claims (docs/V8_PORT_MAP.md "Copy changes")
   ["stock-backing-stat", `['Type','Stock token'],['Backing','1:1 share'],`, `['Type','Stock token'],`],
   ["stock-desc", `is a tokenized debt security on '+courNet()+'. It tracks the price of the stock 1:1. It is not a share: no ownership`,
@@ -255,8 +257,13 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
 ];
 
 const applied = [];
-for (const [name, find, rep] of SEAMS) {
+for (const [name, find, rep, mode] of SEAMS) {
   let n = 0;
+  if (mode === "all") { // same line repeated in v9 (each copy gets the same fix); must exist ≥1
+    n = html.split(find).length - 1;
+    if (n < 1) { console.error(`seam "${name}" matched 0 times`); process.exit(1); }
+    html = html.split(find).join(rep); applied.push(`${name}×${n}`); continue;
+  }
   if (find instanceof RegExp) {
     const g = new RegExp(find.source, find.flags.includes("g") ? find.flags : find.flags + "g");
     n = (html.match(g) || []).length;

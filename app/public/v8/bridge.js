@@ -288,6 +288,9 @@
     return d || null;
   };
   var TF = { "5M": ["5m", 1], "1H": ["1h", 1], "6H": ["1h", 6], "1D": ["1d", 1], "ALL": ["1d", 1] };
+  // v9's chart divides by (candles - 1): a single real candle gets its own opening price as a
+  // zero-volume first point (the price before that first trade), so the SVG never gets NaN.
+  function two(out) { if (out.length === 1) { var k = out[0]; out.unshift({ o: k.o, c: k.o, h: k.o, l: k.o, v: 0 }); } return out; }
   B.tokenCandles = function (t, tf) {
     if (t && t.stock) {
       // stock tokens: hourly OHLC from real price snapshots (no per-trade data for stocks yet)
@@ -297,10 +300,10 @@
         g.concat([hs[i - 1]]).forEach(function (x) { k.h = Math.max(k.h, x); k.l = Math.min(k.l, x); });
         out.push(k);
       }
-      return out;
+      return two(out);
     }
     var a = addrOf(t), cfg = TF[tf] || TF["1H"], c = (CND[a] = CND[a] || {});
-    if (c[tf]) return c[tf].slice();
+    if (c[tf]) return two(c[tf].slice());
     fetch("/api/ix/candles?token=" + a + "&interval=" + cfg[0] + "&limit=500", { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
@@ -368,7 +371,7 @@
   }
   function bumpCandles(arr, p, usd) {
     if (!arr) return;
-    if (!arr.length) { arr.push({ o: p, c: p, h: p, l: p, v: usd }); return; }
+    if (!arr.length) { arr.push({ o: p, c: p, h: p, l: p, v: 0 }, { o: p, c: p, h: p, l: p, v: usd }); return; }
     var k = arr[arr.length - 1]; k.c = p; k.h = Math.max(k.h, p); k.l = Math.min(k.l, p); k.v = (k.v || 0) + usd;
   }
   async function rtPoll() {
@@ -413,7 +416,13 @@
         var usd = fresh.reduce(function (s, x) { return s + (x.priceUsd ? x.amount * x.priceUsd : 0); }, 0);
         var C2 = CND[a] || {}; Object.keys(C2).forEach(function (k) { bumpCandles(C2[k], last.priceUsd, usd); });
         var ath = 0; (window._tkCandles || []).forEach(function (k) { if (k.h > ath) ath = k.h; });
-        if (window._tkCandles) bumpCandles(window._tkCandles, last.priceUsd, usd);
+        if (window._tkCandles) {
+          bumpCandles(window._tkCandles, last.priceUsd, usd);
+          // first real candles on an empty chart: v9's window (_tkVc/_tkVs) was sized for 0
+          var L = window._tkCandles.length;
+          if (window._tkVc < 2) { window._tkVc = Math.min(54, L); window._tkVs = L - window._tkVc; }
+          else if (window._tkVs + window._tkVc >= L - 1) window._tkVs = Math.max(0, L - window._tkVc); // stay pinned right
+        }
         var up = last.priceUsd >= prevPx, pct = prevPx ? (last.priceUsd / prevPx - 1) * 100 : 0;
         try { if (window.tkComputeCache) window.tkComputeCache(); if (window.renderChart) window.renderChart(up ? "up" : "down"); } catch (x) {}
         var pr = document.getElementById("tkPrice");
@@ -495,7 +504,7 @@
     return fetch("/api/rpc?chain=" + chain, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params }) })
       .then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error.message); return j.result; });
   }
-  function balanceOf(token, who) { return rpc("eth_call", [{ to: token, data: "0x70a08231" + who.slice(2).toLowerCase().padStart(64, "0") }, "latest"]).then(function (h) { return BigInt(h); }); }
+  function balanceOf(token, who, tag) { return rpc("eth_call", [{ to: token, data: "0x70a08231" + who.slice(2).toLowerCase().padStart(64, "0") }, tag || "latest"]).then(function (h) { return BigInt(h); }); }
   function dataUrlToFile(u, name) {
     var m = /^data:([^;]+);base64,(.*)$/.exec(u || ""); if (!m) return null;
     var bin = atob(m[2]), arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
@@ -520,8 +529,11 @@
       var ethRaw = C.toRaw(decStr(o.buyEth, 18), 18);
       var before = await balanceOf(pa.address, me);
       var q = await C.quoteStock(CHAIN, pa.address, "buy", ethRaw);
-      await C.swapStock({ chainId: CHAIN, stock: pa.address, side: "buy", amountIn: ethRaw, minOut: (q * BigInt(10000 - SLIPPAGE_BPS)) / 10000n });
-      initialBuy = (await balanceOf(pa.address, me)) - before;
+      var sh = await C.swapStock({ chainId: CHAIN, stock: pa.address, side: "buy", amountIn: ethRaw, minOut: (q * BigInt(10000 - SLIPPAGE_BPS)) / 10000n });
+      // read the balance AT the swap's block: a "latest" read can be served from the RPC proxy's
+      // 1.5 s cache and still show the pre-swap balance (→ initial buy of 0)
+      var rc = await rpc("eth_getTransactionReceipt", [sh]);
+      initialBuy = (await balanceOf(pa.address, me, rc && rc.blockNumber ? rc.blockNumber : "latest")) - before;
       if (initialBuy < 0n) initialBuy = 0n;
     }
     var r = await C.createToken({ name: o.name, symbol: o.tick, metadataURI: meta, stock: pa.address, creatorFeeBps: Math.round(o.feePct * 100), creatorMode: 0, feeRecipient: me, initialBuyStock: initialBuy, minInitialTokens: 0n, salt: C.randomSalt() }, CHAIN);

@@ -3,7 +3,7 @@ import { DOCS, DOCS_BY_SLUG } from "@/lib/docs/content";
 
 // /docs and /docs/<slug> — static pages in v9's own look (same CSS variables, fonts, themes and
 // footer as the app). Content: lib/docs/content.ts (numbers from the contracts).
-export const dynamic = "force-static";
+// rendered per request (cheap; static text) and cached at the edge by cache-control below
 
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
 
@@ -43,10 +43,6 @@ function page(slug: string): string {
 <div class="wrap"><nav class="side">${side}</nav><article><h1>${esc(p.title)}</h1>${p.html}
 <p class="note">Trading tokens is risky and you can lose what you put in. Stock tokens are not shares: price exposure only, no ownership, dividends or voting rights. Nothing here is financial advice.</p></article></div>
 </body></html>`;
-}
-
-export function generateStaticParams() {
-  return [{ slug: [] }, ...DOCS.map((p) => ({ slug: [p.slug] }))];
 }
 
 export async function GET(_req: NextRequest, ctx: { params: Promise<{ slug?: string[] }> }) {

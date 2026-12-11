@@ -24,7 +24,7 @@ const wc = createWalletClient({ chain, account: me, transport: http(RPC) });
 const erc20 = parseAbi(["function balanceOf(address) view returns (uint256)"]);
 const bal = (t) => pc.readContract({ address: t, abi: erc20, functionName: "balanceOf", args: [me.address] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const results = [], errors = [];
+const results = [], errors = [], signed = [];
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const assert = (c, m) => { if (!c) throw new Error("assert: " + m); };
 let page;
@@ -35,7 +35,7 @@ async function walletRpc(method, params) {
     case "eth_chainId": return "0x1237";
     case "net_version": return "4663";
     case "wallet_switchEthereumChain": case "wallet_addEthereumChain": return null;
-    case "personal_sign": { const [m] = params; return me.signMessage({ message: isHex(m) ? hexToString(m) : m }); }
+    case "personal_sign": { const [m] = params; const txt = isHex(m) ? hexToString(m) : m; signed.push(txt); return me.signMessage({ message: txt }); }
     case "eth_sendTransaction": { const tx = params[0]; return wc.sendTransaction({ to: tx.to, data: tx.data, value: tx.value ? BigInt(tx.value) : undefined, gas: tx.gas ? BigInt(tx.gas) : undefined }); }
     default: return pc.request({ method, params });
   }
@@ -50,6 +50,8 @@ const INJECT = () => {
 };
 
 async function step(name, fn) {
+  // ONLY_LAUNCH=1: open + connect + launch only (fast loop while debugging the create wizard)
+  if (process.env.ONLY_LAUNCH && !/^(open token|connect|launch)/.test(name)) return;
   const t0 = Date.now();
   try { await fn(); results.push({ name, ok: true, s: ((Date.now() - t0) / 1000).toFixed(1) }); log("PASS", name); }
   catch (e) { results.push({ name, ok: false, err: String(e?.message ?? e).slice(0, 300) }); log("FAIL", name, String(e?.message ?? e).slice(0, 300)); await page.screenshot({ path: `test/e2e-wallet/out/v8-fail-${results.length}.png` }).catch(() => {}); throw e; }
@@ -86,8 +88,9 @@ async function order({ side, pay, amount }) {
   let cidN = 0;
   await ctx.route("**/api/upload", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ cid: `bafyv8test${++cidN}` }) }));
   page = await ctx.newPage();
+  if (process.env.ONLY_LAUNCH) page.on("request", (r) => { const b = r.postData() || ""; if (/api\/rpc/.test(r.url()) && /eth_call|eth_estimateGas/.test(b) && /0x[0-9a-f]{8}/.test(b) && b.includes(process.env.SEL || "@@")) log("RPC", b.slice(0, 400)); });
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message.slice(0, 200)));
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 200)));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 200) + " @" + page.url().replace(APP, "")));
   try {
     await step("open token page (v8)", async () => {
       await page.goto(`${APP}/token/${CSMOKE}`, { waitUntil: "load" });
@@ -100,11 +103,21 @@ async function order({ side, pay, amount }) {
       await page.click("#lgOv .lg-btn:not(.ghost)");
       await page.waitForSelector("#lgOv.show", { state: "detached", timeout: 5000 }).catch(() => {});
     });
-    await step("connect (v8 modal → MetaMask, one click, no signature)", async () => {
+    await step("connect (v9 modal → MetaMask → EIP-4361 approval signature → 7-day session)", async () => {
       await page.click("header .btn-connect");
       await page.click('#cwList .cw-opt[data-w="MetaMask"]');
       await page.waitForSelector("header .w-chip", { timeout: 15_000 });
       await page.waitForFunction(() => window.EON_W && window.EON_W.cash.ETH > 0, null, { timeout: 20_000 });
+      const me2 = await page.evaluate(() => fetch("/api/auth/me").then((r) => r.json()));
+      assert(me2.address === me.address.toLowerCase() && me2.chains.includes(4663), "no signed session: " + JSON.stringify(me2));
+      const ck = (await page.context().cookies()).find((c) => c.name === "cour_session");
+      assert(ck && ck.httpOnly && ck.expires - Date.now() / 1000 > 6.9 * 86400, "session cookie must be httpOnly, ~7 days");
+      assert(signed.length === 1 && /wants you to sign in with your Ethereum account/.test(signed[0]) && /Chain ID: 4663/.test(signed[0]) && /Nonce: /.test(signed[0]) && /Issued At: /.test(signed[0]), "EIP-4361 message: " + signed[0]);
+    });
+    await step("reload keeps the session (no second signature)", async () => {
+      await page.reload({ waitUntil: "load" });
+      await page.waitForSelector("header .w-chip", { timeout: 15_000 });
+      assert(signed.length === 1, "asked to sign again after reload");
     });
     await step("buy with ETH (curve)", async () => {
       const b0 = await bal(CSMOKE);
@@ -152,7 +165,10 @@ async function order({ side, pay, amount }) {
       await page.click("#ctNext");
       await page.fill("#ctBuy", "0.001");
       await page.click("#ctLaunch");
-      await page.waitForSelector("#ctDone.on", { timeout: 240_000 });
+      // v9's own "Before you launch" gate: tick the box, then "Launch token"
+      await page.check("#lgOv .lg-chk input");
+      await page.click('#lgOv .lg-btn:not(.ghost):has-text("Launch token")');
+      await page.waitForSelector("#ctDone.on", { timeout: 120_000 });
       const sub = await page.textContent("#ctDoneSub");
       const m = /0x[0-9a-f]{4}…[0-9a-f]{4}/i.exec(sub || "");
       assert(m, "no real token address in done screen: " + sub);
@@ -169,6 +185,6 @@ async function order({ side, pay, amount }) {
   } catch {}
   await page.screenshot({ path: "test/e2e-wallet/out/v8-final.png" }).catch(() => {});
   await browser.close();
-  console.log(JSON.stringify({ results, consoleErrors: errors.slice(0, 10) }, null, 2));
+  console.log(JSON.stringify({ results, consoleErrors: errors.filter((e) => !/Expected length/.test(e)).slice(0, 15), svgNaN: [...new Set(errors.filter((e) => /Expected length/.test(e)).map((e) => e.split(" @")[1]))] }, null, 2));
   process.exit(results.every((r) => r.ok) ? 0 : 1);
 })();

@@ -89,15 +89,16 @@ light theme, skins, webview fixes) is copied verbatim.
 Limit orders, perps/leverage, LP add/remove + range chart, earn on idle shares, Oink collection
 unlocks, news (unless a feed is configured).
 
-## Per-page status
+## Per-page status (reference = design/cour-v9.html since 2026-12-11; docs/V9_CHANGES.md)
 
-| Page | Copied | Data bridged | Parity (375/390/768/1024/1440/1920) | Phone check |
+| Page | Copied (v9) | Data bridged | Verified | Phone check |
 |---|---|---|---|---|
-| Home | ✅ verbatim | ✅ tokens, stocks (price/24h/history), top users, toasts (indexer events), news (empty: no feed), movers, wallet connect + balances | ✅ 0.02–0.07% at 375/390/768/1024/1440/1920 (data areas masked) | ⏳ owner phone test |
-| Token | ✅ verbatim | ✅ price, stats (holders/24h vol/liquidity), creator (TokenLaunched), real fee, pair, IPFS description, candles (indexer 5m/1h/1d), trades, holders; no simulated ticks/ATH/live rows; order modal → real buy/buyWithETH/sell (fork E2E 6/6), limit/range = coming soon | ✅ 375/768/1024/1440/1920 ≤0.18%; 390 = 1.58% (real price string is longer → timeframe row wraps; same CSS) | ⏳ owner phone test |
-| Stock | ✅ verbatim (`openStock` + `stockFill`) | ✅ real price/24h (v3 TWAP + snapshots), hourly candles from snapshots, neutral copy (no 1:1 / debt-security), buy/sell NVDA↔ETH via v3 SwapRouter02 (fork E2E); trade/holder tabs for stocks = coming soon | ✅ 0.00–0.20% at all 6 widths | ⏳ owner phone test |
-| Create | ✅ verbatim | 🟡 wired: pairs = launchable set (NVDA), IPFS upload, optional ETH→NVDA initial buy (tax-free in factory), createToken, steps follow real phases, honest step label. **Fork E2E for launch NOT passed yet** (timed out at 240 s; anvil + server were then killed by the OS for low memory — cause not yet determined) | — | — |
-| Earn/Pools | — | — | — | — |
-| Profile | — | — | — | — |
-| Collection | — | — | — | — |
-| Wallet modal | — | — | — | — |
+| Home | ✅ | ✅ tokens, stocks, top users, live toasts; news = empty state (no feed key yet) | console 0 errors | pending (owner) |
+| Token | ✅ | ✅ stats, candles, trades/holders; **realtime** trades 2.1–3.6 s block→screen | E2E buy/sell PASS | pending |
+| Stock | ✅ | ✅ price/24h/snapshot candles; v3 buy/sell | E2E PASS | pending |
+| Create | ✅ | ✅ IPFS → ETH→pair initial buy → createToken | **E2E launch PASS** (fork) | pending |
+| Footer + /docs | new (v9 style) | contracts/deployment | 200 / 404 checked | pending |
+| Earn/Pools | ✅ (v9 markup) | ❌ still v9's simulated LP — next | — | — |
+| Profile | ✅ | partial (balances, holdings) — next | — | — |
+| Collection | ✅ | packs: no demo inventory, Buy = Soon; skins Soon | — | — |
+| Wallet modal | ✅ | balances real; send/swap "next update" | — | — |
