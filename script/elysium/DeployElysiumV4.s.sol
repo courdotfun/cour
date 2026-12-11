@@ -4,6 +4,9 @@ pragma solidity 0.8.26;
 import { Script, console2 } from "forge-std/Script.sol";
 import { Hooks } from "v4-core/libraries/Hooks.sol";
 import { IPoolManager } from "v4-core/interfaces/IPoolManager.sol";
+import { IHooks } from "v4-core/interfaces/IHooks.sol";
+import { PoolKey } from "v4-core/types/PoolKey.sol";
+import { Currency } from "v4-core/types/Currency.sol";
 import { HookMiner } from "v4-periphery/test/shared/HookMiner.sol";
 
 import { COURCurve } from "../../src/COURCurve.sol";
@@ -112,10 +115,23 @@ contract DeployElysiumV4 is Script {
         string memory pj = vm.readFile(vm.envOr("PAIRS_CONFIG", string("script/config/elysium-pairs.json")));
         uint256 n;
         while (vm.keyExistsJson(pj, string.concat(".routes[", vm.toString(n), "]"))) n++;
-        // WHYPE first: every native leg is valued through it
+        address[] memory assets = new address[](n);
+        address whype = o.reader.wrappedNative();
         for (uint256 i; i < n; ++i) {
             string memory p = string.concat(".routes[", vm.toString(i), "]");
             address asset = vm.parseJsonAddress(pj, string.concat(p, ".asset"));
+            address quote = vm.parseJsonAddress(pj, string.concat(p, ".quote"));
+            bool is0 = vm.parseJsonBool(pj, string.concat(p, ".assetIs0"));
+            address assetCur = asset == whype ? address(0) : asset; // WHYPE is native HYPE in v4 pools
+            (address c0, address c1) = is0 ? (assetCur, quote) : (quote, assetCur);
+            PoolKey memory key = PoolKey({
+                currency0: Currency.wrap(c0),
+                currency1: Currency.wrap(c1),
+                fee: uint24(vm.parseJsonUint(pj, string.concat(p, ".fee"))),
+                tickSpacing: int24(int256(vm.parseJsonUint(pj, string.concat(p, ".tickSpacing")))),
+                hooks: IHooks(vm.parseJsonAddress(pj, string.concat(p, ".hooks")))
+            });
+            require(keccak256(abi.encode(key)) == vm.parseJsonBytes32(pj, string.concat(p, ".poolId")), "pool key != poolId");
             COURPriceReaderV4.Guards memory g = COURPriceReaderV4.Guards({
                 window: uint32(vm.parseJsonUint(pj, string.concat(p, ".guards.window"))),
                 minInterval: uint32(vm.parseJsonUint(pj, string.concat(p, ".guards.minInterval"))),
@@ -123,20 +139,17 @@ contract DeployElysiumV4 is Script {
                 maxDevBps: uint16(vm.parseJsonUint(pj, string.concat(p, ".guards.maxDevBps"))),
                 maxJumpTicks: uint24(vm.parseJsonUint(pj, string.concat(p, ".guards.maxJumpTicks")))
             });
-            o.reader.setV4Route(
-                asset,
-                vm.parseJsonBytes32(pj, string.concat(p, ".poolId")),
-                vm.parseJsonAddress(pj, string.concat(p, ".quote")),
-                vm.parseJsonBool(pj, string.concat(p, ".assetIs0")),
-                g
-            );
+            o.reader.setV4Route(asset, key, quote, g);
+            assets[i] = asset;
             // pairs are activated by the OWNER after handover (script/elysium/admin.html), unless
             // ENABLE_PAIRS=true (fork tests / rehearsals)
             if (vm.envOr("ENABLE_PAIRS", false)) {
                 o.factory.setStock(asset, true, address(0), ICOURPriceReader.RefKind.NONE);
             }
         }
+        // first sample of every route in the SAME broadcast as the route setup (no unanchored gap)
+        o.reader.recordMany(assets);
         if (keeper != address(0)) o.reader.setKeeper(keeper, true);
-        console2.log("routes configured", n);
+        console2.log("routes configured + first sample", n);
     }
 }

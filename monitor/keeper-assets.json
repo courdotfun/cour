@@ -1,6 +1,7 @@
 {
  "chainId": 99901,
- "note": "generated from script/config/elysium-pairs.json",
+ "note": "generated from script/config/elysium-pairs.json; ref = Hyperliquid reference for the keeper anchor (null = no reference: KNTQ, SPY, QQQ)",
+ "usdc": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
  "assets": [
   "0xba876237b0f021a6c6d852d6c26e107997cc5e81",
   "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0",
@@ -19,5 +20,213 @@
   "0x85854e22a602fff395240d0739d42e51f542018a",
   "0x8264c91cedfe6cc078116083d5a3e198c16b1898",
   "0x529f5b123d6782f0a09f59587bc87d86adc65652"
+ ],
+ "pools": [
+  {
+   "symbol": "WHYPE",
+   "asset": "0xba876237b0f021a6c6d852d6c26e107997cc5e81",
+   "decimals": 18,
+   "poolId": "0xb3032695ffb0a66e6342876dd2386835471466cb2bb70f341947d98a69e265cc",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "ref": {
+    "kind": "mid",
+    "coin": "HYPE"
+   }
+  },
+  {
+   "symbol": "KNTQ",
+   "asset": "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0",
+   "decimals": 18,
+   "poolId": "0xf9b8a9101438145d62c9f03156b203c6c573931167e2d36f9061a32575706c8a",
+   "quote": "0x0000000000000000000000000000000000000000",
+   "quoteSymbol": "HYPE",
+   "assetIs0": false,
+   "ref": null
+  },
+  {
+   "symbol": "wNVDAx",
+   "asset": "0x11265018bf2d5a99fb71efae73ad670203c1df44",
+   "decimals": 18,
+   "poolId": "0x3c916432c8fe3ad1faaee2223e8d1e3fb3a3894ce93218a86e69884efcc229dc",
+   "quote": "0x0000000000000000000000000000000000000000",
+   "quoteSymbol": "HYPE",
+   "assetIs0": false,
+   "ref": {
+    "kind": "xyz",
+    "coin": "xyz:NVDA"
+   }
+  },
+  {
+   "symbol": "wSPYx",
+   "asset": "0x437c847644ff22cbcf0ea56896aa25504aad93b4",
+   "decimals": 18,
+   "poolId": "0x2bd3c32637912a6fa1186cf3e15b205da139dbe3dda0f260a4fc0bfa50cb7d43",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "ref": null
+  },
+  {
+   "symbol": "wQQQx",
+   "asset": "0x9039ebd84ee2a0e198eb265e692390762995872c",
+   "decimals": 18,
+   "poolId": "0xa5b516e939c386139a3abca4ad8abf18b063d20d4339062825f0a4ec7fe0880b",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "ref": null
+  },
+  {
+   "symbol": "EQQQQ",
+   "asset": "0x6c4a8a4712c8deb7d14b97a35c6e96d2e83ae1b7",
+   "decimals": 8,
+   "poolId": "0x4231a7abbd74ac27469c60e639b3e3487bf735c2f25af51ca5f0ca7d55a0c150",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "ref": null
+  },
+  {
+   "symbol": "EQSPY",
+   "asset": "0xacc8303c19a7d686339304405e0519fc14f90b87",
+   "decimals": 8,
+   "poolId": "0x27576f28e206d5d4df94ad64acf57fdaeea5e4353b35766f0b73bc54c7220517",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "ref": null
+  },
+  {
+   "symbol": "EQNVDA",
+   "asset": "0x5ceff5c7316067b81b537a9ae011d6882f0a558a",
+   "decimals": 8,
+   "poolId": "0xf07e9062c064d8631f8e2eb89a5070b0775e13a4ad859f6692c77ccecc1fb082",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "ref": {
+    "kind": "xyz",
+    "coin": "xyz:NVDA"
+   }
+  },
+  {
+   "symbol": "EQTSLA",
+   "asset": "0x7559191f12413d122493fe43de6d0b4544c6579f",
+   "decimals": 8,
+   "poolId": "0xef31eb055aa2690e926370e4c924fca526bc6659883f8758fa0a84057d3485cb",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "ref": {
+    "kind": "xyz",
+    "coin": "xyz:TSLA"
+   }
+  },
+  {
+   "symbol": "EQAAPL",
+   "asset": "0x60f8bf68d4b85cb9079fe68742edad328d35f004",
+   "decimals": 8,
+   "poolId": "0x4fbad8735628d7cc0017f1bc0c7ab465af51499722bcfa7adddc653f7a088a99",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "ref": {
+    "kind": "xyz",
+    "coin": "xyz:AAPL"
+   }
+  },
+  {
+   "symbol": "EQGOOG",
+   "asset": "0x3adb8e7a4eda0a1581b59aa168aa5dbcb2880f51",
+   "decimals": 8,
+   "poolId": "0xc006097cf1406da793492ef72792bef23ae9dca18ba780025856d288c4db7d49",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "ref": {
+    "kind": "xyz",
+    "coin": "xyz:GOOGL"
+   }
+  },
+  {
+   "symbol": "EQMETA",
+   "asset": "0x6a62e27ea23a933990e3b444cc23809314e9991b",
+   "decimals": 8,
+   "poolId": "0x2b9e6ba3ea34d047e4ea82c864270b652f81c2ce34d57e11788a3da6d8333f0d",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "ref": {
+    "kind": "xyz",
+    "coin": "xyz:META"
+   }
+  },
+  {
+   "symbol": "EQMSFT",
+   "asset": "0x05a297057bc92cea0259d87901a65284e2e32026",
+   "decimals": 8,
+   "poolId": "0x6c518f264432a41de9280b5d6efb4185d1fc00df302f07b8ff5e0def5d3d9938",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "ref": {
+    "kind": "xyz",
+    "coin": "xyz:MSFT"
+   }
+  },
+  {
+   "symbol": "EQAMZN",
+   "asset": "0xa98485140bc6d87c74b5fd59d11f086221cef0bc",
+   "decimals": 8,
+   "poolId": "0x14b3a25db305ec7ee98f6c490fbd8dd29eedc6b409a9876b18cd583ce3be2b5d",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "ref": {
+    "kind": "xyz",
+    "coin": "xyz:AMZN"
+   }
+  },
+  {
+   "symbol": "EQMU",
+   "asset": "0x85854e22a602fff395240d0739d42e51f542018a",
+   "decimals": 8,
+   "poolId": "0xf695bb4c78e9b6bff477e9cb8330abb9de8b82c10fff479c4e80de4c8ad2e9e5",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "ref": {
+    "kind": "xyz",
+    "coin": "xyz:MU"
+   }
+  },
+  {
+   "symbol": "EQSPCX",
+   "asset": "0x8264c91cedfe6cc078116083d5a3e198c16b1898",
+   "decimals": 8,
+   "poolId": "0x8933f608cfc472951e481dd4011e00e65506e51c627bfd119de0ac147b795eea",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "ref": {
+    "kind": "xyz",
+    "coin": "xyz:SPCX"
+   }
+  },
+  {
+   "symbol": "EQANT",
+   "asset": "0x529f5b123d6782f0a09f59587bc87d86adc65652",
+   "decimals": 8,
+   "poolId": "0xca649062a508eee68b5ddd7719ddbcb331cf74013c29e4ada5b0dcef43dc0228",
+   "quote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+   "quoteSymbol": "USDC",
+   "assetIs0": true,
+   "ref": {
+    "kind": "xyz",
+    "coin": "xyz:ANT"
+   }
+  }
  ]
 }

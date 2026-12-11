@@ -34,8 +34,19 @@ const DEPTH_EVERY_MS = num('KEEPER_DEPTH_EVERY_MS', 600_000);
 if (!RPC || !PK || !READER) {
   throw new Error('keeper: set ELYSIUM_RPC_URL, KEEPER_PK and KEEPER_READER');
 }
-const assets: Hex[] = (env('KEEPER_ASSETS')?.split(',') ??
-  (JSON.parse(fs.readFileSync(new URL('../keeper-assets.json', import.meta.url), 'utf8')) as { assets: string[] }).assets) as Hex[];
+type PoolCfg = { symbol: string; asset: Hex; decimals: number; poolId: Hex; quote: Hex; quoteSymbol: string; assetIs0: boolean; ref: { kind: 'mid' | 'xyz'; coin: string } | null };
+const cfgFile = JSON.parse(fs.readFileSync(new URL('../keeper-assets.json', import.meta.url), 'utf8')) as { assets: string[]; pools: PoolCfg[] };
+const assets: Hex[] = (env('KEEPER_ASSETS')?.split(',') ?? cfgFile.assets) as Hex[];
+const poolOf = new Map(cfgFile.pools.map((p) => [p.asset.toLowerCase(), p]));
+// ANCHOR: before a sample is recorded, the pool spot must agree with an independent market price
+// (Hyperliquid: HYPE mid, HIP-3 'xyz' stock oracle prices). A pool pushed away from the market —
+// e.g. by someone ordering trades around this keeper's tx — is NOT recorded; the pair goes stale
+// (launches revert, fail closed) and the owner is alerted. Assets without a reference (KNTQ, SPY,
+// QQQ) are recorded on the pool alone.
+const ANCHOR_BPS = num('KEEPER_ANCHOR_BPS', 500);
+const JITTER_MS = num('KEEPER_JITTER_MS', 45_000);
+const STATE_VIEW = (env('ELYSIUM_STATE_VIEW') ?? '0x27ed73ae0652fdcf71d6793412a7525f32be9dfe') as Hex;
+const HL = env('HL_INFO_URL') ?? 'https://api.hyperliquid.xyz/info';
 
 const chain = defineChain({
   id: 99901,
@@ -53,6 +64,37 @@ const abi = parseAbi([
   'function isKeeper(address) view returns (bool)',
   'function refLiquidityUsd(address) view returns (uint256)',
 ]);
+const svAbi = parseAbi(['function getSlot0(bytes32) view returns (uint160,int24,uint24,uint24)']);
+
+async function hl(body: unknown): Promise<unknown> {
+  const r = await fetch(HL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error('hyperliquid ' + r.status);
+  return r.json();
+}
+/** reference USD prices by coin: { HYPE: mid, 'xyz:NVDA': oraclePx, … } (null when unavailable) */
+async function references(): Promise<Map<string, number> | null> {
+  try {
+    const [mids, xyz] = (await Promise.all([hl({ type: 'allMids' }), hl({ type: 'metaAndAssetCtxs', dex: 'xyz' })])) as [Record<string, string>, [{ universe: { name: string }[] }, { oraclePx?: string }[]]];
+    const m = new Map<string, number>();
+    if (mids.HYPE) m.set('HYPE', Number(mids.HYPE));
+    xyz[0].universe.forEach((u, i) => { const px = Number(xyz[1][i]?.oraclePx); if (px > 0) m.set(u.name, px); });
+    return m;
+  } catch (e) {
+    logger.warn('anchor: Hyperliquid unavailable — recording on pools alone this tick', { error: String((e as Error).message).slice(0, 120) });
+    return null;
+  }
+}
+/** pool spot of `p` in USD (quote USDC = $1; quote HYPE valued at the reference HYPE price) */
+async function spotUsd(p: PoolCfg, hypeUsd: number | undefined): Promise<number | null> {
+  const s0 = (await pc.readContract({ address: STATE_VIEW, abi: svAbi, functionName: 'getSlot0', args: [p.poolId] })) as readonly [bigint, number, number, number];
+  const sq = Number(s0[0]) / 2 ** 96;
+  if (!(sq > 0)) return null;
+  const raw = p.assetIs0 ? sq * sq : 1 / (sq * sq); // quote raw per asset raw
+  const qDec = p.quoteSymbol === 'USDC' ? 6 : 18;
+  const inQuote = raw * 10 ** (p.decimals - qDec);
+  if (p.quoteSymbol === 'USDC') return inQuote;
+  return hypeUsd ? inQuote * hypeUsd : null;
+}
 
 // rolling cost measurement (real receipts)
 const costs: { at: number; wei: bigint; gas: bigint; n: number }[] = [];
@@ -73,7 +115,30 @@ async function tick(): Promise<void> {
   busy = true;
   try {
     const flags = await Promise.all(assets.map((a) => pc.readContract({ address: READER!, abi, functionName: 'due', args: [a] })));
-    const due = assets.filter((_, i) => flags[i]);
+    let due = assets.filter((_, i) => flags[i]);
+    if (due.length) {
+      // jitter: no fixed schedule to prepare trades around
+      await new Promise((res) => setTimeout(res, Math.floor(Math.random() * JITTER_MS)));
+      const refs = await references();
+      if (refs) {
+        const hype = refs.get('HYPE');
+        const keep: Hex[] = [];
+        for (const a of due) {
+          const p = poolOf.get(a.toLowerCase());
+          const ref = p?.ref ? refs.get(p.ref.coin) : undefined;
+          if (!p || !p.ref || !ref) { keep.push(a); continue; } // no reference for this asset
+          const sp = await spotUsd(p, hype);
+          if (sp == null) { keep.push(a); continue; }
+          const devBps = Math.abs(sp / ref - 1) * 10_000;
+          if (devBps > ANCHOR_BPS) {
+            await sendAlert({ severity: 'warn', title: `Anchor: ${p.symbol} pool is ${(devBps / 100).toFixed(1)}% off the market — sample skipped`, dedupeKey: `keeper-anchor-${p.symbol}`, data: { poolUsd: sp, refUsd: ref, ref: p.ref.coin } });
+            continue;
+          }
+          keep.push(a);
+        }
+        due = keep;
+      }
+    }
     if (due.length) {
       const hash = await wc.writeContract({ address: READER!, abi, functionName: 'recordMany', args: [due] });
       const r = await pc.waitForTransactionReceipt({ hash, timeout: 60_000 });

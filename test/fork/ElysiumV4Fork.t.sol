@@ -157,8 +157,8 @@ contract ElysiumV4ForkTest is Test {
     }
 
     /// one-block pump of the real KNTQ/HYPE pool (flash-loan style, 2,000 HYPE in) right before a
-    /// launch: the reader reads RECORDED samples only, so the launch is priced exactly as before the
-    /// pump; the keeper's next sample is clamped.
+    /// launch: the pumped spot is never used as a price — the launch is refused while the spot is far
+    /// from the recorded TWAP, and the keeper's next sample is clamped.
     function test_manipulation_does_not_move_launch_price() public {
         if (!on) return;
         _keep(1920);
@@ -176,9 +176,13 @@ contract ElysiumV4ForkTest is Test {
         (, int24 t1,,) = pm.getSlot0(PoolId.wrap(poolId));
         emit log_named_int("tick before pump", t0);
         emit log_named_int("tick after pump ", t1);
-        (uint256 during,) = o.reader.stockUsd(kntq);
-        assertEq(during, before, "pumped spot is not an input");
-        _launch(kntq, "PUMPED"); // launch in the same block is priced at the recorded TWAP
+        // the pumped spot never becomes the price; a launch during the pump is refused (revert-only guard)
+        vm.expectRevert(COURPriceReaderV4.PriceDeviation.selector);
+        o.reader.stockUsd(kntq);
+        vm.prank(dev);
+        vm.expectRevert(); // ThinReferencePool (depth read refuses during the pump) or PriceDeviation
+        o.factory.createToken(ICOURFactory.CreateParams("Pumped", "PMP", "ipfs://x", kntq, 100, 0, dev, 0, 0, bytes32(uint256(7))));
+        assertGt(before, 0);
         _tick(120);
         vm.prank(keeper);
         o.reader.record(kntq);

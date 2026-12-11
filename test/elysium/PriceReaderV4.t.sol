@@ -76,8 +76,8 @@ contract PriceReaderV4Test is Test {
         pr = new COURPriceReaderV4(owner, IPoolManager(address(pm)), address(usdc), address(whype));
         vm.startPrank(owner);
         pr.setKeeper(keeper, true);
-        pr.setV4Route(address(whype), PoolId.unwrap(hypeUsdc.toId()), address(usdc), true, G);
-        pr.setV4Route(address(stock), PoolId.unwrap(hypeStock.toId()), address(0), false, G);
+        pr.setV4Route(address(whype), hypeUsdc, address(usdc), G);
+        pr.setV4Route(address(stock), hypeStock, address(0), G);
         vm.stopPrank();
     }
 
@@ -181,14 +181,15 @@ contract PriceReaderV4Test is Test {
         _recordFor(1860);
         (uint256 before,) = pr.stockUsd(address(stock));
         _swapHype(hypeStock, -1000e18); // ~ doubles the stock price in HYPE
-        (uint256 during,) = pr.stockUsd(address(stock));
-        assertEq(during, before, "live spot is not an input");
+        vm.expectRevert(COURPriceReaderV4.PriceDeviation.selector); // pumped spot: launch refused
+        pr.stockUsd(address(stock));
         (, int24 spot,,) = IPoolManager(address(pm)).getSlot0(hypeStock.toId());
         _tick(60);
         vm.prank(keeper);
         pr.record(address(stock));
         COURPriceReaderV4.Obs memory o = pr.observation(address(stock), pr.obsHead(address(stock)));
         assertTrue(o.tick > spot, "stored sample is clamped, not the pumped spot");
+        _rebalanceTo(hypeStock, _sqrt(25e6, 1e18)); // market arbitraged back
         (uint256 after1,) = pr.stockUsd(address(stock));
         assertTrue(_near(after1, before, 100), "one clamped sample moves the TWAP < 1%");
     }
@@ -206,20 +207,55 @@ contract PriceReaderV4Test is Test {
         }
         COURPriceReaderV4.Obs memory o = pr.observation(address(stock), pr.obsHead(address(stock)));
         assertLe(t0 - o.tick, 7 * 100 + 1, "stored tick walked at most 7 x maxJump");
+        _rebalanceTo(hypeStock, _sqrt(25e6, 1e18)); // even with the spot back, the samples disagree
         vm.expectRevert(COURPriceReaderV4.PriceDeviation.selector);
         pr.stockUsd(address(stock));
     }
 
-    /// the first sample after a gap has no anchor: a manipulated restart sample followed by honest
-    /// (clamped) samples leaves a wide span → revert, never the manipulated price.
-    function test_manipulated_restart_anchor_is_refused() public {
+    /// after a keeper gap the first sample is still clamped (maxJump x elapsed intervals from the
+    /// last stored tick); a pumped restart sample cannot jump to the pumped spot.
+    function test_restart_sample_after_gap_is_clamped() public {
         _recordFor(1860);
-        _tick(1801); // keeper gap > window → next sample restarts the history
+        int24 before = pr.observation(address(stock), pr.obsHead(address(stock))).tick;
+        _tick(1801); // gap > window → history restarts at the next sample
         _swapHype(hypeStock, -1000e18);
+        (, int24 spot,,) = IPoolManager(address(pm)).getSlot0(hypeStock.toId());
         vm.prank(keeper);
-        pr.record(address(stock)); // unanchored, manipulated
-        _rebalanceTo(hypeStock, _sqrt(25e6, 1e18));
-        _recordFor(1860); // honest samples walk back 100 ticks each
+        pr.record(address(stock));
+        COURPriceReaderV4.Obs memory o = pr.observation(address(stock), pr.obsHead(address(stock)));
+        assertEq(pr.obsCount(address(stock)), 1, "history restarted");
+        int24 allow = 100 * 30; // 1801 s / 60 s = 30 elapsed intervals
+        assertTrue(o.tick >= before - allow && o.tick > spot, "restart sample clamped");
+    }
+
+    function test_setV4Route_rejects_wrong_pool() public {
+        vm.prank(owner);
+        vm.expectRevert(COURPriceReaderV4.BadParams.selector);
+        pr.setV4Route(address(stock), hypeUsdc, address(0), G); // pool does not hold the stock
+        vm.prank(owner);
+        vm.expectRevert(COURPriceReaderV4.BadParams.selector);
+        pr.setV4Route(address(stock), hypeStock, address(usdc), G); // wrong quote
+        (, bool is0,,,,) = pr.routeOf(address(stock));
+        assertFalse(is0, "orientation derived from the key: stock is currency1");
+    }
+
+    function test_setGuards_restarts_history() public {
+        _recordFor(1860);
+        vm.prank(owner);
+        pr.setGuards(address(stock), G);
+        assertEq(pr.obsCount(address(stock)), 0);
+        vm.expectRevert(COURPriceReaderV4.TwapNotReady.selector);
+        pr.stockUsd(address(stock));
+    }
+
+    /// the live spot never sets the price, but a spot far from the TWAP stops launches (revert-only)
+    function test_spot_far_from_twap_reverts_only() public {
+        _recordFor(1860);
+        (uint256 p0,) = pr.stockUsd(address(stock));
+        _swapHype(hypeStock, -10e18); // ~2% move: inside 2 x maxDev
+        (uint256 p1,) = pr.stockUsd(address(stock));
+        assertEq(p1, p0, "spot is not an input");
+        _swapHype(hypeStock, -1000e18); // far: > 2 x maxDev
         vm.expectRevert(COURPriceReaderV4.PriceDeviation.selector);
         pr.stockUsd(address(stock));
     }
