@@ -1,0 +1,51 @@
+Multiple frameworks detected: Foundry, solc, Solc-json. Using Foundry (highest priority). Use --compile-force-framework to override.
+'forge clean' running (wd: C:\Users\Lenovo\cour)
+'forge config --json' running
+'forge build --build-info --deny never src\elysium\COURPriceReaderV4.sol' running (wd: C:\Users\Lenovo\cour)
+INFO:Detectors:
+Detector: weak-prng
+COURPriceReaderV4._recordedTick(address,bytes32) (src/elysium/COURPriceReaderV4.sol#335-369) uses a weak PRNG: "d < 0 && (d % int56(uint56(g.window)) != 0) (src/elysium/COURPriceReaderV4.sol#360-361)" 
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#weak-PRNG
+INFO:Detectors:
+Detector: incorrect-equality
+COURPriceReaderV4.stockUsd(address) (src/elysium/COURPriceReaderV4.sol#243-253) uses a dangerous strict equality:
+	- priceX18 == 0 (src/elysium/COURPriceReaderV4.sol#253)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#dangerous-strict-equalities
+INFO:Detectors:
+Detector: unused-return
+COURPriceReaderV4.setV4Route(address,bytes32,address,bool,COURPriceReaderV4.Guards) (src/elysium/COURPriceReaderV4.sol#149-163) ignores return value by (sqrtP,None,None,None) = poolManager.getSlot0(PoolId.wrap(poolId)) (src/elysium/COURPriceReaderV4.sol#152-155)
+COURPriceReaderV4.refLiquidityUsd(address) (src/elysium/COURPriceReaderV4.sol#254-277) ignores return value by (sqrtP,None,None,None) = poolManager.getSlot0(PoolId.wrap(r.poolId)) (src/elysium/COURPriceReaderV4.sol#263-264)
+COURPriceReaderV4._spotTick(bytes32) (src/elysium/COURPriceReaderV4.sol#329-333) ignores return value by (sqrtP,t,None,None) = poolManager.getSlot0(PoolId.wrap(poolId)) (src/elysium/COURPriceReaderV4.sol#330-332)
+COURPriceReaderV4._v3InRangeReserve(address,address) (src/elysium/COURPriceReaderV4.sol#377-385) ignores return value by (sqrtPriceX96,None,None,None,None,None,None) = IUniswapV3PoolMinimal(pool).slot0() (src/elysium/COURPriceReaderV4.sol#378-379)
+V3Oracle.consult(address,uint32) (src/libraries/V3Oracle.sol#13-25) ignores return value by (tickCumulatives,None) = IUniswapV3PoolMinimal(pool).observe(secondsAgos) (src/libraries/V3Oracle.sol#19)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#unused-return
+INFO:Detectors:
+Detector: missing-zero-check
+COURPriceReaderV4.setAuthorizedSetter(address).s (src/elysium/COURPriceReaderV4.sol#117-118) lacks a zero-check on :
+		- authorizedSetter = s (src/elysium/COURPriceReaderV4.sol#118)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#missing-zero-address-validation
+INFO:Detectors:
+Detector: timestamp
+COURPriceReaderV4.record(address) (src/elysium/COURPriceReaderV4.sol#188-220) uses timestamp for comparisons
+	Dangerous comparisons:
+	- nowTs < last.ts + g.minInterval (src/elysium/COURPriceReaderV4.sol#202-203)
+	- nowTs - last.ts > g.window (src/elysium/COURPriceReaderV4.sol#203-204)
+COURPriceReaderV4.due(address) (src/elysium/COURPriceReaderV4.sol#228-235) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp >= _obs[asset][obsHead[asset]].ts + guardsOf[asset].minInterval (src/elysium/COURPriceReaderV4.sol#231-235)
+COURPriceReaderV4.stockUsd(address) (src/elysium/COURPriceReaderV4.sol#243-253) uses timestamp for comparisons
+	Dangerous comparisons:
+	- priceX18 == 0 (src/elysium/COURPriceReaderV4.sol#253)
+COURPriceReaderV4._toUsdX18(address,uint256,uint256) (src/elysium/COURPriceReaderV4.sol#321-329) uses timestamp for comparisons
+	Dangerous comparisons:
+	- token == usd (src/elysium/COURPriceReaderV4.sol#323)
+	- token == address(0) (src/elysium/COURPriceReaderV4.sol#326)
+COURPriceReaderV4._recordedTick(address,bytes32) (src/elysium/COURPriceReaderV4.sol#335-369) uses timestamp for comparisons
+	Dangerous comparisons:
+	- nowTs - last.ts > g.maxStale (src/elysium/COURPriceReaderV4.sol#344)
+	- o.ts <= target (src/elysium/COURPriceReaderV4.sol#352)
+	- d < 0 && (d % int56(uint56(g.window)) != 0) (src/elysium/COURPriceReaderV4.sol#360-361)
+	- uint256(dt) > _bpsToTicks(g.maxDevBps) (src/elysium/COURPriceReaderV4.sol#368)
+	- spot > mean (src/elysium/COURPriceReaderV4.sol#364-365)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#block-timestamp
+INFO:Slither:src/elysium/COURPriceReaderV4.sol analyzed (32 contracts with 102 detectors), 13 result(s) found

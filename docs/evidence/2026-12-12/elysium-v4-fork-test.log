@@ -1,0 +1,80 @@
+No files changed, compilation skipped
+
+Ran 3 tests for test/fork/ElysiumV4Fork.t.sol:ElysiumV4ForkTest
+[PASS] test_every_pair_prices_launches_trades() (gas: 48972967)
+Logs:
+  priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
+  factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
+  router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
+  routes configured 17
+  pair: WHYPE
+    priceUsd: 58.662404000000000000
+    depthUsd: 1398094
+  pair: KNTQ
+    priceUsd: 0.169160000000000000
+    depthUsd: 3694662
+  pair: wNVDAx
+    priceUsd: 127.378158000000000000
+    depthUsd: 417029
+  pair: wSPYx
+    priceUsd: 711.712662000000000000
+    depthUsd: 689247
+  pair: wQQQx
+    priceUsd: 640.711655000000000000
+    depthUsd: 180058
+  pair: EQQQQ
+    priceUsd: 637.769891000000000000
+    depthUsd: 9301
+  pair: EQSPY
+    priceUsd: 705.405283000000000000
+    depthUsd: 10715
+  pair: EQNVDA
+    priceUsd: 126.603276000000000000
+    depthUsd: 28072
+  pair: EQTSLA
+    priceUsd: 348.872913000000000000
+    depthUsd: 6706
+  pair: EQAAPL
+    priceUsd: 342.581169000000000000
+    depthUsd: 6697
+  pair: EQGOOG
+    priceUsd: 267.741227000000000000
+    depthUsd: 6528
+  pair: EQMETA
+    priceUsd: 664.925804000000000000
+    depthUsd: 8987
+  pair: EQMSFT
+    priceUsd: 440.317505000000000000
+    depthUsd: 6511
+  pair: EQAMZN
+    priceUsd: 252.629464000000000000
+    depthUsd: 6665
+  pair: EQMU
+    priceUsd: 747.975017000000000000
+    depthUsd: 37162
+  pair: EQSPCX
+    priceUsd: 140.858107000000000000
+    depthUsd: 259258
+  pair: EQANT
+    priceUsd: 118.588754000000000000
+    depthUsd: 83213
+
+[PASS] test_graduation_hype_and_8dp_stock() (gas: 16431987)
+Logs:
+  priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
+  factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
+  router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
+  routes configured 17
+
+[PASS] test_manipulation_blocks_launch() (gas: 12787279)
+Logs:
+  priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
+  factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
+  router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
+  routes configured 17
+  tick before pump: 58490
+  tick after pump : 56932
+
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 152.49s (227.30s CPU time)
+
+Ran 1 test suite in 152.50s (152.49s CPU time): 3 tests passed, 0 failed, 0 skipped (3 total tests)
