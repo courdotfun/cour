@@ -7,8 +7,7 @@
  * 276,641,667.59 · fee 1–10 % split 80/20 · anti-snipe 99 % × ((5−t)/5)^6 · LP NFT → 0x…dEaD */
 (function () {
   "use strict";
-  var D = (window.__V8DATA__ || {}).docs;
-  if (!D) return;
+  var D0 = (window.__V8DATA__ || {}).docs; // set when the page was loaded on /docs/<slug>
   var UP = "#4ade80", DN = "#f87171", GRID = "rgba(255,255,255,.06)";
   var SUPPLY = 1e9, START = 4000, VT0 = 1071428571.43, VTSTOP = 276641667.59, VS0 = (START / SUPPLY) * VT0, K = VS0 * VT0;
   var HYPE = 0;
@@ -75,48 +74,127 @@
     " #docs .dv-side{position:fixed;top:0;left:0;bottom:0;z-index:200;width:84vw;max-width:330px;max-height:none;border-radius:0 24px 24px 0!important;transform:translateX(-105%);transition:transform .2s}",
     " #docs .dv-side.open{transform:none}#docs .dv-scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:190;display:none}#docs .dv-scrim.on{display:block}",
     " #docs .dv-main h1{font-size:30px}#docs .dv-lead{font-size:16px}}",
+    "#docs .dv-sk{height:14px;border-radius:8px;margin:10px 0;background:linear-gradient(90deg,var(--surface-2),var(--border-strong),var(--surface-2));background-size:200% 100%;animation:dvsk 1.1s linear infinite}@keyframes dvsk{to{background-position:-200% 0}}",
+    "body[data-view=docs] .news-panel{display:none!important}@media(min-width:821px){body[data-view=docs] main{margin-right:0!important}}",
     "#docs .dv-tocm summary{cursor:pointer;font:600 14px var(--sans);list-style:none}#docs .dv-tocm a{display:block;padding:6px 0;color:var(--muted);text-decoration:none;font:500 14px var(--sans)}",
   ].join("\n");
   document.head.appendChild(css);
 
-  function build() {
-    var main = document.querySelector("main"); if (!main) return;
+  // ── one router for the whole app: /docs/<slug> is a real path (no hash), every other view keeps
+  //    v9's "#/view" hash on "/". Docs pages switch client-side from one prefetched JSON. ──
+  var LEGACY = { "how-cour-works": "overview", "holder-rewards": "fee-modes", elysium: "getting-on-elysium", "robinhood-chain": "overview", keeper: "overview" };
+  var ALL = null, ALL_P = null, NAV = D0 ? D0.nav : null, INDEX = D0 ? D0.index : null, CUR = null, SEC = null;
+  function slugOf(path) { var m = /^\/docs(?:\/([a-z0-9-]+))?\/?$/.exec(path || ""); if (!m) return null; var s = m[1] || "overview"; return LEGACY[s] || s; }
+  function prefetch() {
+    if (ALL_P) return ALL_P;
+    ALL_P = fetch("/api/v8/docs").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j) { ALL = j.pages; NAV = j.nav; } return ALL; }).catch(function () { ALL_P = null; return null; });
+    return ALL_P;
+  }
+  function setPath(p) { if (location.pathname + location.search + location.hash !== p) history.replaceState(history.state, "", p); }
+  // v9 writes "#/<view>" on every view change: keep docs URLs clean and leave /docs when another view opens
+  function patchHashRouter() {
+    var sh = window._setViewHash;
+    if (!sh || sh.__docs) return;
+    window._setViewHash = function (id) {
+      var v = String(id).split("/")[0];
+      if (v === "docs") { document.body.dataset.view = "docs"; if (CUR) setPath("/docs/" + CUR.slug); return; }
+      if (/^\/docs/.test(location.pathname)) history.replaceState(null, "", "/");
+      return sh.apply(this, arguments);
+    };
+    window._setViewHash.__docs = 1;
+  }
+  function ensureView() {
+    if (SEC) return SEC;
+    var main = document.querySelector("main"); if (!main) return null;
     var foot = document.getElementById("courFoot");
-    var sec = document.createElement("section"); sec.className = "view"; sec.id = "docs";
-    var groups = ["For everyone", "For builders", "Legal"];
-    var side = groups.map(function (g) { return "<h6>" + g + "</h6>" + D.nav.filter(function (x) { return x.group === g; }).map(function (x) { return '<a href="/docs/' + x.slug + '"' + (x.slug === D.slug ? ' class="on" aria-current="page"' : "") + ">" + esc(x.title) + "</a>"; }).join(""); }).join("");
-    var toc = (D.toc || []).map(function (t) { return '<a href="#' + t.id + '" data-toc="' + t.id + '">' + esc(t.title) + "</a>"; }).join("");
-    sec.innerHTML =
+    SEC = document.createElement("section"); SEC.className = "view"; SEC.id = "docs";
+    SEC.innerHTML =
       '<div class="dv-scrim" data-scrim></div><div class="dv">'
-      + '<nav class="dv-side tk-card" aria-label="Docs">' + side + "</nav>"
+      + '<nav class="dv-side tk-card" aria-label="Docs" data-side></nav>'
       + '<div class="dv-main">'
       + '<div class="dv-tools"><button type="button" class="wl-mini dv-menu" data-menu aria-label="Docs menu">☰ Docs</button>'
       + '<div class="dv-search"><input type="search" placeholder="Search docs…" aria-label="Search docs" autocomplete="off" data-search><div class="dv-res tk-card" data-res></div></div>'
       + '<div class="dv-ai"><button type="button" class="wl-mini" data-ai>Copy for AI ▾</button><div class="dv-ai-menu tk-card" data-ai-menu>'
       + '<button type="button" data-copy="page">Copy this page (Markdown)</button><button type="button" data-copy="all">Copy all docs (Markdown)</button><button type="button" data-llms>Open /llms.txt</button></div></div></div>'
-      + '<div class="tk-card"><div class="dv-crumb">' + esc(D.group) + "</div><h1>" + esc(D.title) + '</h1><p class="dv-lead">' + esc(D.desc) + "</p>"
-      + ((D.toc || []).length > 1 ? '<details class="dv-tocm tk-card" style="margin:0 0 16px;padding:12px 14px"><summary>On this page ▾</summary>' + toc + "</details>" : "")
-      + '<div class="dv-body">' + D.html + "</div></div>"
-      + '<div class="dv-pn">' + (D.prev ? '<a class="tk-card" href="/docs/' + D.prev.slug + '"><small>Previous</small>' + esc(D.prev.title) + "</a>" : "<span style='flex:1'></span>") + (D.next ? '<a class="tk-card nx" href="/docs/' + D.next.slug + '"><small>Next</small>' + esc(D.next.title) + "</a>" : "") + "</div>"
+      + '<div data-page></div>'
       + '<p class="dv-note">Trading tokens is risky and you can lose what you put in. Stock tokens are not shares: price exposure only, no ownership, dividends or voting rights. Nothing here is financial advice.</p>'
       + "</div>"
-      + '<aside class="dv-toc tk-card">' + ((D.toc || []).length ? "<h6>On this page</h6>" + toc : "") + "</aside></div>";
-    if (foot && foot.parentNode === main) main.insertBefore(sec, foot); else main.appendChild(sec);
-    // v9 copy buttons use .wl-mini
-    $$(".copy-code", sec).forEach(function (b) { b.className = "wl-mini copy-code"; });
-    wire(sec);
-    $$(".widget[data-widget]", sec).forEach(function (w) { w.classList.add("tk-card"); var f = W[w.dataset.widget]; if (f) try { f(w); } catch (e) { w.textContent = ""; } });
-    // become the active v9 view; leaving it returns the URL to the app root (no stale /docs path)
-    if (window.showView) window.showView("docs");
-    var orig = window.showView;
-    if (orig && !orig.__docs) {
-      window.showView = function (v) { if (v !== "docs" && /^\/docs/.test(location.pathname)) history.replaceState(null, "", "/" + location.hash); return orig.apply(this, arguments); };
-      window.showView.__docs = 1;
-    }
-    var hash = decodeURIComponent((location.hash || "").replace(/^#\/?docs\/?/, "").replace(/^#/, ""));
-    if (hash && document.getElementById(hash)) setTimeout(function () { document.getElementById(hash).scrollIntoView(); }, 60);
-    document.title = D.title + " · COUR docs";
+      + '<aside class="dv-toc tk-card" data-tocbox></aside></div>';
+    if (foot && foot.parentNode === main) main.insertBefore(SEC, foot); else main.appendChild(SEC);
+    wire(SEC);
+    return SEC;
   }
+  function skeleton() {
+    var host = $("[data-page]", SEC); if (!host) return;
+    host.innerHTML = '<div class="tk-card"><div class="dv-sk" style="width:30%"></div><div class="dv-sk" style="height:34px;width:70%;margin:14px 0"></div><div class="dv-sk"></div><div class="dv-sk"></div><div class="dv-sk" style="width:80%"></div></div>';
+  }
+  function render(P) {
+    CUR = P;
+    var groups = ["For everyone", "For builders", "Legal"];
+    $("[data-side]", SEC).innerHTML = groups.map(function (g) { return "<h6>" + g + "</h6>" + (NAV || []).filter(function (x) { return x.group === g; }).map(function (x) { return '<a href="/docs/' + x.slug + '"' + (x.slug === P.slug ? ' class="on" aria-current="page"' : "") + ">" + esc(x.title) + "</a>"; }).join(""); }).join("");
+    var toc = (P.toc || []).map(function (t) { return '<a href="#' + t.id + '" data-toc="' + t.id + '">' + esc(t.title) + "</a>"; }).join("");
+    $("[data-tocbox]", SEC).innerHTML = (P.toc || []).length ? "<h6>On this page</h6>" + toc : "";
+    $("[data-page]", SEC).innerHTML =
+      '<div class="tk-card"><div class="dv-crumb">' + esc(P.group) + "</div><h1>" + esc(P.title) + '</h1><p class="dv-lead">' + esc(P.desc) + "</p>"
+      + ((P.toc || []).length > 1 ? '<details class="dv-tocm tk-card" style="margin:0 0 16px;padding:12px 14px"><summary>On this page ▾</summary>' + toc + "</details>" : "")
+      + '<div class="dv-body">' + P.html + "</div></div>"
+      + '<div class="dv-pn">' + (P.prev ? '<a class="tk-card" href="/docs/' + P.prev.slug + '"><small>Previous</small>' + esc(P.prev.title) + "</a>" : "<span style='flex:1'></span>") + (P.next ? '<a class="tk-card nx" href="/docs/' + P.next.slug + '"><small>Next</small>' + esc(P.next.title) + "</a>" : "") + "</div>";
+    $$(".copy-code", SEC).forEach(function (b) { b.className = "wl-mini copy-code"; b.onclick = function () { copy(b.parentNode.querySelector("code").textContent); }; });
+    $$(".dv-toc a, .dv-tocm a", SEC).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); var t = document.getElementById(a.getAttribute("href").slice(1)); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 90, behavior: "smooth" }); var d = a.closest("details"); if (d) d.open = false; }; });
+    $$(".widget[data-widget]", SEC).forEach(function (w) { w.classList.add("tk-card"); var f = W[w.dataset.widget]; if (f) try { f(w); } catch (e) { w.textContent = ""; } });
+    document.title = P.title + " · COUR Docs";
+    spy();
+    $(".dv-side", SEC).classList.remove("open"); $("[data-scrim]", SEC).classList.remove("on");
+  }
+  /** open a docs page: instant from the prefetched JSON, skeleton in the content area otherwise */
+  function go(slug, opts) {
+    opts = opts || {};
+    ensureView(); patchHashRouter();
+    var show = function () {
+      document.documentElement.classList.remove("docs-boot");
+      if (!SEC.classList.contains("active") && window.showView) window.showView("docs");
+      document.body.dataset.view = "docs";
+    };
+    var done = function (P) {
+      if (!P) { location.href = "/docs/" + slug; return; } // offline / API down: real page load
+      render(P); show();
+      var url = "/docs/" + P.slug + (opts.hash ? "#" + opts.hash : "");
+      if (opts.push) history.pushState({ docs: P.slug }, "", url); else setPath(url);
+      if (opts.hash && document.getElementById(opts.hash)) setTimeout(function () { var t = document.getElementById(opts.hash); window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 90 }); }, 30);
+      else if (!opts.keepScroll) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    };
+    if (ALL && ALL[slug]) return done(ALL[slug]);
+    if (D0 && D0.slug === slug && !ALL) return done(D0);
+    show(); skeleton();
+    prefetch().then(function (a) { done(a && a[slug]); });
+  }
+  window.courDocsGo = go;
+  // every /docs link in the app (footer, sidebar, content, prev/next, search) navigates client-side
+  document.addEventListener("click", function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest && e.target.closest("a[href]"); if (!a || a.target === "_blank") return;
+    var u; try { u = new URL(a.getAttribute("href"), location.href); } catch (x) { return; }
+    if (u.origin !== location.origin) return;
+    var s = slugOf(u.pathname); if (!s) return;
+    e.preventDefault(); e.stopPropagation();
+    go(s, { push: true, hash: u.hash ? u.hash.slice(1) : "" });
+  }, true);
+  // prefetch as soon as the user points at any docs link (or right away on a docs page)
+  document.addEventListener("pointerover", function (e) { var a = e.target.closest && e.target.closest('a[href^="/docs"]'); if (a) prefetch(); }, { passive: true });
+  window.addEventListener("popstate", function () {
+    var s = slugOf(location.pathname);
+    if (s) go(s, { keepScroll: false });
+    else if (SEC && SEC.classList.contains("active") && window.showView) window.showView("home");
+  });
+  var spyHeads = [];
+  function spy() {
+    if (!SEC) return;
+    spyHeads = $$(".dv-body h2[id]", SEC);
+    var links = $$(".dv-toc a[data-toc]", SEC), cur = spyHeads.length ? spyHeads[0].id : null;
+    spyHeads.forEach(function (h) { if (h.getBoundingClientRect().top < 140) cur = h.id; });
+    links.forEach(function (a) { a.classList.toggle("on", a.dataset.toc === cur); });
+  }
+  window.addEventListener("scroll", function () { if (SEC && SEC.classList.contains("active")) spy(); }, { passive: true });
 
   function toast(t) { if (window.okTx && window.okTx.ok) window.okTx.ok(t, ""); }
   function copy(text) { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast("Copied"); }, function () { var ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); toast("Copied"); } catch (e) {} ta.remove(); }); }
@@ -126,32 +204,27 @@
     var drawer = function (on) { side.classList.toggle("open", on); scrim.classList.toggle("on", on); };
     $("[data-menu]", sec).onclick = function () { drawer(!side.classList.contains("open")); };
     scrim.onclick = function () { drawer(false); };
-    // scroll-spy
-    var heads = $$(".dv-body h2[id]", sec), links = $$(".dv-toc a[data-toc]", sec);
-    var spy = function () { var cur = heads.length ? heads[0].id : null; heads.forEach(function (h) { if (h.getBoundingClientRect().top < 140) cur = h.id; }); links.forEach(function (a) { a.classList.toggle("on", a.dataset.toc === cur); }); };
-    if (heads.length) { window.addEventListener("scroll", spy, { passive: true }); spy(); }
-    $$(".dv-toc a, .dv-tocm a", sec).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); var t = document.getElementById(a.getAttribute("href").slice(1)); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 90, behavior: "smooth" }); var d = a.closest("details"); if (d) d.open = false; }; });
-    // search
     var si = $("[data-search]", sec), sr = $("[data-res]", sec), hl = -1;
     var find = function (q) {
       q = q.trim().toLowerCase(); if (q.length < 2) return [];
-      var out = [];
-      (D.index || []).forEach(function (p) { var sc = 0, at = null; if (p.t.toLowerCase().indexOf(q) >= 0) sc += 10; if (p.d.toLowerCase().indexOf(q) >= 0) sc += 4; p.h.forEach(function (h) { if (h[1].toLowerCase().indexOf(q) >= 0) { sc += 6; at = at || h; } }); var i = p.x.toLowerCase().indexOf(q); if (i >= 0) sc += 2; if (sc) out.push({ p: p, sc: sc, at: at, snip: i >= 0 ? p.x.slice(Math.max(0, i - 50), i + 90) : p.d }); });
+      var out = [], idx = INDEX || [];
+      if (!idx.length && ALL) idx = Object.keys(ALL).map(function (k) { var p = ALL[k]; return { s: k, t: p.title, d: p.desc, h: (p.toc || []).map(function (t) { return [t.id, t.title]; }), x: String(p.md || "") }; });
+      idx.forEach(function (p) { var sc = 0, at = null; if (p.t.toLowerCase().indexOf(q) >= 0) sc += 10; if (p.d.toLowerCase().indexOf(q) >= 0) sc += 4; p.h.forEach(function (h) { if (h[1].toLowerCase().indexOf(q) >= 0) { sc += 6; at = at || h; } }); var i = p.x.toLowerCase().indexOf(q); if (i >= 0) sc += 2; if (sc) out.push({ p: p, sc: sc, at: at, snip: i >= 0 ? p.x.slice(Math.max(0, i - 50), i + 90) : p.d }); });
       return out.sort(function (a, b) { return b.sc - a.sc; }).slice(0, 8);
     };
     si.oninput = function () {
+      prefetch();
       var rs = find(si.value); hl = -1; sr.innerHTML = "";
       if (!rs.length) { sr.classList.toggle("on", si.value.trim().length >= 2); if (si.value.trim().length >= 2) sr.innerHTML = "<a><small>No results</small></a>"; return; }
       rs.forEach(function (r) { var a = document.createElement("a"); a.href = "/docs/" + r.p.s + (r.at ? "#" + r.at[0] : ""); a.textContent = r.p.t + (r.at ? " › " + r.at[1] : ""); var s = document.createElement("small"); s.textContent = "…" + r.snip + "…"; a.appendChild(s); sr.appendChild(a); });
       sr.classList.add("on");
     };
-    si.onkeydown = function (e) { var as = $$("a", sr); if (!as.length) return; if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); hl = (hl + (e.key === "ArrowDown" ? 1 : -1) + as.length) % as.length; as.forEach(function (a, i) { a.classList.toggle("hl", i === hl); }); } if (e.key === "Enter") { var t = as[Math.max(0, hl)]; if (t && t.href) location.href = t.href; } if (e.key === "Escape") sr.classList.remove("on"); };
+    si.onkeydown = function (e) { var as = $$("a", sr); if (!as.length) return; if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); hl = (hl + (e.key === "ArrowDown" ? 1 : -1) + as.length) % as.length; as.forEach(function (a, i) { a.classList.toggle("hl", i === hl); }); } if (e.key === "Enter") { var t = as[Math.max(0, hl)]; if (t) t.click(); sr.classList.remove("on"); si.blur(); } if (e.key === "Escape") sr.classList.remove("on"); };
+    sr.addEventListener("click", function () { sr.classList.remove("on"); si.value = ""; });
     document.addEventListener("click", function (e) { if (!e.target.closest(".dv-search")) sr.classList.remove("on"); if (!e.target.closest(".dv-ai")) $("[data-ai-menu]", sec).classList.remove("on"); });
-    // Copy for AI
     $("[data-ai]", sec).onclick = function (e) { e.stopPropagation(); $("[data-ai-menu]", sec).classList.toggle("on"); };
-    $$("[data-copy]", sec).forEach(function (b) { b.onclick = function () { $("[data-ai-menu]", sec).classList.remove("on"); if (b.dataset.copy === "page") return copy(D.md); fetch("/llms.txt").then(function (r) { return r.text(); }).then(copy); }; });
+    $$("[data-copy]", sec).forEach(function (b) { b.onclick = function () { $("[data-ai-menu]", sec).classList.remove("on"); if (b.dataset.copy === "page") return copy(CUR ? CUR.md : ""); fetch("/llms.txt").then(function (r) { return r.text(); }).then(copy); }; });
     $("[data-llms]", sec).onclick = function () { window.open("/llms.txt", "_blank", "noopener"); };
-    $$(".copy-code", sec).forEach(function (b) { b.onclick = function () { copy(b.parentNode.querySelector("code").textContent); }; });
   }
 
   // ── v9-style charts ───────────────────────────────────────────────
@@ -293,6 +366,12 @@
   }
 
   var W = { curve: curve, fees: fees, modes: modes, timeline: timeline, snipe: snipe };
-  function start() { build(); fetch("/api/stocks").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { ((j && j.stocks) || []).forEach(function (s) { if (s.sym === "WHYPE" && s.priceUsd > 0) HYPE = s.priceUsd; }); $$("#docs .widget[data-widget=curve]").forEach(function (w) { if (w._upd) w._upd(); }); }).catch(function () {}); }
-  if (document.readyState === "complete") setTimeout(start, 0); else window.addEventListener("load", function () { setTimeout(start, 0); });
+  function loadHype() { fetch("/api/stocks").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { ((j && j.stocks) || []).forEach(function (s) { if (s.sym === "WHYPE" && s.priceUsd > 0) HYPE = s.priceUsd; }); $$("#docs .widget[data-widget=curve]").forEach(function (w) { if (w._upd) w._upd(); }); }).catch(function () {}); }
+  function boot() {
+    patchHashRouter();
+    if (D0) { go(D0.slug, {}); prefetch(); loadHype(); }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(boot, 0); }); else setTimeout(boot, 0);
+  // v9 finishes its own init on load (it may switch to Home and set "#/home"): re-assert the docs view
+  window.addEventListener("load", function () { patchHashRouter(); if (D0 && CUR) { if (!SEC.classList.contains("active") && window.showView) window.showView("docs"); setPath("/docs/" + CUR.slug + (location.hash && !/^#\//.test(location.hash) ? location.hash : "")); } });
 })();

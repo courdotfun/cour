@@ -474,7 +474,7 @@
     var t = window._tkTok, D = (window.__V8DATA__ || {}).docs;
     var map = { home: HOME, profile: "Portfolio · COUR", create: "Launch a token · COUR", pools: "Pools · COUR", category: "Explore · COUR" };
     if (v === "token" && t) document.title = (t.stock ? (t.name || t.tick) : (t.name || t.tick) + " ($" + t.tick + ")") + " · COUR";
-    else if (v === "docs" && D) document.title = D.title + " · COUR Docs";
+    else if (v === "docs") { var h1 = document.querySelector("#docs h1"); document.title = (h1 ? h1.textContent : D ? D.title : "Docs") + " · COUR Docs"; }
     else if (v === "user") document.title = "Trader · COUR";
     else document.title = map[v] || HOME;
   }
@@ -515,4 +515,45 @@
   if (document.readyState === "complete") setTimeout(init, 0); else window.addEventListener("load", function () { setTimeout(init, 0); });
   // openToken switches view without showView in some paths: retitle on token open too
   document.addEventListener("click", function () { setTimeout(function () { var v = (document.querySelector(".view.active") || {}).id; if (v) setTitle(v); }, 120); }, true);
+})();
+
+// ---------------------------------------------------------------------------------------------
+// Home right column (v9 reference): Top users → Live trades → Top Movers, following the scroll and
+// filling the screen height (no black band beside or under it). Docs hide the column (docs-view.js).
+// ---------------------------------------------------------------------------------------------
+(function () {
+  var css = document.createElement("style");
+  css.textContent =
+    ".news-panel #topUsers{flex:0 0 auto;margin:0 0 16px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px 12px 12px}" +
+    ".news-panel #topUsers .row-head{margin-bottom:10px}.news-panel #topUsers .row-head h2{font-size:16px}" +
+    ".news-panel .news-box{flex:1 1 0;min-height:170px}" +
+    ".news-panel .movers{flex:0 1 auto;min-height:120px;overflow:auto;margin-top:16px!important}" +
+    "body.theme-cartoon .news-panel #topUsers{border:2.5px solid var(--ink);border-radius:24px;box-shadow:0 6px 0 var(--ink)}";
+  document.head.appendChild(css);
+  function place() {
+    var p = document.querySelector(".news-panel"), tu = document.getElementById("topUsers");
+    if (p && tu && tu.parentNode !== p) p.insertBefore(tu, p.firstChild);
+  }
+  // sticky: keep the panel in the viewport (the stage is a scaled 1920 px canvas → stage units)
+  function stick() {
+    var p = document.querySelector(".news-panel"), stage = document.getElementById("stage");
+    if (!p || !stage || window.innerWidth <= 820 || getComputedStyle(p).display === "none") return;
+    var s = stage.getBoundingClientRect().width / 1920 || 1;
+    var pr = document.querySelector("#home.active .promos"), top0 = 90;
+    if (pr) top0 = Math.round((pr.getBoundingClientRect().top - stage.getBoundingClientRect().top) / s);
+    else { var tg = document.querySelector("#token.active .tk-grid"); if (tg) top0 = Math.round((tg.getBoundingClientRect().top - stage.getBoundingClientRect().top) / s); }
+    var vTop = window.scrollY / s, vh = window.innerHeight / s;
+    var top = Math.max(top0, vTop + 24), h = Math.max(520, Math.round(vh - (top - vTop) - 22));
+    var maxTop = stage.offsetHeight - h - 40; if (top > maxTop) top = Math.max(top0, maxTop);
+    p.style.top = top + "px"; p.style.height = h + "px";
+  }
+  var raf = 0;
+  function onScroll() { if (raf) return; raf = requestAnimationFrame(function () { raf = 0; stick(); }); }
+  function init() { place(); stick(); setTimeout(stick, 300); setTimeout(stick, 1200); }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", function () { setTimeout(stick, 60); });
+  new MutationObserver(function () { place(); }).observe(document.documentElement, { childList: true, subtree: false });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+  window.addEventListener("load", init);
+  document.addEventListener("click", function () { setTimeout(stick, 380); }, true); // view changes re-run fitStage
 })();

@@ -1357,6 +1357,60 @@
     }).observe(document.documentElement, { childList: true, subtree: true });
   })();
 
+  // =====================================================================
+  // OFFICIAL $COUR (owner 12 Dec). Inactive until OFFICIAL_COUR_ADDRESS is set (server → D.officialCour).
+  //  • pinned first in every list (render + search seams call pinOfficial)
+  //  • gold check + "Official" after every "$COUR" on screen (cards, token page, search, live trades,
+  //    portfolio); first card of the Crypto section
+  //  • impostors (another token named/ticked COUR) are shown as $COUR·abcd with "Not the official COUR"
+  // =====================================================================
+  var OFF = D.officialCour || null;
+  function offTok() { var t = null; (D.tokens || []).forEach(function (x) { if (OFF && String(x.address).toLowerCase() === OFF) t = x; }); return t; }
+  B.officialCour = function () { return OFF; };
+  B.pinOfficial = function (list) {
+    if (!OFF || !list || !list.length) return list;
+    return list.slice().sort(function (a, b) { var A = String(a && a.address).toLowerCase() === OFF, Bb = String(b && b.address).toLowerCase() === OFF; return Number(Bb) - Number(A); });
+  };
+  (function officialBadges() {
+    var GOLD = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="#f5c451" d="M12 1.6l2.5 1.8 3.1-.1 1 2.9 2.5 1.8-.9 3 .9 3-2.5 1.8-1 2.9-3.1-.1L12 22.4l-2.5-1.8-3.1.1-1-2.9-2.5-1.8.9-3-.9-3 2.5-1.8 1-2.9 3.1.1z"/><path fill="#1a1200" d="M10.4 15.6l-3.2-3.2 1.4-1.4 1.8 1.8 4.9-4.9 1.4 1.4z"/></svg>';
+    var css = document.createElement("style");
+    css.textContent = ".cour-off{display:inline-flex;align-items:center;gap:4px;margin-left:6px;padding:2px 8px 2px 4px;border-radius:999px;background:rgba(245,196,81,.14);border:1px solid rgba(245,196,81,.55);color:#f5c451;font:700 11px/1.3 var(--sans);vertical-align:middle;white-space:nowrap}"
+      + ".cour-fake{display:inline-flex;align-items:center;margin-left:6px;padding:2px 8px;border-radius:999px;background:rgba(248,113,113,.14);border:1px solid rgba(248,113,113,.6);color:#f87171;font:700 11px/1.3 var(--sans);vertical-align:middle;white-space:nowrap}";
+    document.head.appendChild(css);
+    var RX_OFF = /\$COUR(?![·\w])/, RX_FAKE = /\$?COUR·[0-9a-f]{4}/;
+    function mark(node) {
+      if (!node || node.nodeType !== 3) return;
+      var v = node.nodeValue || "", el = node.parentElement;
+      if (!el || el.closest(".cour-off,.cour-fake,script,style,textarea,input,#courFoot,#docs")) return;
+      var kind = OFF && RX_OFF.test(v) ? "off" : RX_FAKE.test(v) ? "fake" : null;
+      if (!kind || el.querySelector(kind === "off" ? ".cour-off" : ".cour-fake") || (el.nextElementSibling && el.nextElementSibling.classList.contains(kind === "off" ? "cour-off" : "cour-fake"))) return;
+      var b = document.createElement("span");
+      if (kind === "off") { b.className = "cour-off"; b.innerHTML = GOLD + "Official"; b.title = "Official COUR token · " + OFF; }
+      else { b.className = "cour-fake"; b.textContent = "Not the official COUR"; }
+      if (node.nextSibling) el.insertBefore(b, node.nextSibling); else el.appendChild(b);
+    }
+    function scan(root) { var w = document.createTreeWalker(root, 4, null), t, L = []; while ((t = w.nextNode())) if (t.nodeValue && t.nodeValue.indexOf("COUR") >= 0) L.push(t); L.forEach(mark); }
+    // the token page title shows the NAME: badge it when the open token is the official one
+    function tkName() {
+      var n = document.getElementById("tkName"), t = window._tkTok; if (!n || !t) return;
+      var off = OFF && String(t.address || "").toLowerCase() === OFF, fake = !!t.notOfficial, has = n.parentNode.querySelector(".cour-off,.cour-fake");
+      if (has && !((off && has.classList.contains("cour-off")) || (fake && has.classList.contains("cour-fake")))) { has.remove(); has = null; }
+      if (!has && (off || fake)) { var b = document.createElement("span"); b.className = off ? "cour-off" : "cour-fake"; if (off) b.innerHTML = GOLD + "Official"; else b.textContent = "Not the official COUR"; n.parentNode.insertBefore(b, n.nextSibling); }
+    }
+    // Crypto section: $COUR first (a copy of its own card, same click target)
+    function crypto() {
+      var row = document.getElementById("cryRow"), t = offTok(); if (!row || !t || row.querySelector("[data-cour-official]")) return;
+      var src = null; document.querySelectorAll("#sections .card").forEach(function (c) { if (!src && (c.textContent || "").indexOf("$" + t.tick) >= 0) src = c; });
+      if (!src) return; var cp = src.cloneNode(true); cp.setAttribute("data-cour-official", "1"); row.insertBefore(cp, row.firstChild);
+      var cnt = row.previousElementSibling && row.previousElementSibling.querySelector(".rh-count"); if (cnt) cnt.textContent = String(row.querySelectorAll(".card").length);
+    }
+    var busy = false;
+    function run() { if (busy) return; busy = true; requestAnimationFrame(function () { try { scan(document.body); tkName(); if (OFF) crypto(); } catch (e) {} busy = false; }); }
+    // only while there is something to mark (official CA configured, or an impostor in the list): no cost otherwise
+    function start() { if (!OFF && !(D.tokens || []).some(function (x) { return x.notOfficial; })) return; run(); new MutationObserver(run).observe(document.body, { childList: true, subtree: true, characterData: true }); }
+    if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
+  })();
+
   // keep stock prices live: /api/stocks is the same 60 s-cached on-chain read the server used
   setInterval(function () {
     if (document.hidden) return;

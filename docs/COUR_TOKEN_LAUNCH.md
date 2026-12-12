@@ -62,7 +62,7 @@ the result published.
 
 | Time | Who | Step |
 |---|---|---|
-| T-120 | Owner | Send final logo file + confirm parameters (section 1) |
+| T-120 | Owner team | Launch is done by the COUR team through cour.fun → Create (owner decision 12 Dec); logo is handled by the team |
 | T-90 | Claude | Fork dry run with the exact parameters: launch $COUR on an Elysium fork from a test wallet, run `honeypot-check.mjs`, check the Official badge renders |
 | T-60 | Claude | Health round: indexer lag, Alchemy, Vercel errors, cour.fun up; `launchesPaused=false`, WHYPE pair active, WHYPE price live (admin page) |
 | T-30 | Owner | Fund the owner EOA with ≥ initial buy + 0.05 HYPE gas; open cour.fun in Bitget/MetaMask, connect, sign |
@@ -70,7 +70,7 @@ the result published.
 | T-0 | Owner | **Launch** → 3 wallet steps: wrap HYPE → approve WHYPE → create. Paste the tx hash in chat |
 | T+1 | Claude | Verify on-chain: creator = owner, fee **300 bps**, mode **0 (CREATOR)**, feeRecipient = `0xBfD4…c488`, pair WHYPE, initial buy amount, metadata/logo; write `docs/evidence/2026-12-14/cour-launch.txt` |
 | T+2 | Claude | `honeypot-check.mjs <COUR>` on a fresh fork → publish JSON |
-| T+3 | Claude | Turn on the **Official** badge for that address (config + redeploy, ~3 min) |
+| T+3 | Claude | Official badge: set Vercel env `OFFICIAL_COUR_ADDRESS=<CA>` (Production + Preview) → production redeploy (~3 min) → check: gold check + "Official" next to $COUR everywhere, $COUR pinned first in every list and in Crypto, any other "COUR" shown as `$COUR·abcd` with "Not the official COUR" |
 | T+8 | Owner | Post the transparency text (filled) + pin; Discord announcement |
 | T+10 → T+120 | Claude | Watch trades/price/indexer every 10 min; report anything abnormal immediately |
 | If anything fails | Owner | Do not relaunch in panic. A failed launch tx costs only gas; we diagnose first. Emergency buttons: GO_LIVE_ELYSIUM_PLAN.md §4 |

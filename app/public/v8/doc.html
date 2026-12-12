@@ -2889,7 +2889,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   function render(){
     let html="";
     sectionDefs.forEach(sec=>{
-      const list=tokens.filter(t=>t.cat===sec.key && (t.name+t.tick).toLowerCase().includes(q));
+      const list=window.__V8BRIDGE__.pinOfficial(tokens.filter(t=>t.cat===sec.key && (t.name+t.tick).toLowerCase().includes(q)));
       if(!list.length) return;
       html+=`<div class="row-head"><h2>${sec.title} <span class="rh-count">${list.length}</span></h2><div class="row-tools"><button class="sc-btn" data-dir="-1" aria-label="Scroll left"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button><button class="sc-btn" data-dir="1" aria-label="Scroll right">${chev}</button><a class="show-more" onclick="openCategory('${sec.key}')">Show more ${chev}</a></div></div>`;
       html+=`<div class="hscroll">${list.map(card).join("")}</div>`;
@@ -5221,7 +5221,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
       var ranked=[];
       tokens.forEach(function(t){var sc=Math.max(score(q,t.tick),score(q,t.name));if(sc)ranked.push({t:t,sc:sc});});
       ranked.sort(function(x,y){return y.sc-x.sc;});
-      var res=ranked.slice(0,4).map(function(x){return x.t;});
+      var res=window.__V8BRIDGE__.pinOfficial(ranked.map(function(x){return x.t;})).slice(0,4);
       var inRes={};res.forEach(function(t){inRes[t.tick]=1;});
       var adr=tokens.filter(function(t){return !inRes[t.tick]&&addrHit(q,t.addr);}).slice(0,3);
       var sk=Object.keys(SNAMES).map(function(k){return {k:k,sc:Math.max(score(q,k),score(q,SNAMES[k]))};}).filter(function(x){return x.sc;}).sort(function(x,y){return y.sc-x.sc;}).slice(0,3);
@@ -6258,7 +6258,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   var _mvPrev={};
   function renderMovers(){
     var host=document.getElementById('moversList'); if(!host) return;
-    var list=EX_SYMS.slice().sort(function(a,b){return Math.abs(chg(b))-Math.abs(chg(a));}).slice(0,6);
+    var list=EX_SYMS.slice().sort(function(a,b){return Math.abs(chg(b))-Math.abs(chg(a));}).slice(0,12);
     host.innerHTML=list.map(function(s){ var c=chg(s);
       var pv=_mvPrev[s], px=mark(s), dir=(pv==null||Math.abs(px-pv)<0.005)?'':(px>pv?' mv-up':' mv-down'); _mvPrev[s]=px;
       return '<div class="mover'+dir+'" onclick="openStock(\''+s+'\')" style="cursor:pointer"><span class="mv-logo"><img src="'+(LOGOS[s]||'')+'" alt=""></span><span class="mv-tick">'+s+'</span><span class="mv-price">$'+mark(s).toFixed(2)+'</span><span class="mv-chg '+(c>=0?'up':'down')+'">'+(c>=0?'+':'')+c.toFixed(1)+'%</span></div>'; }).join('');

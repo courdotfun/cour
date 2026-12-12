@@ -107,9 +107,19 @@ async function buildPublic(origin: string): Promise<PublicData> {
     if (s.chg24h == null && h && h.length >= 25 && h[h.length - 25] > 0) s.chg24h = ((h[h.length - 1] - h[h.length - 25]) / h[h.length - 25]) * 100;
   });
   const seen = new Set<string>();
+  // Official $COUR (owner 12 Dec): only the hard-coded CA gets the badge and is pinned first; any
+  // other token calling itself COUR gets a distinct tick ($COUR·abcd) and a "Not the official COUR" flag
+  const OFFICIAL = /^0x[0-9a-fA-F]{40}$/.test(process.env.OFFICIAL_COUR_ADDRESS ?? "") ? process.env.OFFICIAL_COUR_ADDRESS!.toLowerCase() : null;
   const tokens = [...market.trending, ...market.fresh, ...market.graduated]
     .filter((t) => (seen.has(t.address) ? false : (seen.add(t.address), true)))
-    .map(v8Token);
+    .map(v8Token)
+    .map((t) => {
+      const addr = String(t.address).toLowerCase();
+      if (OFFICIAL && addr === OFFICIAL) return { ...t, official: true };
+      if (/^\$?cour$/i.test(String(t.tick)) || /^\$?cour$/i.test(String(t.name))) return { ...t, tick: "COUR·" + addr.slice(2, 6), notOfficial: true };
+      return t;
+    })
+    .sort((x, y) => Number(!!(y as { official?: boolean }).official) - Number(!!(x as { official?: boolean }).official));
   const data = {
     tokens,
     stocks: stocks.map((s, i) => ({ sym: clean(s.sym), name: clean(s.name), token: s.token, decimals: STOCK_REGISTRY.find((x) => x.token.toLowerCase() === String(s.token).toLowerCase() && x.chainId === s.chainId)?.tokenDecimals ?? 18, priceUsd: s.priceUsd, chg24h: s.chg24h, chainId: s.chainId, hist: hist[i] })),
@@ -124,6 +134,7 @@ async function buildPublic(origin: string): Promise<PublicData> {
     totalTokens: market.totalTokens,
     pairs: launchablePairAssets(DEFAULT_CHAIN_ID).map((a) => ({ symbol: a.symbol, address: a.address, decimals: a.decimals, quote: a.price.kind === "v4-recorded" ? a.price.quote : null, poolId: a.price.kind === "v4-recorded" ? a.price.poolId : null, fee: a.price.kind === "v4-recorded" ? a.price.fee : null })),
     hopFees,
+    officialCour: OFFICIAL,
     social: {
       x: /^https:\/\/(x|twitter)\.com\/\w+$/.test(process.env.COUR_X_URL ?? "") ? process.env.COUR_X_URL : null,
       discord: /^https:\/\/discord\.(gg|com)\/[\w/]+$/.test(process.env.COUR_DISCORD_URL ?? "") ? process.env.COUR_DISCORD_URL : null,
@@ -167,6 +178,8 @@ export async function GET(req: NextRequest) {
   const hash = initHash(path, tokens);
   // JSON inside <script>: escape "<" so no value can close the tag.
   const inject =
+    // /docs: hide Home + the side column from the first paint (no Home flash before the docs view)
+    (docs ? `<script>document.documentElement.classList.add("docs-boot");</script><style>.docs-boot #home,.docs-boot .news-panel{display:none!important}</style>` : "") +
     `<script>window.__V8DATA__=${JSON.stringify(data).replace(/</g, "\\u003c")};` +
     (hash ? `if(!window.__initHash)window.__initHash=${JSON.stringify(hash)};` : "") +
     `</script>`;
