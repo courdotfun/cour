@@ -483,7 +483,7 @@
     var tu = x.tx ? B.explorerUrl(CHAIN, "tx", x.tx) : "", txs = x.tx ? x.tx.slice(0, 6) + "…" + x.tx.slice(-4) : "";
     var sub = "$" + fmtK(x.valueUsd) + (txs ? " · " + (tu ? '<a class="cour-xl" href="' + tu + '" target="_blank" rel="noopener">tx ' + txs + "</a>" : "tx " + txs) : "");
     var agH = tu ? '<a class="cour-xl" href="' + tu + '" target="_blank" rel="noopener" title="View transaction">' + ago(x.ts) + " ↗</a>" : ago(x.ts);
-    return '<div class="tk-trow"><div class="tk-tside ' + (buy ? "buy" : "sell") + '">' + (buy ? "↗" : "↘") + '</div><div class="tk-tamt"><b>' + (buy ? "Bought " : "Sold ") + fmtK(x.amount) + " " + B.dispSym(s) + "</b><span>" + sub + '</span></div><div class="tk-tprice"><b>$' + fp(x.priceUsd) + "</b><span>Uniswap v4</span></div><div class=\"tk-ttime\">" + agH + "</div></div>";
+    return '<div class="tk-trow"><div class="tk-tside ' + (buy ? "buy" : "sell") + '">' + (buy ? "↗" : "↘") + '</div><div class="tk-tamt"><b>' + (buy ? "Bought " : "Sold ") + fmtK(x.amount) + " " + s + "</b><span>" + sub + '</span></div><div class="tk-tprice"><b>$' + fp(x.priceUsd) + "</b><span>Uniswap v4</span></div><div class=\"tk-ttime\">" + agH + "</div></div>";
   }
   // Holders: no real holder list for pair assets → the tab is replaced by an explorer link
   function holdersTabFor(t) {
@@ -1378,7 +1378,7 @@
     var lp = pa && pa.fee != null && pa.fee !== 0x800000 ? pa.fee / 1e4 : (D.hopFees || {})[s] != null && (D.hopFees || {})[s] > 0 ? (D.hopFees || {})[s] * 100 : null;
     var feeTxt = (s === "WHYPE" ? "Wrap/unwrap: no fee · " : "") + "Pool fee (" + poolName + "): " + (lp != null ? lp.toFixed(2) + "%" : "dynamic");
     var copyB = addr ? ' <button type="button" class="cr-copy" data-copy-addr="' + addr + '" title="Copy address" aria-label="Copy contract address"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>' : "";
-    var addrH = addr ? '<span title="' + addr + '">' + shortA + "</span>" + copyB + (ex ? ' <a class="cour-xl" href="' + ex + '" target="_blank" rel="noopener" title="View on explorer">Explorer ↗</a>' : "") : "—";
+    var addrH = addr ? '<span title="' + addr + '">' + shortA + "</span>" + copyB + (ex ? ' <a class="cour-xl" href="' + ex + '" target="_blank" rel="noopener" title="View on explorer">Explorer</a>' : "") : "—";
     var chgTxt = c == null ? "…" : (c >= 0 ? "+" : "") + Number(c).toFixed(2) + "%";
     if ($("tkStats")) $("tkStats").innerHTML = [["Price", "$" + (window.tkFmtP ? window.tkFmtP(px) : px)], ["24h change", chgTxt], ["Type", "Crypto token"], ["Network", "Elysium"], ["Contract", link(shortA)]]
       .map(function (a) { return '<div class="tk-stat"><div class="tk-stat-l">' + a[0] + '</div><div class="tk-stat-v">' + a[1] + "</div></div>"; }).join("");
