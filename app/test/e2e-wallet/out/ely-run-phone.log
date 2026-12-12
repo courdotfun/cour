@@ -1,0 +1,68 @@
+00:43:49 PASS home in Elysium mode: network = Elysium, no Robinhood in the switcher, live trades panel
+00:43:54 FAIL connect (signature on chain 99901) assert: session {"address":null,"chainId":null,"chains":[]}
+00:44:48 launched ELY161 0x9b1ffce7f7faba4a6608eaa94fdf744c38c6fbcb
+00:44:48 PASS create: STOCK pair EQNVDA + initial buy 0.01 HYPE (v4 swap → createToken)
+00:45:01 PASS token page: buy with HYPE (v4 swap HYPE→EQNVDA, then router.buy)
+00:45:09 PASS sell 50% (receive EQNVDA)
+00:45:11 PASS claim creator fees (FeeVault.claim) from the profile panel
+00:45:19 PASS stock page: buy EQNVDA with HYPE (v4)
+00:45:22 live trade rows: 11
+00:45:22 PASS live trades panel shows the fork trades
+{
+  "results": [
+    {
+      "name": "home in Elysium mode: network = Elysium, no Robinhood in the switcher, live trades panel",
+      "ok": true,
+      "s": "3.6"
+    },
+    {
+      "name": "connect (signature on chain 99901)",
+      "ok": false,
+      "err": "assert: session {\"address\":null,\"chainId\":null,\"chains\":[]}"
+    },
+    {
+      "name": "create: STOCK pair EQNVDA + initial buy 0.01 HYPE (v4 swap → createToken)",
+      "ok": true,
+      "s": "54.3"
+    },
+    {
+      "name": "token page: buy with HYPE (v4 swap HYPE→EQNVDA, then router.buy)",
+      "ok": true,
+      "s": "12.9"
+    },
+    {
+      "name": "sell 50% (receive EQNVDA)",
+      "ok": true,
+      "s": "7.4"
+    },
+    {
+      "name": "claim creator fees (FeeVault.claim) from the profile panel",
+      "ok": true,
+      "s": "2.8"
+    },
+    {
+      "name": "stock page: buy EQNVDA with HYPE (v4)",
+      "ok": true,
+      "s": "7.9"
+    },
+    {
+      "name": "live trades panel shows the fork trades",
+      "ok": true,
+      "s": "2.7"
+    }
+  ],
+  "consoleErrors": [
+    "pageerror: /127.0.0.1:3102/api/rpc?chain=99901 due to access control checks.",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}

@@ -62,13 +62,55 @@ const SEAMS = [
   // E2: networks hidden by the server (Robinhood while NEXT_PUBLIC_ENABLE_ROBINHOOD is off) are not listed
   ["net-menu-visible", `Object.keys(NETS).map(function(k){ var n=NETS[k];`,
     `Object.keys(NETS).filter(function(k){ return window.__V8BRIDGE__.netVisible(k); }).map(function(k){ var n=NETS[k];`],
+  // E9: creator fees are REAL — FeeVault.creatorOwed / feeRecipient, Claim = FeeVault.claim (bridge.cf*)
+  ["cf-is", `function cfIs(t){ return !!t&&(t.mine||t.tick==='NOVA'||t.tick==='DEEP'); }`, `function cfIs(t){ return !!t&&!!t.mine; }`],
+  ["cf-list", `window.cfList=function(){ var a=tokens.filter(function(t){ return t.mine; }); [tokByTick('NOVA'),tokByTick('DEEP')].forEach(function(t){ if(t&&a.indexOf(t)<0) a.push(t); }); return a; };`,
+    `window.cfList=function(){ return window.__V8BRIDGE__.cfList(tokens); };`],
+  ["cf-accrue", /window\.cfAccrue=function\(t,px,dt\)\{\n    if\(!cfIs\(t\)\) return;\n    if\(t\.cfAcc==null\)[^\n]*\n    t\.cfAcc\+=[^\n]*\n  \};/,
+    `window.cfAccrue=function(t,px,dt){ /* real owed amounts come from FeeVault (bridge) */ };`],
+  ["cf-claim", /window\.cfClaim=function\(tick,all\)\{\n[\s\S]*?\n    wRefresh\(\); if\(window\.pfRefresh\) pfRefresh\(\);\n  \};/,
+    `window.cfClaim=function(tick,all){ window.__V8BRIDGE__.cfClaim(tick,all,tokens); };`],
+  ["cf-live-text", `el.textContent=qty(v/ETH_PX,5)+' ETH · '+usd(v);`, `el.textContent=window.__V8BRIDGE__.cfText(t);`],
+  // E2/Elysium: no ETH cash row on Elysium (native = HYPE); the open token's pair asset is always
+  // listed (a sale pays out in it, even when the wallet holds none of it yet)
+  ["assets-no-eth-on-elysium", `    out.push({key:'C:ETH',sym:'ETH',name:'Ether',kind:'cash',`,
+    `    if(!(window.courCur&&window.courCur()==='elysium')) out.push({key:'C:ETH',sym:'ETH',name:'Ether',kind:'cash',`],
+  ["assets-pair-always", `    Object.keys(W.stocks).forEach(function(s){ if(W.stocks[s]>0) out.push(`,
+    `    Object.keys(W.stocks).forEach(function(s){ if(W.stocks[s]>0||(window._tkTok&&!window._tkTok.stock&&window._tkTok.pair===s)) out.push(`],
+  // every pair asset gets its own logo (bridge.logoMap; "@KEY" = reuse a v9 company logo)
+  // v9 chart, realtime timeframes (bridge builds every candle from real trades / v4 swaps)
+  ["chart-tfs", `var tfs=['5M','1H','6H','1D','ALL'];`, `var tfs=window.__V8BRIDGE__.chartTfs();`],
+  ["chart-tf-on", `(fr==='1H'?' on':'')`, `(fr==='1M'?' on':'')`],
+  ["chart-tf-default", `    tkSetTf('1H');`, `    tkSetTf('1M');`],
+  // the open candle eases to the REAL price (no random wiggle on top)
+  ["chart-ease-real", `k.c=k.c+(k.tgt-k.c)*0.35+(Math.random()-0.5)*span*0.3;`, `k.c=Math.abs(k.tgt-k.c)<span*0.002?k.tgt:k.c+(k.tgt-k.c)*0.35; void span;`],
+  // per-second hand-off from the bridge: keep the view pinned right, animate the open candle
+  ["chart-live", `  window.tkCloseLive=tkCloseLive;`, `  window.tkCloseLive=tkCloseLive;
+  window.tkLiveCandles=function(arr){
+    if(!_tkTok||!arr||arr.length<2) return;
+    var old=_tkCandles||[], atR=!old.length||(_tkVs+_tkVc>=old.length-0.01), ol=old[old.length-1], nl=arr[arr.length-1];
+    if(ol&&nl&&ol.t===nl.t&&_tkMode==='candle'){ var oc=(ol.tgt!==undefined?ol.c:ol.c); if(oc!==nl.c){ nl.tgt=nl.c; nl.th=nl.h; nl.tl=nl.l; nl.c=oc; nl.h=Math.max(nl.o,oc,Math.min(nl.h,Math.max(ol.h,oc))); nl.l=Math.min(nl.o,oc,Math.max(nl.l,Math.min(ol.l,oc))); } }
+    var grew=old.length&&arr.length>old.length, newBar=ol&&nl&&ol.t!==nl.t;
+    _tkCandles=arr; _tkPts=arr.map(function(k){return k.tgt!==undefined?k.tgt:k.c;});
+    if(_tkVc<2||_tkVc>arr.length) _tkVc=Math.min(54,arr.length);
+    if(atR) _tkVs=Math.max(0,arr.length-_tkVc); else if(newBar&&!grew) _tkVs=Math.max(0,_tkVs-1);
+    _tkAth=0; for(var i=0;i<arr.length;i++){ if(arr[i].h>_tkAth)_tkAth=arr[i].h; }
+    _tkYlock=null; tkComputeCache(); renderChart(null);
+  };`],
+  ["logos-merge", `  // ---------- promo: 3D orbiting stock tokens ----------`,
+    `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } })();
+  // ---------- promo: 3D orbiting stock tokens ----------`],
   // ---- live toasts: v8's random POOL ticker → real indexer events (bridge.onLiveEvent) ----
   ["toast-random", `setTimeout(function tick(){ if(live) show(); setTimeout(tick, 2600+Math.random()*1800); }, 1400);`,
     `window.__V8BRIDGE__.onLiveEvent(function(e){ if(live) show(e); });`],
   // ---- news: no real feed yet → v8's list stays, empty with an honest line (no fake headlines) ----
   ["news-seed", `    for(var i=0;i<14;i++){ pushNews(false); }`,
-    `    if(!NEWS_POOL.length) list.innerHTML='<div class="news-empty" style="font:12px/1.5 var(--mono);color:var(--muted);padding:14px 2px">No live news yet. Headlines will appear here once a real news feed is connected.</div>';
-    else for(var i=0;i<14;i++){ pushNews(false); }`],
+    // E6: the panel is LIVE TRADES (bridge.liveTrades renders real trades into #newsList)
+    `    if(!NEWS_POOL.length) list.innerHTML='<div class="news-empty" style="font:12px/1.5 var(--mono);color:var(--muted);padding:14px 2px">No trades yet. New buys and sells on every market show up here in real time.</div>';
+    else for(var i=0;i<14;i++){ pushNews(false); }
+    window.__V8BRIDGE__.liveTrades(list);`],
+  ["news-head-live", `<span class="news-live"><span class="news-dot"></span>Live News</span>`, `<span class="news-live"><span class="news-dot"></span>Live trades</span>`],
+  ["news-head-sub", `<span class="news-sub">Web3 · Stocks</span>`, `<span class="news-sub" id="ltMoving">All markets</span>`],
   ["news-pool", /var NEWS_POOL=\[\n[\s\S]*?\n    \];/, `var NEWS_POOL=window.__V8BRIDGE__.news();`],
   // ---- top movers: real stock prices + 24h change; no random jitter ----
   ["movers-data", /var data=\[\n      \{t:"NVDA",p:142\.30,c:8\.2\}[\s\S]*?\n    \];/, `var data=window.__V8BRIDGE__.movers();`],

@@ -1,13 +1,13 @@
 import "server-only";
 import { indexerJson } from "./indexer";
-import { serverClient } from "./chain";
+import { serverClientFor } from "./chain";
 import { deployment } from "@/lib/chain/deployment";
 import factoryAbiJson from "@/lib/chain/abi/COURFactory.json";
 import { mapToken, type UiToken } from "@/lib/live/map";
 import { loadStocks, type StockPrice } from "@/lib/server/stocks";
 import type { TokenRow, UserStats } from "@/lib/data/types";
 import type { Abi, Hex } from "viem";
-import { DEFAULT_CHAIN_ID } from "@/lib/chains/registry";
+import { DEFAULT_CHAIN_ID, requireActiveChain } from "@/lib/chains/registry";
 
 const factoryAbi = factoryAbiJson as Abi;
 
@@ -16,8 +16,8 @@ const factoryAbi = factoryAbiJson as Abi;
 // setLaunchAllowlistEnabled(false). Defaults to `true` (gated) on any RPC error.
 async function launchAllowlistEnabledOnChain(): Promise<boolean> {
   try {
-    return (await serverClient.readContract({
-      address: deployment.factory as Hex,
+    return (await serverClientFor(DEFAULT_CHAIN_ID).readContract({
+      address: requireActiveChain(DEFAULT_CHAIN_ID).contracts.factory,
       abi: factoryAbi,
       functionName: "launchAllowlistEnabled",
     })) as boolean;

@@ -1,0 +1,82 @@
+01:05:29 PASS home in Elysium mode: network = Elysium, no Robinhood in the switcher, live trades panel
+01:05:32 PASS connect (signature on chain 99901)
+01:06:25 launched ELY486 0x77c0b4aabd68ab4aa98040d6ec24e71aaf310b28
+01:06:25 PASS create: STOCK pair EQNVDA + initial buy 0.01 HYPE (v4 swap → createToken)
+01:06:36 PASS token page: buy with HYPE (v4 swap HYPE→EQNVDA, then router.buy)
+01:06:43 PASS sell 50% (receive EQNVDA)
+01:07:04 chart token {"1S":{"n":18,"step":1,"svg":true},"5S":{"n":5,"step":5,"svg":true},"1M":{"n":2,"step":60,"svg":true},"5M":{"n":2,"step":300,"svg":true},"1H":{"n":2,"step":3600,"svg":true},"4H":{"n":2,"step":14400,"svg":true},"1D":{"n":2,"step":86400,"svg":true}}
+01:07:04 PASS token chart: v9 chart, 1S…1D, live each second
+01:07:07 PASS claim creator fees (FeeVault.claim) from the profile panel
+01:07:13 PASS stock page: buy EQNVDA with HYPE (v4)
+01:07:33 chart stock {"1S":{"n":77,"step":1,"svg":true},"5S":{"n":17,"step":5,"svg":true},"1M":{"n":2,"step":60,"svg":true},"5M":{"n":2,"step":300,"svg":true},"1H":{"n":2,"step":3600,"svg":true},"4H":{"n":2,"step":14400,"svg":true},"1D":{"n":2,"step":86400,"svg":true}}
+01:07:33 PASS stock chart: v9 chart, 1S…1D, live each second
+01:07:34 live trade rows: 1
+01:07:34 PASS live trades panel shows the fork trades
+{
+  "results": [
+    {
+      "name": "home in Elysium mode: network = Elysium, no Robinhood in the switcher, live trades panel",
+      "ok": true,
+      "s": "3.4"
+    },
+    {
+      "name": "connect (signature on chain 99901)",
+      "ok": true,
+      "s": "2.3"
+    },
+    {
+      "name": "create: STOCK pair EQNVDA + initial buy 0.01 HYPE (v4 swap → createToken)",
+      "ok": true,
+      "s": "53.1"
+    },
+    {
+      "name": "token page: buy with HYPE (v4 swap HYPE→EQNVDA, then router.buy)",
+      "ok": true,
+      "s": "10.7"
+    },
+    {
+      "name": "sell 50% (receive EQNVDA)",
+      "ok": true,
+      "s": "6.5"
+    },
+    {
+      "name": "token chart: v9 chart, 1S…1D, live each second",
+      "ok": true,
+      "s": "21.1"
+    },
+    {
+      "name": "claim creator fees (FeeVault.claim) from the profile panel",
+      "ok": true,
+      "s": "2.9"
+    },
+    {
+      "name": "stock page: buy EQNVDA with HYPE (v4)",
+      "ok": true,
+      "s": "6.3"
+    },
+    {
+      "name": "stock chart: v9 chart, 1S…1D, live each second",
+      "ok": true,
+      "s": "19.8"
+    },
+    {
+      "name": "live trades panel shows the fork trades",
+      "ok": true,
+      "s": "1.4"
+    }
+  ],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}

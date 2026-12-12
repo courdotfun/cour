@@ -7,6 +7,7 @@ import { connect, disconnect, getWallet, onWalletChange } from "@/lib/chain/wall
 import { loadMarket, quoteTrade } from "@/lib/features/quote";
 import { buy, buyWithETH, sell } from "@/lib/features/trade";
 import { quoteStock, swapStock } from "@/lib/features/stockswap";
+import { isV4Chain, quoteNativeToAsset, nativeToAsset, unwrapNative, wrappedNative } from "@/lib/features/v4swap";
 import { loadFeeState, claimCreator, claimHolder, executeBuyback, MODE } from "@/lib/features/claims";
 import { createToken, randomSalt, uploadImageToIpfs, uploadMetadata, pinataConfigured } from "@/lib/features/launch";
 import { friendlyError } from "@/lib/ui/errors";
@@ -20,6 +21,7 @@ import { ensureChain, walletChainId } from "@/lib/chain/wallet";
   connect, disconnect, getWallet, onWalletChange,
   loadMarket, quoteTrade, buy, buyWithETH, sell,
   quoteStock, swapStock,
+  isV4Chain, quoteNativeToAsset, nativeToAsset, unwrapNative, wrappedNative,
   loadFeeState, claimCreator, claimHolder, executeBuyback, MODE,
   createToken, randomSalt, uploadImageToIpfs, uploadMetadata, pinataConfigured,
   friendlyError, explorerTxUrl, explorerAddressUrl, getChain, findPairAsset,

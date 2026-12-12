@@ -31,6 +31,14 @@
     stockPx: function () { return PX; },
     stockChg: function () { return CHG; },
     stockNames: function () { return NAMES; },
+    /** logo per pair asset: "/assets/logos/…" or "@KEY" = reuse v9's own LOGOS[KEY] (company logos) */
+    logoMap: function () {
+      var L = "/assets/logos/";
+      return { WHYPE: L + "hype.svg", HYPE: L + "hype.svg", KNTQ: L + "kntq.svg",
+        wNVDAx: L + "nvdax.png", wSPYx: L + "spyx.png", wQQQx: L + "qqqx.png",
+        EQNVDA: "@NVDA", EQTSLA: "@TSLA", EQAAPL: "@AAPL", EQGOOG: "@GOOGL", EQMETA: "@META", EQMSFT: "@MSFT", EQAMZN: "@AMZN",
+        EQMU: L + "mu.svg", EQSPCX: L + "spcx.svg", EQANT: L + "ant.svg", EQSPY: L + "spyx.png", EQQQQ: L + "qqqx.png" };
+    },
     /** v8 EX.hist[s]: real hourly closes; with no history yet, the real current price (flat). */
     stockHist: function (s) {
       var h = HIST[s];
@@ -293,7 +301,7 @@
     if (!onTok(t)) return;
     var amt = document.getElementById("ordAmt");
     if (!amt || !amt.value) { window.openToken(t.tick); return; } // full v8 re-render (stats/about/chart)
-    if (window.tkSetTf) window.tkSetTf(window._tkTf || "1H");
+    if (window.tkSetTf) window.tkSetTf(window._tkTf || "1M");
     if (window.tkTab) window.tkTab(window._tkTradeTab || "trades", null);
   }
   var B = window.__V8BRIDGE__;
@@ -312,37 +320,115 @@
     if (!d || Date.now() - (DET_AT[a] || 0) > 15000) fetchDetail(t, function () { CND[a] = {}; refreshOpen(t); });
     return d || null;
   };
-  var TF = { "5M": ["5m", 1], "1H": ["1h", 1], "6H": ["1h", 6], "1D": ["1d", 1], "ALL": ["1d", 1] };
-  // v9's chart divides by (candles - 1): a single real candle gets its own opening price as a
-  // zero-volume first point (the price before that first trade), so the SVG never gets NaN.
-  function two(out) { if (out.length === 1) { var k = out[0]; out.unshift({ o: k.o, c: k.o, h: k.o, l: k.o, v: 0 }); } return out; }
-  B.tokenCandles = function (t, tf) {
-    if (t && t.stock) {
-      // stock tokens: hourly OHLC from real price snapshots (no per-trade data for stocks yet)
-      var hs = HIST[t.tick] || [], n = tf === "6H" ? 6 : tf === "1D" || tf === "ALL" ? 24 : 1, out = [];
-      for (var i = 1; i < hs.length; i += n) {
-        var g = hs.slice(i, i + n), k = { o: hs[i - 1], c: g[g.length - 1], h: -Infinity, l: Infinity, v: 0 };
-        g.concat([hs[i - 1]]).forEach(function (x) { k.h = Math.max(k.h, x); k.l = Math.min(k.l, x); });
-        out.push(k);
-      }
-      return two(out);
+  // =====================================================================
+  // v9 CHART, REALTIME — 1S 5S 1M 5M 1H 4H 1D. Every candle is built from REAL points:
+  //  • COUR token: its trades (indexer history + the 2.5 s on-chain poll), long TFs also from the
+  //    indexer's own 1h/1d candles; the open candle always closes at the live price.
+  //  • stock / pair asset: every Uniswap v4 swap of its pool (/api/v8/stock-points, 3 s) and the
+  //    hourly closes for 1H/4H/1D.
+  // No trade in a bucket = a flat candle at the previous close (the price did not move).
+  // Rebuilt every second; v9's own open-candle easing (tgt) animates the move.
+  // =====================================================================
+  var TFS = { "1S": 1, "5S": 5, "1M": 60, "5M": 300, "1H": 3600, "4H": 14400, "1D": 86400 };
+  var NC = 150, PTS = {}, PTS_ID = {}, BASE = {}, BASE_AT = {}, SP_AT = {};
+  B.chartTfs = function () { return Object.keys(TFS); };
+  function keyOf(t) { return t.stock ? "S:" + t.tick : addrOf(t); }
+  function addPts(key, arr) {
+    var L = (PTS[key] = PTS[key] || []), seen = (PTS_ID[key] = PTS_ID[key] || {}), added = false;
+    arr.forEach(function (x) { if (!(x.p > 0) || !x.t) return; var id = x.id || x.t + ":" + x.p; if (seen[id]) return; seen[id] = 1; L.push({ t: x.t, p: x.p, v: x.v || 0 }); added = true; });
+    if (added) L.sort(function (a, b) { return a.t - b.t; });
+    if (L.length > 6000) L.splice(0, L.length - 6000);
+  }
+  B.addChartPoints = addPts;
+  function pullTokenPts(t) {
+    var a = addrOf(t), d = DET[a];
+    if (d && d.trades) addPts(a, d.trades.map(function (x) { return { id: (x.tx || "") + ":" + (x.li || 0), t: x.ts, p: x.priceUsd, v: x.priceUsd ? x.amount * x.priceUsd : 0 }; }));
+    if (SP_AT[a] && Date.now() - SP_AT[a] < 30000) return;
+    SP_AT[a] = Date.now();
+    fetch("/api/ix/trades?token=" + a + "&limit=500", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      addPts(a, ((j && j.trades) || []).map(function (x) { var amt = Number(x.tokenAmount) / 1e18; return { id: x.txHash + ":" + x.logIndex, t: x.ts, p: x.priceUsd, v: x.priceUsd ? amt * x.priceUsd : 0 }; }));
+    }).catch(function () {});
+  }
+  function pullStockPts(t) {
+    var k = "S:" + t.tick;
+    if (SP_AT[k] && Date.now() - SP_AT[k] < 3000) return;
+    SP_AT[k] = Date.now();
+    fetch("/api/v8/stock-points?sym=" + encodeURIComponent(t.tick) + "&chainId=" + CHAIN, { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      var pts = (j && j.points) || [];
+      addPts(k, pts.map(function (x) { return { id: x.t + ":" + x.p, t: x.t, p: x.p, v: x.v }; }));
+      if (pts.length) PX[t.tick] = pts[pts.length - 1].p; // the last swap IS the pool's spot
+    }).catch(function () {});
+  }
+  // long timeframes: real base candles {t,o,h,l,c,v}
+  function baseCandles(t, tf) {
+    var s = TFS[tf], key = keyOf(t), out = [], by = {};
+    if (s < 3600) return [];
+    if (t.stock) {
+      var hs = HIST[t.tick] || [], cur = Math.floor(Date.now() / 3600000) * 3600;
+      hs.forEach(function (c, i) {
+        var ht = cur - (hs.length - 1 - i) * 3600, b = Math.floor(ht / s) * s, o = i ? hs[i - 1] : c, k = by[b];
+        if (!k) { k = by[b] = { t: b, o: o, h: Math.max(o, c), l: Math.min(o, c), c: c, v: 0 }; out.push(k); }
+        else { k.c = c; k.h = Math.max(k.h, c); k.l = Math.min(k.l, c); }
+      });
+      return out;
     }
-    var a = addrOf(t), cfg = TF[tf] || TF["1H"], c = (CND[a] = CND[a] || {});
-    if (c[tf]) return two(c[tf].slice());
-    fetch("/api/ix/candles?token=" + a + "&interval=" + cfg[0] + "&limit=500", { cache: "no-store" })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) {
-        var rows = ((j && j.candles) || []).filter(function (k) { return k.closeUsd != null; }), out = [];
-        for (var i = 0; i < rows.length; i += cfg[1]) {
-          var g = rows.slice(i, i + cfg[1]), k = { o: g[0].openUsd, c: g[g.length - 1].closeUsd, h: -Infinity, l: Infinity, v: 0 };
-          g.forEach(function (x) { k.h = Math.max(k.h, x.highUsd); k.l = Math.min(k.l, x.lowUsd); k.v += x.volumeUsd || 0; });
-          out.push(k);
-        }
-        c[tf] = out;
-        if (onTok(t) && (window._tkTf || "1H") === tf && window.tkSetTf) window.tkSetTf(tf);
+    var iv = s >= 86400 ? "1d" : "1h", bk = key + iv;
+    if (!BASE[bk] || Date.now() - (BASE_AT[bk] || 0) > 60000) {
+      BASE_AT[bk] = Date.now();
+      fetch("/api/ix/candles?token=" + key + "&interval=" + iv + "&limit=500", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        BASE[bk] = ((j && j.candles) || []).filter(function (k) { return k.closeUsd != null; });
       }).catch(function () {});
-    return [];
+    }
+    (BASE[bk] || []).forEach(function (x) {
+      var b = Math.floor(x.bucketTs / s) * s, k = by[b];
+      if (!k) { k = by[b] = { t: b, o: x.openUsd, h: x.highUsd, l: x.lowUsd, c: x.closeUsd, v: x.volumeUsd || 0 }; out.push(k); }
+      else { k.c = x.closeUsd; k.h = Math.max(k.h, x.highUsd); k.l = Math.min(k.l, x.lowUsd); k.v += x.volumeUsd || 0; }
+    });
+    return out.sort(function (a, b) { return a.t - b.t; });
+  }
+  function build(t, tf) {
+    var s = TFS[tf] || 60, key = keyOf(t), now = Math.floor(Date.now() / 1000), cur = Math.floor(now / s) * s;
+    var start = cur - (NC - 1) * s, pts = PTS[key] || [], base = baseCandles(t, tf), live = B.tokenPx(t);
+    var by = {}, first = Infinity, prev = null, i;
+    base.forEach(function (k) { if (k.t < start) prev = k.c; else by[k.t] = { t: k.t, o: k.o, h: k.h, l: k.l, c: k.c, v: k.v }; first = Math.min(first, k.t); });
+    for (i = 0; i < pts.length; i++) {
+      var x = pts[i], b = Math.floor(x.t / s) * s;
+      first = Math.min(first, b);
+      if (b < start) { if (!base.length) prev = x.p; continue; }
+      var k = by[b];
+      if (k && k.base !== false && base.length && !k.pt) continue; // the indexer candle already holds it
+      if (!k) { k = by[b] = { t: b, o: null, h: x.p, l: x.p, c: x.p, v: 0, pt: 1 }; }
+      k.c = x.p; k.h = Math.max(k.h, x.p); k.l = Math.min(k.l, x.p); k.v += x.v || 0;
+    }
+    if (first === Infinity && !(live > 0)) return [];
+    // no candles before the asset's first known price (fresh token) — v9 needs ≥ 2 points
+    var from = Math.max(start, first === Infinity ? cur - s : Math.min(first, cur - s));
+    if (prev == null) prev = by[from] && by[from].o != null ? by[from].o : (by[from] ? by[from].c : live);
+    var out = [];
+    for (var tb = from; tb <= cur; tb += s) {
+      var c = by[tb];
+      if (c) { if (c.o == null) c.o = prev; c.h = Math.max(c.h, c.o); c.l = Math.min(c.l, c.o); out.push({ t: tb, o: c.o, h: c.h, l: c.l, c: c.c, v: c.v }); prev = c.c; }
+      else out.push({ t: tb, o: prev, h: prev, l: prev, c: prev, v: 0 });
+    }
+    var lk = out[out.length - 1];
+    if (lk && live > 0) { lk.c = live; lk.h = Math.max(lk.h, live); lk.l = Math.min(lk.l, live); }
+    return out;
+  }
+  B.tokenCandles = function (t, tf) {
+    if (!t) return [];
+    if (t.stock) pullStockPts(t); else pullTokenPts(t);
+    return build(t, TFS[tf] ? tf : "1M");
   };
+  // every second: rebuild the open timeframe and hand it to v9 (pinned right, eased open candle)
+  setInterval(function () {
+    var t = window._tkTok, tv = document.getElementById("token");
+    if (!t || document.hidden || !tv || !tv.classList.contains("active") || window._tkDrag) return;
+    var arr = B.tokenCandles(t, window._tkTf);
+    if (arr.length < 2 || !window.tkLiveCandles) return;
+    window.tkLiveCandles(arr);
+    var pr = document.getElementById("tkPrice"), px = B.tokenPx(t);
+    if (pr && px > 0 && window.tkFmtP) pr.textContent = "$" + window.tkFmtP(px);
+  }, 1000);
   B.tradesHTML = function (t) {
     if (t && t.stock) return '<div class="pf-empty">Trade history for stock tokens is coming soon.</div>';
     var d = DET[addrOf(t)];
@@ -429,6 +515,7 @@
       }));
       fresh.forEach(function (x) { x.ts = blocks[x.block]; });
       d.trades = fresh.concat(d.trades).slice(0, 30);
+      addPts(a, fresh.map(function (x) { return { id: x.tx + ":" + x.li, t: x.ts, p: x.priceUsd, v: x.priceUsd ? x.amount * x.priceUsd : 0 }; }));
       var last = fresh[0], prevPx = B.tokenPx(t);
       if (last.priceUsd) { d.priceUsd = last.priceUsd; t.lastPriceUsd = last.priceUsd; }
       // trades list: v9's own new-row flash (flash-buy / flash-sell), max 14 rows
@@ -486,6 +573,19 @@
     if (!C) throw err("Still loading — try again in a second.");
     if (!C.getWallet().address && cur) await C.connect(cur);
     var chainId = o.tok.chainId || CHAIN, token = o.tok.address;
+    var NATIVE_KEYS = { "C:ETH": 1, "C:HYPE": 1 };
+    if (o.tok.stock && C.isV4Chain(chainId)) {
+      // Elysium: buy the stock token (pair asset) with HYPE through Uniswap v4 (lib/features/v4swap.ts)
+      var st4 = null; (D.stocks || []).forEach(function (x) { if (x.sym === o.tok.tick) st4 = x; });
+      if (!st4) throw err("This stock token isn't tradable here yet.");
+      if (o.side !== "buy") throw err("Selling stock tokens back to HYPE is coming soon. Use a Uniswap v4 app for now.");
+      if (!NATIVE_KEYS[o.payKey]) throw err("Stock tokens are bought with HYPE here. Choose HYPE.");
+      var inH = C.toRaw(decStr(o.amount, 18), 18);
+      var exp = await C.quoteNativeToAsset(chainId, st4.token, inH);
+      var sw = await C.nativeToAsset({ chainId: chainId, asset: st4.token, amountIn: inH, minOut: (exp * BigInt(10000 - SLIPPAGE_BPS)) / 10000n, onPhase: o.onPhase });
+      try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: st4.token, chainId: chainId, hash: sw.hash } })); } catch (x) {}
+      return { hash: sw.hash, url: C.explorerTxUrl(chainId, sw.hash) };
+    }
     if (o.tok.stock) {
       // stock token ↔ native ETH through Uniswap v3 SwapRouter02 (lib/features/stockswap.ts)
       var st = null; (D.stocks || []).forEach(function (x) { if (x.sym === o.tok.tick) st = x; });
@@ -502,8 +602,21 @@
     var pa = C.findPairAsset(chainId, m.stock), pair = pa ? pa.symbol : "";
     var q, hash;
     if (o.side === "buy") {
-      var pay = o.payKey === "C:ETH" ? "native" : o.payKey === "S:" + pair ? "pair" : null;
-      if (!pay) throw err("Pay with ETH or " + pair + " for this token.");
+      var pay = NATIVE_KEYS[o.payKey] ? "native" : o.payKey === "S:" + pair ? "pair" : null;
+      if (!pay) throw err("Pay with " + (C.isV4Chain(chainId) ? "HYPE" : "ETH") + " or " + pair + " for this token.");
+      if (pay === "native" && C.isV4Chain(chainId)) {
+        // Elysium: step 1 HYPE → pair asset (wrap or v4 swap), step 2 router.buy with what arrived
+        var hIn = C.toRaw(decStr(o.amount, 18), 18);
+        var exA = B.takeExact && B.takeExact("buy", o.payKey, o.tok);
+        if (exA != null) hIn = exA;
+        var expA = await C.quoteNativeToAsset(chainId, m.stock, hIn);
+        var got = await C.nativeToAsset({ chainId: chainId, asset: m.stock, amountIn: hIn, minOut: (expA * BigInt(10000 - SLIPPAGE_BPS)) / 10000n, onPhase: o.onPhase });
+        q = await C.quoteTrade({ market: m, side: "buy", pay: "pair", amountIn: got.received, slippageBps: SLIPPAGE_BPS, tick: o.tok.tick });
+        hash = await C.buy({ chainId: chainId, token: token, stock: m.stock, stockIn: got.received, minOut: q.minOut, onPhase: o.onPhase });
+        try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: token, chainId: chainId, hash: hash } })); } catch (x) {}
+        DET_AT[addrOf(o.tok)] = 0; CND[addrOf(o.tok)] = {};
+        return { hash: hash, url: C.explorerTxUrl(chainId, hash) };
+      }
       var ex = B.takeExact && B.takeExact("buy", o.payKey, o.tok);
       var amountIn = ex != null ? ex : C.toRaw(decStr(o.amount, pay === "native" ? 18 : m.stockDecimals), pay === "native" ? 18 : m.stockDecimals);
       q = await C.quoteTrade({ market: m, side: "buy", pay: pay, amountIn: amountIn, slippageBps: SLIPPAGE_BPS, tick: o.tok.tick });
@@ -560,7 +673,12 @@
     var meta = await C.uploadMetadata({ name: o.name, symbol: o.tick, description: o.desc || undefined, image: image, links: o.links });
     step(0, "done"); step(1, "run");
     var initialBuy = 0n;
-    if (o.buyEth > 0) {
+    if (o.buyEth > 0 && C.isV4Chain(CHAIN)) {
+      // Elysium: the initial buy is paid in the pair asset — HYPE → pair (wrap or v4 swap) first
+      var hRaw = C.toRaw(decStr(o.buyEth, 18), 18);
+      var expP = await C.quoteNativeToAsset(CHAIN, pa.address, hRaw);
+      initialBuy = (await C.nativeToAsset({ chainId: CHAIN, asset: pa.address, amountIn: hRaw, minOut: (expP * BigInt(10000 - SLIPPAGE_BPS)) / 10000n })).received;
+    } else if (o.buyEth > 0) {
       var ethRaw = C.toRaw(decStr(o.buyEth, 18), 18);
       var before = await balanceOf(pa.address, me);
       var q = await C.quoteStock(CHAIN, pa.address, "buy", ethRaw);
@@ -587,6 +705,156 @@
     var tok = { name: o.name, tick: o.tick, mc: "0", fdv: "—", chg: 0, cat: "new", badge: "New", age: "now", addr: token.slice(0, 6) + "…" + token.slice(-4), h: [4, 4, 4, 4, 4, 4, 4, 4], hue: hue, logo: o.logo, pair: o.pair, desc: o.desc, _mc: 0, _p0: 0, mine: true, creatorFee: o.feePct, links: o.links || {}, address: token, curve: r.curve, pairedStock: pa.address, stockDecimals: pa.decimals, mode: 0, graduated: false, progressBps: 0, lastPriceUsd: null, priceStock: 0, chainId: CHAIN };
     if (D.tokens) D.tokens.unshift(tok);
     return { tok: tok, hash: r.txHash, url: C.explorerTxUrl(CHAIN, r.txHash) };
+  };
+
+  // =====================================================================
+  // CREATOR FEES (E9) — v9's "Unclaimed creator fees" panel with REAL amounts:
+  // FeeVault.feeRecipient(token) == me → mine; FeeVault.creatorOwed(token) = owed pair-asset raw;
+  // Claim = FeeVault.claim(token) (lib/features/claims.ts claimCreator). Batched eth_calls.
+  // =====================================================================
+  var CF = { at: 0, busy: false };
+  function chainNet() { var n = null; Object.keys(D.nets || {}).forEach(function (k) { if (D.nets[k].chainId === CHAIN) n = D.nets[k]; }); return n; }
+  function pad64(a) { return a.slice(2).toLowerCase().padStart(64, "0"); }
+  function pairUsd(t) {
+    var sym = t.pair; if (sym && PX[sym] != null) return PX[sym];
+    var p = null; (D.stocks || []).forEach(function (x) { if (String(x.token).toLowerCase() === String(t.pairedStock || "").toLowerCase()) p = x.priceUsd; });
+    return p || 0;
+  }
+  function cfRefresh(tokens) {
+    var w = W(), n = chainNet(); if (!w || !w.addr || !n || !n.feeVault || CF.busy) return;
+    var list = (tokens || D.tokens || []).filter(function (t) { return t && t.address && (t.chainId || CHAIN) === CHAIN; }).slice(0, 150);
+    if (!list.length) return;
+    CF.busy = true;
+    var me = w.addr.toLowerCase(), body = [];
+    list.forEach(function (t, i) {
+      body.push({ jsonrpc: "2.0", id: 2 * i, method: "eth_call", params: [{ to: n.feeVault, data: "0xd78162e9" + pad64(t.address) }, "latest"] });
+      body.push({ jsonrpc: "2.0", id: 2 * i + 1, method: "eth_call", params: [{ to: n.feeVault, data: "0x68eb4512" + pad64(t.address) }, "latest"] });
+    });
+    var chunks = []; for (var c = 0; c < body.length; c += 50) chunks.push(body.slice(c, c + 50));
+    Promise.all(chunks.map(function (ch) {
+      return fetch("/api/rpc?chain=" + CHAIN, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ch) }).then(function (r) { return r.json(); });
+    })).then(function (parts) {
+      var res = {}; parts.forEach(function (arr) { (arr || []).forEach(function (x) { res[x.id] = x.result; }); });
+      list.forEach(function (t, i) {
+        var rec = res[2 * i], owed = res[2 * i + 1];
+        var mine = !!rec && ("0x" + rec.slice(-40)).toLowerCase() === me;
+        t.mine = mine || (t.mine && !rec); // keep launch-session flag until the vault answers
+        var raw = owed ? BigInt(owed) : 0n, dec = t.stockDecimals || 18;
+        t.cfOwedRaw = raw;
+        t.cfAcc = mine ? (Number(raw) / Math.pow(10, dec)) * pairUsd(t) : 0;
+      });
+      CF.at = Date.now();
+      try { if (window.cfLive) window.cfLive(); if (window.pfRefresh) window.pfRefresh(); } catch (x) {}
+    }).catch(function () {}).then(function () { CF.busy = false; });
+  }
+  B.cfList = function (tokens) {
+    if (Date.now() - CF.at > 30000) cfRefresh(tokens);
+    return (tokens || []).filter(function (t) { return t && t.mine; });
+  };
+  B.cfText = function (t) {
+    var raw = t.cfOwedRaw || 0n, dec = t.stockDecimals || 18, v = Number(raw) / Math.pow(10, dec);
+    var usd = t.cfAcc || 0;
+    return (v ? (v < 0.0001 ? v.toPrecision(3) : v.toFixed(v < 1 ? 6 : 4)) : "0") + " " + (t.pair || "") + " · $" + (usd < 0.01 && usd > 0 ? usd.toPrecision(2) : usd.toFixed(2));
+  };
+  B.cfClaim = async function (tick, all, tokens) {
+    var C = window.COURChain;
+    var L = (tokens || []).filter(function (t) { return t && t.mine && (all || t.tick === tick) && t.cfOwedRaw && t.cfOwedRaw > 0n; });
+    if (!C || !L.length) return;
+    try {
+      if (!C.getWallet().address && cur) await C.connect(cur);
+      var hashes = [];
+      for (var i = 0; i < L.length; i++) {
+        var h = await C.claimCreator(CHAIN, L[i].address);
+        hashes.push(h);
+        L[i].cfOwedRaw = 0n; L[i].cfAcc = 0;
+      }
+      if (window.eonSfx) try { window.eonSfx("claim"); } catch (x) {}
+      var last = hashes[hashes.length - 1], url = B.explorerUrl(CHAIN, "tx", last);
+      if (B.toast) B.toast("Claimed creator fees" + (L.length > 1 ? " (" + L.length + " tokens)" : " $" + L[0].tick));
+      if (window.W && window.W.log) window.W.log.unshift({ type: "in", title: "Claimed creator fees" + (L.length > 1 ? " (" + L.length + " tokens)" : " $" + L[0].tick), sub: url ? "tx " + last.slice(0, 10) + "…" : "", amt: "", when: "just now" });
+      try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { chainId: CHAIN, hash: last } })); } catch (x) {}
+      CF.at = 0; cfRefresh(tokens);
+    } catch (e) {
+      if (B.toast) B.toast(friendly(e, "Claim"));
+    }
+  };
+  window.addEventListener("cour:tx-done", function () { CF.at = 0; });
+
+  // =====================================================================
+  // LIVE TRADES (E6) — v9's news panel shows every COUR trade on this network in real time:
+  // history from the indexer, then CurveTrade logs from ALL COUR curves via /api/rpc every 2.5 s
+  // (≤ 3–4 s block → screen). "Moving now" = last-hour volume + traders.
+  // =====================================================================
+  B.liveTrades = function (list) {
+    var seenTx = {}, feed = [], hour = [], from = 0, busy = false, TOK = {};
+    (D.tokens || []).forEach(function (t) { if (t.address) TOK[String(t.address).toLowerCase()] = t; });
+    function short(a) { return a ? a.slice(0, 6) + "…" + a.slice(-4) : ""; }
+    function usdTxt(n) { return n == null ? "" : n >= 1e3 ? "$" + (n / 1e3).toFixed(1) + "K" : n >= 1 ? "$" + n.toFixed(0) : "$" + n.toFixed(2); }
+    function moving() {
+      var cut = Date.now() / 1000 - 3600, v = 0, tr = {};
+      hour = hour.filter(function (x) { return x.ts >= cut; });
+      hour.forEach(function (x) { v += x.usd || 0; tr[x.trader] = 1; });
+      var el = document.getElementById("ltMoving");
+      if (el) el.textContent = hour.length ? "Moving now · " + (v > 0 ? usdTxt(v) + " · " : "") + Object.keys(tr).length + " trader" + (Object.keys(tr).length === 1 ? "" : "s") + "/1h" : "All markets";
+    }
+    function row(x, fresh) {
+      if (seenTx[x.tx + ":" + x.li]) return; seenTx[x.tx + ":" + x.li] = 1;
+      var t = TOK[x.token], tick = t ? t.tick : short(x.token), el = document.createElement("div");
+      el.className = "news-card" + (fresh ? " enter" : ""); el.style.cursor = t ? "pointer" : "";
+      var url = B.explorerUrl(CHAIN, "tx", x.tx);
+      el.innerHTML = '<span class="news-tag ' + (x.buy ? "nt-web3" : "nt-market") + '">' + (x.buy ? "BUY" : "SELL") + '</span><span class="news-new">NEW</span>'
+        + '<div class="news-title"></div><div class="news-meta"><span class="news-src"></span><span class="news-time"></span></div>';
+      el.querySelector(".news-title").textContent = (x.buy ? "Bought " : "Sold ") + fmtK(x.amount) + " $" + tick + (x.usd != null ? " · " + usdTxt(x.usd) : "");
+      var src = el.querySelector(".news-src");
+      if (url) { var a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener"; a.className = "cour-xl"; a.textContent = short(x.trader) + " ↗"; src.appendChild(a); }
+      else src.textContent = short(x.trader);
+      el._t = x.ts * 1000;
+      if (t) el.addEventListener("click", function (e) { if (e.target.closest("a")) return; if (window.openToken) window.openToken(t.tick); });
+      var empty = list.querySelector(".news-empty"); if (empty) empty.remove();
+      if (fresh) list.insertBefore(el, list.firstChild); else list.appendChild(el);
+      feed.push(el); while (feed.length > 30) { var old = feed.shift(); if (old.parentNode) old.remove(); }
+      hour.push({ ts: x.ts, usd: x.usd, trader: x.trader });
+    }
+    function ago() { feed.forEach(function (el) { var s = Math.max(0, Math.floor((Date.now() - el._t) / 1000)); var tm = el.querySelector(".news-time"); if (tm) tm.textContent = s < 60 ? s + "s ago" : s < 3600 ? Math.floor(s / 60) + "m ago" : Math.floor(s / 3600) + "h ago"; }); }
+    // 1) history from the indexer
+    ix("/trades?limit=30").then(function (j) {
+      ((j && j.trades) || []).slice().reverse().forEach(function (tr) {
+        var usd = tr.priceUsd != null ? (Number(tr.tokenAmount) / 1e18) * tr.priceUsd : null;
+        row({ tx: tr.txHash || tr.id, li: tr.logIndex || 0, token: String(tr.token).toLowerCase(), trader: tr.trader, buy: tr.side === "buy", amount: Number(tr.tokenAmount) / 1e18, usd: usd, ts: tr.ts }, false);
+      });
+      // indexer gives oldest-last after reverse+append? keep newest on top
+      feed.slice().sort(function (a, b) { return b._t - a._t; }).forEach(function (el) { list.appendChild(el); });
+      moving(); ago();
+    });
+    // 2) realtime: CurveTrade logs from any COUR curve on this network
+    async function poll() {
+      if (document.hidden || busy) return; busy = true;
+      try {
+        var head = Number(BigInt(await rpc("eth_blockNumber", [])));
+        if (!from) { from = head - 40; }
+        if (head < from) return;
+        var logs = await rpc("eth_getLogs", [{ topics: [T_CURVE], fromBlock: hex(Math.max(from, head - 2000)), toBlock: hex(head) }]);
+        from = head + 1;
+        if (!logs || !logs.length) return;
+        var blocks = {}; logs.forEach(function (l) { blocks[l.blockNumber] = 1; });
+        await Promise.all(Object.keys(blocks).map(function (b) { return rpc("eth_getBlockByNumber", [b, false]).then(function (blk) { blocks[b] = parseInt(blk.timestamp, 16); }).catch(function () { blocks[b] = Math.floor(Date.now() / 1000); }); }));
+        for (var i = 0; i < logs.length; i++) {
+          var l = logs[i], tok = "0x" + String(l.topics[1] || "").slice(26);
+          if (!TOK[tok]) { // a token launched after page load: fetch its tick once
+            TOK[tok] = { tick: short(tok), address: tok };
+            // not indexed yet (fresh launch): read symbol() on-chain so the row shows $TICK
+            await rpc("eth_call", [{ to: tok, data: "0x95d89b41" }, "latest"]).then(function (h) {
+              try { var len = parseInt(h.slice(130, 194), 16), hexs = h.slice(194, 194 + 2 * len), str = ""; for (var k = 0; k < hexs.length; k += 2) str += String.fromCharCode(parseInt(hexs.slice(k, k + 2), 16)); if (str) TOK[tok].tick = safe(str); } catch (x) {}
+            }).catch(function () {});
+          }
+          var t = TOK[tok], buy = word(l.data, 0) !== 0n, sAmt = Number(word(l.data, 1)) / Math.pow(10, (t && t.stockDecimals) || 18);
+          var usd = t && t.pair ? sAmt * pairUsd(t) : null;
+          row({ tx: l.transactionHash, li: parseInt(l.logIndex, 16), token: tok, trader: "0x" + String(l.topics[2] || "").slice(26), buy: buy, amount: Number(word(l.data, 2)) / 1e18, usd: usd, ts: blocks[l.blockNumber] }, true);
+        }
+        moving();
+      } catch (e) { /* next tick retries */ } finally { busy = false; }
+    }
+    setInterval(poll, 2500); setInterval(function () { ago(); moving(); }, 5000); poll();
   };
 
   // keep stock prices live: /api/stocks is the same 60 s-cached on-chain read the server used

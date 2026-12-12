@@ -3,6 +3,8 @@ import { loadMarket } from "@/lib/server/market";
 import { loadStocks } from "@/lib/server/stocks";
 import type { UiToken } from "@/lib/live/map";
 import { snapshotCandles } from "@/lib/server/stock";
+import { v4HistoryUsdCached } from "@/lib/server/v4history";
+import { STOCK_REGISTRY } from "@/lib/data/stockRegistry";
 import { nativeUsd } from "@/lib/server/nativePrice";
 import { DEFAULT_CHAIN_ID, VISIBLE_CHAIN_IDS, launchablePairAssets, getChain } from "@/lib/chains/registry";
 import { v8TokenDetail } from "@/lib/server/v8token";
@@ -60,6 +62,7 @@ function netData(id: number, extra: Record<string, unknown>) {
     live: !!(c?.active && c.contracts),
     visible: VISIBLE_CHAIN_IDS.includes(id),
     poolManager: c?.contracts?.poolManager ?? null,
+    feeVault: c?.contracts?.feeVault ?? null,
     explorer: c?.explorer.url ?? "",
     explorerAlt: c?.explorerAlt?.url ?? "",
     add: c ? { chainId: "0x" + id.toString(16), chainName: c.name, nativeCurrency: c.nativeCurrency, rpcUrls: [c.rpcUrl], blockExplorerUrls: c.explorer.url ? [c.explorer.url] : [] } : null,
@@ -72,7 +75,17 @@ export async function GET(req: NextRequest) {
   const ely = getChain(99901);
   const [html, market, stocks, ethUsd, hypeUsd] = await Promise.all([v8Doc(req.nextUrl.origin), loadMarket(), loadStocks(), nativeUsd(DEFAULT_CHAIN_ID), nativeUsd(99901)]);
   // real hourly closes (price snapshots) per stock, last 140 points — v8's EX.hist length
-  const hist = await Promise.all(stocks.map(async (s) => (await snapshotCandles(s.token)).map((c) => c.c).slice(-140)));
+  // Elysium (v4) pair assets: hourly closes rebuilt from the pool's Swap events (lib/server/v4history.ts)
+  const hist = await Promise.all(stocks.map(async (s) => {
+    const e = STOCK_REGISTRY.find((x) => x.token.toLowerCase() === String(s.token).toLowerCase() && x.chainId === s.chainId);
+    if (e?.v4) return v4HistoryUsdCached(e, STOCK_REGISTRY).slice(-140);
+    return (await snapshotCandles(s.token)).map((c) => c.c).slice(-140);
+  }));
+  // 24h change from the same real series when no other source has it
+  stocks.forEach((s, i) => {
+    const h = hist[i];
+    if (s.chg24h == null && h && h.length >= 25 && h[h.length - 25] > 0) s.chg24h = ((h[h.length - 1] - h[h.length - 25]) / h[h.length - 25]) * 100;
+  });
   const seen = new Set<string>();
   const tokens = [...market.trending, ...market.fresh, ...market.graduated]
     .filter((t) => (seen.has(t.address) ? false : (seen.add(t.address), true)))

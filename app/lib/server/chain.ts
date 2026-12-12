@@ -22,7 +22,9 @@ const tokenCreatorAbi = [
 /** Server read client for an active chain (RPC_URL_<id> overrides the registry RPC). */
 const serverClients = new Map<number, ReturnType<typeof createPublicClient>>();
 export function serverClientFor(chainId: number) {
-  if (chainId === DEFAULT_CHAIN_ID) return serverClient;
+  // serverClient is the ROBINHOOD client (RPC_URL); every other chain (incl. Elysium when it is the
+  // default network) gets its own client on RPC_URL_<id> or the registry RPC
+  if (chainId === 4663) return serverClient;
   const hit = serverClients.get(chainId);
   if (hit) return hit;
   const c = requireChain(chainId); // read-only client: known chains (Elysium HYPE price before COUR is live there)

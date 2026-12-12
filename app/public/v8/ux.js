@@ -350,7 +350,15 @@
     window.ordPct.__cour = 1;
     wrap("openToken", function () { setTimeout(function () { wireTokenHeader(); prefetch(); }, 0); });
     wrap("ordCalc", function () { prefetch(); });
-    wrap("ordSide", function () { var el = $("ordAmt"); if (el) el.__courExact = null; prefetch(); });
+    wrap("ordSide", function (side) {
+      var el = $("ordAmt"); if (el) el.__courExact = null;
+      // a COUR token sale pays out in its pair asset: pre-select it in "Receive in"
+      var t = window._tkTok, sel = $("ordPay");
+      if (side === "sell" && t && !t.stock && t.pair && sel && sel.value !== "S:" + t.pair && [].some.call(sel.options, function (o) { return o.value === "S:" + t.pair; })) {
+        sel.value = "S:" + t.pair; sel.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      prefetch();
+    });
     prepAll(document);
     if (window._tkTok) { wireTokenHeader(); prefetch(); }
   }
