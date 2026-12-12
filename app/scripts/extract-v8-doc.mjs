@@ -102,6 +102,10 @@ const SEAMS = [
   ["stock-note-elysium", `$('stkNote2').textContent=(mo?'US market open. ':'US market closed, the price may jump at the open. ')+'Pay with any asset in your wallet. Stock tokens are not shares.';`, `$('stkNote2').textContent=((window.courCur&&window.courCur()==='elysium')?'Trades 24/7 on Uniswap v4. Pay with HYPE. ':(mo?'US market open. ':'US market closed, the price may jump at the open. ')+'Pay with any asset in your wallet. ')+'Stock tokens are not shares.';`],
   // the "Community token" note belongs to COUR tokens only, never the stock-token page
   ["community-note-not-stock", `var host=ab.parentNode; if(!host||host.querySelector('.lg-note')) return;`, `var host=ab.parentNode; if(!host) return; var _isStk=!!(window._tkTok&&window._tkTok.stock), _old=host.querySelector('.lg-note'); if(_old){ _old.style.display=_isStk?'none':''; return; } if(_isStk) return;`],
+  // desktop: the chart uses the room it has (not too small, not too tall); phone keeps v9's 196/300
+  ["chart-h-candle", `pL=4,pR=56,priceH=196`, `pL=4,pR=56,priceH=window.tkPriceH()`],
+  ["chart-h-line", `w=((document.getElementById("tkChart")||{}).clientWidth)||800,h=300`, `w=((document.getElementById("tkChart")||{}).clientWidth)||800,h=window.tkPriceH()+104`],
+  ["chart-h-line-css", `style="width:100%;height:300px;display:block;overflow:visible">`, `style="width:100%;height:'+(window.tkPriceH()+104)+'px;display:block;overflow:visible">`],
   ["logos-merge", `  // ---------- promo: 3D orbiting stock tokens ----------`,
     `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } })();
   // ---------- promo: 3D orbiting stock tokens ----------`],
@@ -186,7 +190,7 @@ const SEAMS = [
     _tkCandles=tkGenCandles(cfg[2],_tkUp,cfg[1]*1.3);`,
     `_tkCandles=window.__V8BRIDGE__.tokenCandles(_tkTok,tf); _tkPts=_tkCandles.map(function(k){return k.c;}); void cfg;`],
   ["tok-chart-empty", `function renderChart(burst){var host=document.getElementById("tkChart");if(!host)return;`,
-    `function renderChart(burst){var host=document.getElementById("tkChart");if(!host)return;if(!_tkCandles||!_tkCandles.length){var _eh=_tkMode==="candle"?196+(_tkInd.vol?56:0)+(_tkInd.rsi?68:0):300;host.innerHTML='<svg viewBox="0 0 800 '+_eh+'" preserveAspectRatio="none" style="width:100%;height:'+_eh+'px;display:block;overflow:visible"></svg><div style="position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:var(--muted);font:500 13px var(--sans);pointer-events:none">No trades yet. The chart appears after the first trade.</div>';host.style.position='relative';return;}`],
+    `function renderChart(burst){var host=document.getElementById("tkChart");if(!host)return;if(!_tkCandles||!_tkCandles.length){var _eh=_tkMode==="candle"?window.tkPriceH()+(_tkInd.vol?56:0)+(_tkInd.rsi?68:0):300;host.innerHTML='<svg viewBox="0 0 800 '+_eh+'" preserveAspectRatio="none" style="width:100%;height:'+_eh+'px;display:block;overflow:visible"></svg><div style="position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:var(--muted);font:500 13px var(--sans);pointer-events:none">No trades yet. The chart appears after the first trade.</div>';host.style.position='relative';return;}`],
   ["tok-trades-tab", `which==='holders'?tkGenHolders(_tkTok.tick,12):tkGenTrades(_tkTok.tick,12);`,
     `which==='holders'?window.__V8BRIDGE__.holdersHTML(_tkTok):window.__V8BRIDGE__.tradesHTML(_tkTok);`],
   // ---- price engine: EON_PX = real prices only (no random walk, no catch-up simulation) ----
@@ -287,6 +291,7 @@ const SEAMS = [
 .cf-note{margin:14px 0 0;font-size:11.5px;opacity:.8;max-width:760px}
 body.theme-light .cf a:hover{color:var(--text);text-decoration:underline}
 body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
+@media(min-width:1024px){.cf{max-width:none;margin:36px 22px 0;padding:30px 30px 96px;font-size:15px}.cf-cols{gap:32px}.cf-col{gap:12px}.cf-col b{font-size:13.5px;margin-bottom:6px}.cf-bar{font-size:13px;margin-top:32px}.cf-note{font-size:12.5px;max-width:980px}}
 @media(max-width:820px){.cf{padding:24px 18px calc(120px + env(safe-area-inset-bottom))}.cf-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 16px}}
 </style>
 <script id="cour-foot-js">

@@ -331,6 +331,8 @@
   // =====================================================================
   var TFS = { "1S": 1, "5S": 5, "1M": 60, "5M": 300, "1H": 3600, "4H": 14400, "1D": 86400 };
   var NC = 150, PTS = {}, PTS_ID = {}, BASE = {}, BASE_AT = {}, SP_AT = {};
+  /** price-pane height: v9's 196 on phone/tablet, scaled to the window on desktop (300–420) */
+  window.tkPriceH = function () { var w = window.innerWidth || 0, h = window.innerHeight || 800; return w >= 1024 ? Math.max(300, Math.min(420, Math.round(h * 0.4))) : 196; };
   B.chartTfs = function () { return Object.keys(TFS); };
   function keyOf(t) { return t.stock ? "S:" + t.tick : addrOf(t); }
   function addPts(key, arr) {
