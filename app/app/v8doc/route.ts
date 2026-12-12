@@ -120,7 +120,7 @@ async function buildPublic(origin: string): Promise<PublicData> {
     },
     topUsers: market.topUsers.map((u) => ({ address: u.address.toLowerCase(), volumeUsd: u.volumeUsd, tradeCount: u.tradeCount, name: u.name ? clean(u.name) : null })),
     totalTokens: market.totalTokens,
-    pairs: launchablePairAssets(DEFAULT_CHAIN_ID).map((a) => ({ symbol: a.symbol, address: a.address, decimals: a.decimals })),
+    pairs: launchablePairAssets(DEFAULT_CHAIN_ID).map((a) => ({ symbol: a.symbol, address: a.address, decimals: a.decimals, quote: a.price.kind === "v4-recorded" ? a.price.quote : null, poolId: a.price.kind === "v4-recorded" ? a.price.poolId : null, fee: a.price.kind === "v4-recorded" ? a.price.fee : null })),
     hopFees,
     social: {
       x: /^https:\/\/(x|twitter)\.com\/\w+$/.test(process.env.COUR_X_URL ?? "") ? process.env.COUR_X_URL : null,

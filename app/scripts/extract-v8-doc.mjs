@@ -173,10 +173,43 @@ const SEAMS = [
         }).catch(function(e){ window.__V8BRIDGE__.showErr(btn,e,'Transaction'); btn.disabled=false; btn.textContent=btn._t0||'Confirm'; });`, "all"],
   ["wm-mkt-stock-only", `stockSide=(f.kind==='stock'||t.kind==='stock');`, `stockSide=((f.kind==='stock'&&!window.__V8BRIDGE__.isCrypto(f.sym))||(t.kind==='stock'&&!window.__V8BRIDGE__.isCrypto(t.sym)));`],
   ["wm-toast-honest", `okTx.pending(k==='swap'?'Confirming swap…':'Sending…','Step 2 of 3 · waiting for the chain');`, `okTx.pending(k==='swap'?'Confirming swap…':'Sending…','Confirm in your wallet, then the chain confirms it');`],
-  ["stock-count-real", `document.getElementById("tokCount").textContent=tokens.length+" tokens \\u00b7 8 stocks";`, `(function(){ var n=window.__V8BRIDGE__.stockSyms().length; document.getElementById("tokCount").textContent=tokens.length+(tokens.length===1?" token":" tokens")+" \\u00b7 "+n+(n===1?" stock":" stocks"); })();`],
+  ["stock-count-real", `document.getElementById("tokCount").textContent=tokens.length+" tokens \\u00b7 8 stocks";`, `(function(){ var B=window.__V8BRIDGE__, all=B.stockSyms(), c=all.filter(function(x){return B.isCrypto(x);}).length, n=all.length-c; document.getElementById("tokCount").textContent=tokens.length+(tokens.length===1?" token":" tokens")+" \\u00b7 "+c+" crypto \\u00b7 "+n+(n===1?" stock token":" stock tokens"); })();`],
   // tier "rewards" are Oink's outfit inside the app (no physical merchandise): say so
   ["tier-outfit-next", `' more to <b>'+nx.n+'</b> ('+nx.w+')</div>'`, `' more to <b>'+nx.n+'</b> (Oink outfit in the app: '+nx.w.replace(/^an? /,'')+')</div>'`],
   ["tier-outfit-up", `Your balance passed '+money(b.min)+'. Oink now wears '+b.w+'.</div>'`, `Your balance passed '+money(b.min)+'. New Oink outfit in the app: '+b.w.replace(/^an? /,'')+'. It is a look for your in-app mascot, not merchandise.</div>'`],
+  // ---- Crypto != stock tokens (owner 12 Dec): own home section above "Stock tokens", own detail page ----
+  ["crypto-section", `  function stockSection(){
+    var qq=(typeof q==='string'?q:'').toLowerCase();
+    var list=EX_SYMS.filter(function(s){ return !qq||(s+' '+(STOCK_NAME[s]||'')).toLowerCase().indexOf(qq)>=0; });
+    if(!list.length) return '';
+    return '<div class="row-head"><h2>Stocks <span class="rh-count">'+list.length+'</span></h2><div class="row-tools">'
+      +'<button class="sc-btn" data-dir="-1" aria-label="Scroll left"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button>'
+      +'<button class="sc-btn" data-dir="1" aria-label="Scroll right"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>'
+      +'</div></div><div class="hscroll" id="stkRow">'+list.map(stockCard).join('')+'</div>';
+  }
+`, `  function stockSection(){
+    var qq=(typeof q==='string'?q:'').toLowerCase(), B=window.__V8BRIDGE__;
+    var all=EX_SYMS.filter(function(s){ return !qq||(s+' '+(STOCK_NAME[s]||'')).toLowerCase().indexOf(qq)>=0; });
+    var cr=all.filter(function(s){ return B.isCrypto(s); }), st=all.filter(function(s){ return !B.isCrypto(s); });
+    function sec(title,list,id){ if(!list.length) return '';
+      return '<div class="row-head"><h2>'+title+' <span class="rh-count">'+list.length+'</span></h2><div class="row-tools">'
+      +'<button class="sc-btn" data-dir="-1" aria-label="Scroll left"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button>'
+      +'<button class="sc-btn" data-dir="1" aria-label="Scroll right"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>'
+      +'</div></div><div class="hscroll" id="'+id+'">'+list.map(stockCard).join('')+'</div>'; }
+    // Crypto (HYPE, KNTQ, later $COUR) sits ABOVE Stock tokens (EQX + xStocks) — owner decision 12 Dec
+    return sec('Crypto',cr,'cryRow')+sec('Stock tokens',st,'stkRow');
+  }
+`],
+  ["stock-ava-dark", `_av.style.background='#fff url('+LOGOS[s]+') center/66% no-repeat';`, `_av.style.background='#0a0d0b url('+LOGOS[s]+') center/66% no-repeat';`],
+  ["crypto-detail", `    stockOrderRender(s);
+  }
+  function stockOrderRender(s){`, `    stockOrderRender(s);
+    if(window.__V8BRIDGE__.isCrypto(s)) window.__V8BRIDGE__.cryptoFill(s,t);
+  }
+  function stockOrderRender(s){`],
+  ["crypto-order-note", `+'<div class="stk-note">Pay with any asset in your wallet. Stock tokens are not shares.</div>';`, `+'<div class="stk-note">Pay with any asset in your wallet.'+(window.__V8BRIDGE__.isCrypto(s)?'':' Stock tokens are not shares.')+'</div>';`],
+  ["search-crypto-head", `var sh=sk.length?sec('Stocks')+sk.map(function(x){`, `var sh=sk.length?sec((function(){ var B=window.__V8BRIDGE__, c=sk.filter(function(x){ return B.isCrypto(x.k); }).length; return c===sk.length?'Crypto':c?'Crypto & stock tokens':'Stock tokens'; })())+sk.map(function(x){`],
+  ["wallet-tab-crypto", `<button class="wl-tab" data-t="cash">Cash<em id="wlCntC"></em></button>`, `<button class="wl-tab" data-t="cash">Crypto &amp; cash<em id="wlCntC"></em></button>`],
   ["logos-merge", `  // ---------- promo: 3D orbiting stock tokens ----------`,
     `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } for(var q in LOGOS){ LOGOS[q]=window.__V8BRIDGE__.onDark(LOGOS[q]); } })();
   // ---------- promo: 3D orbiting stock tokens ----------`],
@@ -413,7 +446,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   ["token-desc-generic", /document\.getElementById\('tkDesc'\)\.textContent=t\.name\+' \(\$'\+t\.tick\+'\) is a tokenized asset trading 24\/7 on '\+courNet\(\)\+' \\u2014 no broker, no market hours, settled fully on-chain\.';/,
     // the creator's own description (launch metadata) or nothing — never generic copy
     `document.getElementById('tkDesc').textContent=(_D&&_D.desc)||'';`],
-  ["stock-card-1to1", `:'Tokenized · 1:1 share')`, `:'Stock token')`],
+  ["stock-card-1to1", `:'Tokenized · 1:1 share')`, `:(window.__V8BRIDGE__.isCrypto(s)?'Crypto':'Stock token'))`],
   ["stock-row-note", `<b>Stock tokens are not shares.</b> They are tokenized debt securities issued by a third party: price exposure only, no ownership or voting rights.`,
     `<b>Stock tokens are not shares.</b> Price exposure only: no ownership, dividends or voting rights.`],
   ["risk-debt-securities", `They are tokenized debt securities issued by a third party. You get price exposure only: no ownership, no voting rights. Redemption and availability depend on the issuer.`,

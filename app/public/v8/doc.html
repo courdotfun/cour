@@ -2367,7 +2367,7 @@
           <div class="wl-tabs" id="wlTabs">
             <button class="wl-tab on" data-t="stocks">Stocks<em id="wlCntS"></em></button>
             <button class="wl-tab" data-t="tokens">Tokens<em id="wlCntT"></em></button>
-            <button class="wl-tab" data-t="cash">Cash<em id="wlCntC"></em></button>
+            <button class="wl-tab" data-t="cash">Crypto &amp; cash<em id="wlCntC"></em></button>
             <button class="wl-tab" data-t="orders">Orders</button>
             <button class="wl-tab" data-t="created">Created</button>
             <button class="wl-tab" data-t="activity">Activity</button>
@@ -2890,7 +2890,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
       html+=`<div class="hscroll">${list.map(card).join("")}</div>`;
     });
     document.getElementById("sections").innerHTML=html||`<p style="color:var(--muted);padding:30px 0">No tokens match that.</p>`;
-    (function(){ var n=window.__V8BRIDGE__.stockSyms().length; document.getElementById("tokCount").textContent=tokens.length+(tokens.length===1?" token":" tokens")+" \u00b7 "+n+(n===1?" stock":" stocks"); })();
+    (function(){ var B=window.__V8BRIDGE__, all=B.stockSyms(), c=all.filter(function(x){return B.isCrypto(x);}).length, n=all.length-c; document.getElementById("tokCount").textContent=tokens.length+(tokens.length===1?" token":" tokens")+" \u00b7 "+c+" crypto \u00b7 "+n+(n===1?" stock token":" stock tokens"); })();
     if(window.initHScroll) initHScroll();
   }
   render();
@@ -5226,7 +5226,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
       var secs=(res.length?1:0)+(sk.length?1:0)+(adr.length?1:0)+(us.length?1:0), sec=function(n){return secs>1?'<div class="sr-sec">'+n+'</div>':'';};
       function tokRow(t,showAddr){var pos=t.chg>=0;return '<button class="sr-item" onmousedown="event.preventDefault()" onclick="searchGo(\''+t.tick+'\')">'+ava(t)+'<span class="sr-txt"><b>'+esc(t.name)+'</b><small>'+(showAddr?esc(t.addr)+' · ':'')+'$'+esc(t.tick)+'</small></span><span class="sr-mc">$'+esc(t.mc)+'<em class="'+(pos?'up':'down')+'">'+(pos?'+':'')+t.chg+'%</em></span></button>';}
       var th=res.length?sec('Tokens')+res.map(function(t){return tokRow(t,false);}).join(''):'';
-      var sh=sk.length?sec('Stocks')+sk.map(function(x){
+      var sh=sk.length?sec((function(){ var B=window.__V8BRIDGE__, c=sk.filter(function(x){ return B.isCrypto(x.k); }).length; return c===sk.length?'Crypto':c?'Crypto & stock tokens':'Stock tokens'; })())+sk.map(function(x){
         var k=x.k,px=(typeof STOCK_PX!=='undefined'&&STOCK_PX[k])||0,c=SCHG[k],n=0;
         tokens.forEach(function(t,i){if(pairOf(t,i)===k)n++;});
         var lg=(typeof LOGOS!=='undefined'&&LOGOS[k])?'<span class="mv-logo"><img src="'+LOGOS[k]+'" alt=""></span>':'<span class="mv-logo"><b style="font:700 11px var(--mono)">'+k.slice(0,2)+'</b></span>';
@@ -5773,16 +5773,19 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
       +'<div class="mc-row"><div><div class="mc-label">Price</div><div class="mc stk-px">$'+mark(s).toFixed(2)+'</div></div>'
       +'<div class="chg stk-chg '+(up?'up':'down')+'">'+(up?'▲':'▼')+' '+Math.abs(c).toFixed(2)+'%</div></div>'
       +'<div class="stk-sp">'+stockSpark(s)+'</div>'
-      +'<div class="card-foot"><span>'+(held?'You hold '+qty(W.stocks[s],3):'Stock token')+'</span></div></div>';
+      +'<div class="card-foot"><span>'+(held?'You hold '+qty(W.stocks[s],3):(window.__V8BRIDGE__.isCrypto(s)?'Crypto':'Stock token'))+'</span></div></div>';
   }
   function stockSection(){
-    var qq=(typeof q==='string'?q:'').toLowerCase();
-    var list=EX_SYMS.filter(function(s){ return !qq||(s+' '+(STOCK_NAME[s]||'')).toLowerCase().indexOf(qq)>=0; });
-    if(!list.length) return '';
-    return '<div class="row-head"><h2>Stocks <span class="rh-count">'+list.length+'</span></h2><div class="row-tools">'
+    var qq=(typeof q==='string'?q:'').toLowerCase(), B=window.__V8BRIDGE__;
+    var all=EX_SYMS.filter(function(s){ return !qq||(s+' '+(STOCK_NAME[s]||'')).toLowerCase().indexOf(qq)>=0; });
+    var cr=all.filter(function(s){ return B.isCrypto(s); }), st=all.filter(function(s){ return !B.isCrypto(s); });
+    function sec(title,list,id){ if(!list.length) return '';
+      return '<div class="row-head"><h2>'+title+' <span class="rh-count">'+list.length+'</span></h2><div class="row-tools">'
       +'<button class="sc-btn" data-dir="-1" aria-label="Scroll left"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button>'
       +'<button class="sc-btn" data-dir="1" aria-label="Scroll right"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>'
-      +'</div></div><div class="hscroll" id="stkRow">'+list.map(stockCard).join('')+'</div>';
+      +'</div></div><div class="hscroll" id="'+id+'">'+list.map(stockCard).join('')+'</div>'; }
+    // Crypto (HYPE, KNTQ, later $COUR) sits ABOVE Stock tokens (EQX + xStocks) — owner decision 12 Dec
+    return sec('Crypto',cr,'cryRow')+sec('Stock tokens',st,'stkRow');
   }
   var _origRender=window.render;
   window.render=function(){
@@ -5829,7 +5832,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   function stockFill(t){
     var s=t.tick, mo=marketOpen().open, $=function(id){ return document.getElementById(id); };
     $('token').classList.add('tk-stock');
-    var _av=$('tkAva'); if(_av&&LOGOS[s]){ _av.style.background='#fff url('+LOGOS[s]+') center/66% no-repeat'; _av.textContent=''; }
+    var _av=$('tkAva'); if(_av&&LOGOS[s]){ _av.style.background='#0a0d0b url('+LOGOS[s]+') center/66% no-repeat'; _av.textContent=''; }
     if($('tkStats')) $('tkStats').innerHTML=[['Price','$'+mark(s).toFixed(2)],['24h change',(chg(s)>=0?'+':'')+chg(s).toFixed(2)+'%'],['Market',mo?'Open':'24/7 token'],['Type',window.__V8BRIDGE__.isCrypto(s)?'Crypto token':'Stock token'],['Network',courNet()]].map(function(a){return '<div class="tk-stat"><div class="tk-stat-l">'+a[0]+'</div><div class="tk-stat-v">'+a[1]+'</div></div>';}).join('');
     if($('tkDesc')) $('tkDesc').textContent=t.name+' ('+s+') is a '+(window.__V8BRIDGE__.isCrypto(s)?'crypto token on '+courNet()+', traded on Uniswap v4. Prices move fast and you can lose what you put in. It gives no ownership':'stock token on '+courNet()+'. It is not a share: price exposure only, no ownership')+' or voting rights, and it may not be available in every country.';
     if($('tkAbout')) $('tkAbout').innerHTML=[['Asset',t.name],['Ticker',s],['Pair',((window.courCur&&window.courCur()==='elysium')?'HYPE':'ETH')+' / '+s],['Trading',mo?'Market open':'24/7 token']].map(function(a){return '<div class="tk-ab"><span>'+a[0]+'</span><b>'+a[1]+'</b></div>';}).join('');
@@ -5840,6 +5843,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     var oc=document.querySelector('#token .tk-order'); if(oc&&!$('stkNote2')){ var nt=document.createElement('div'); nt.id='stkNote2'; oc.appendChild(nt); }
     if($('stkNote2')) $('stkNote2').textContent=((window.courCur&&window.courCur()==='elysium')?'Trades 24/7 on Uniswap v4. Pay with HYPE. ':(mo?'US market open. ':'US market closed, the price may jump at the open. ')+'Pay with any asset in your wallet. ')+'Stock tokens are not shares.';
     stockOrderRender(s);
+    if(window.__V8BRIDGE__.isCrypto(s)) window.__V8BRIDGE__.cryptoFill(s,t);
   }
   function stockOrderRender(s){
     var d=document.getElementById('stkOrder'); if(!d) return;
@@ -5848,7 +5852,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
       +'<div class="stk-st">'+(mo?'Market open':'24/7 token')+(held>0?' \u00b7 You hold '+qty(held,3):'')+'</div>'
       +'<button class="ord-submit buy" onclick="buyAsset(\'S:'+s+'\')">Buy '+s+'</button>'
       +'<button class="ord-submit sell" onclick="openWModal(\'swap\',\'S:'+s+'\')">Sell '+s+'</button>'
-      +'<div class="stk-note">Pay with any asset in your wallet. Stock tokens are not shares.</div>';
+      +'<div class="stk-note">Pay with any asset in your wallet.'+(window.__V8BRIDGE__.isCrypto(s)?'':' Stock tokens are not shares.')+'</div>';
   }
   setInterval(function(){
     var tv=document.getElementById('token'); if(!tv) return;

@@ -1326,6 +1326,37 @@
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   })();
 
+  // ---- crypto detail page (HYPE / KNTQ): no stock fields (market hours, backing, issuer) ----
+  B.cryptoFill = function (s, t) {
+    var pa = null; (D.pairs || []).forEach(function (p) { if (p.symbol === s) pa = p; });
+    var $ = function (id) { return document.getElementById(id); };
+    var px = PX[s] || 0, c = CHG[s], addr = pa ? pa.address : "", ex = addr ? B.explorerUrl(CHAIN, "address", addr) : "";
+    var link = function (txt) { return ex ? '<a class="cour-xl" href="' + ex + '" target="_blank" rel="noopener">' + txt + " ↗</a>" : txt; };
+    var shortA = addr ? addr.slice(0, 6) + "…" + addr.slice(-4) : "—";
+    var quote = pa && pa.quote ? (pa.quote === "USDC" ? "USDC" : "HYPE") : "—";
+    var fee = pa && pa.fee != null ? (pa.fee === 0x800000 ? "dynamic" : (pa.fee / 1e4).toFixed(2) + "%") : "—";
+    var hop = (D.hopFees || {})[s];
+    if ($("tkStats")) $("tkStats").innerHTML = [["Price", "$" + (window.tkFmtP ? window.tkFmtP(px) : px)], ["24h change", c == null ? "—" : (c >= 0 ? "+" : "") + Number(c).toFixed(2) + "%"], ["Type", "Crypto token"], ["Network", "Elysium"], ["Contract", link(shortA)]]
+      .map(function (a) { return '<div class="tk-stat"><div class="tk-stat-l">' + a[0] + '</div><div class="tk-stat-v">' + a[1] + "</div></div>"; }).join("");
+    if ($("tkAbout")) $("tkAbout").innerHTML = [["Asset", t.name], ["Ticker", s], ["Contract", link(addr || "—")], ["Price source", "Uniswap v4 pool vs " + quote + (s === "WHYPE" ? " (wrapped HYPE, 1:1 with native HYPE)" : "")], ["Pool fee", hop != null ? (hop * 100).toFixed(2) + "% per hop (" + fee + ")" : fee], ["Trading", "24/7 on-chain"]]
+      .map(function (a) { return '<div class="tk-ab"><span>' + a[0] + "</span><b>" + a[1] + "</b></div>"; }).join("");
+    if ($("stkNote2")) $("stkNote2").textContent = "Trades 24/7 on Uniswap v4. Pay with HYPE or any asset in your wallet.";
+    var note = document.querySelector("#token .lg-note"); if (note) note.style.display = "none";
+  };
+  // ---- Create: pair chips grouped "Crypto" | "Stock tokens" ----
+  (function () {
+    var css = document.createElement("style");
+    css.textContent = ".pairgrid .pg-group{grid-column:1/-1;font:700 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:6px 0 -2px}";
+    document.head.appendChild(css);
+    new MutationObserver(function () {
+      var box = document.querySelector('.pairgrid[data-for="ctPair"]'); if (!box || box.querySelector(".pg-group") || !box.children.length) return;
+      var chips = [].slice.call(box.children), firstC = null, firstS = null;
+      chips.forEach(function (b) { var v = b.dataset && b.dataset.v; if (!v) return; if (B.isCrypto(v)) { if (!firstC) firstC = b; } else if (!firstS) firstS = b; });
+      function lab(txt, before) { if (!before) return; var d = document.createElement("div"); d.className = "pg-group"; d.textContent = txt; box.insertBefore(d, before); }
+      lab("Crypto", firstC); lab("Stock tokens", firstS);
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  })();
+
   // keep stock prices live: /api/stocks is the same 60 s-cached on-chain read the server used
   setInterval(function () {
     if (document.hidden) return;
