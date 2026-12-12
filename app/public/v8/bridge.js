@@ -1410,7 +1410,7 @@
   B.gradBar = function (t) {
     if (!t || t.graduated || t.progressBps == null) return "";
     var pct = Math.max(0, Math.min(100, Number(t.progressBps) / 100));
-    return '<div class="gbar"><div class="gbar-l"><span>Graduation</span><b>' + (pct < 1 && pct > 0 ? pct.toFixed(2) : pct.toFixed(1)) + '%</b></div><div class="gbar-t"><i style="width:' + Math.max(pct, 1.5) + '%"></i></div></div>';
+    return '<div class="gbar"><div class="gbar-l"><span>' + (t.mc ? "$" + t.mc + " of $60K" : "Graduation at $60K") + '</span><b>' + (pct < 1 && pct > 0 ? pct.toFixed(2) : pct.toFixed(pct >= 10 ? 0 : 1)) + '%</b></div><div class="gbar-t"><i style="width:' + Math.max(pct, 1.5) + '%"></i></div></div>';
   };
   (function () {
     var c = document.createElement("style");
