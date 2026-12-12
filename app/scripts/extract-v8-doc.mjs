@@ -27,7 +27,8 @@ const SEAMS = [
   // server-injected real data + the bridge, before any v8 script runs
   ["inject-head", `<head><script>window.__initHash=location.hash||"";</script>`,
     `<head><script>window.__initHash=location.hash||"";</script>\n<!--V8DATA-->\n<script src="/v8/bridge.js"></script>\n<script src="/v8/cour-chain.js" defer></script>
-<script src="/v8/ux.js" defer></script>`],
+<script src="/v8/ux.js" defer></script>
+<script src="/v8/docs-view.js" defer></script>`],
   // token list: 20 hard-coded tokens → real tokens from the indexer / chain
   ["tokens", /const tokens = \[\r?\n[\s\S]*?\r?\n  \];\r?\n/, `const tokens = window.__V8BRIDGE__.tokens();\r\n`],
   // ---- stocks: real on-chain stock tokens, real prices / 24h / history (no random walk) ----
@@ -210,6 +211,13 @@ const SEAMS = [
   ["crypto-order-note", `+'<div class="stk-note">Pay with any asset in your wallet. Stock tokens are not shares.</div>';`, `+'<div class="stk-note">Pay with any asset in your wallet.'+(window.__V8BRIDGE__.isCrypto(s)?'':' Stock tokens are not shares.')+'</div>';`],
   ["search-crypto-head", `var sh=sk.length?sec('Stocks')+sk.map(function(x){`, `var sh=sk.length?sec((function(){ var B=window.__V8BRIDGE__, c=sk.filter(function(x){ return B.isCrypto(x.k); }).length; return c===sk.length?'Crypto':c?'Crypto & stock tokens':'Stock tokens'; })())+sk.map(function(x){`],
   ["wallet-tab-crypto", `<button class="wl-tab" data-t="cash">Cash<em id="wlCntC"></em></button>`, `<button class="wl-tab" data-t="cash">Crypto &amp; cash<em id="wlCntC"></em></button>`],
+  // search: stock names + 24h change were hard-coded demo values (Robinhood tickers, fake %) → real data
+  ["search-real-stocks", `var SNAMES={NVDA:'NVIDIA',TSLA:'Tesla',AAPL:'Apple',META:'Meta Platforms',MSFT:'Microsoft',AMZN:'Amazon',GOOGL:'Alphabet Google',COIN:'Coinbase',SPY:'S&P 500 ETF',QQQ:'Nasdaq 100 ETF'};
+    var SCHG={NVDA:8.2,TSLA:-3.1,COIN:5.7,AAPL:1.4,META:2.3,AMZN:-0.9};`, `var SNAMES=window.__V8BRIDGE__.stockNames();
+    var SCHG={}; (function(){ var c=window.__V8BRIDGE__.stockChg(); for(var k in c) if(c[k]!=null) SCHG[k]=+Number(c[k]).toFixed(2); })();`],
+  ["legal-links-merged", `    ['home','profile'].forEach(function(id){
+      var s=document.getElementById(id); if(!s||s.querySelector('.legal-links')) return;`, `    [].forEach(function(id){
+      var s=document.getElementById(id); if(!s||s.querySelector('.legal-links')) return;`],
   ["logos-merge", `  // ---------- promo: 3D orbiting stock tokens ----------`,
     `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } for(var q in LOGOS){ LOGOS[q]=window.__V8BRIDGE__.onDark(LOGOS[q]); } })();
   // ---------- promo: 3D orbiting stock tokens ----------`],
@@ -328,7 +336,7 @@ const SEAMS = [
     `var list=document.getElementById('tkTradeList');if(!list||window.__V8BRIDGE__)return;var buy=Math.random()>0.45;`],
   // favicon (v8 had none → browsers request /favicon.ico → 404)
   // wallet connect popups (Bitget, MetaMask…) read these: name + a real PNG icon (#12)
-  ["favicon", `<title>COUR Launchpad</title>`, `<title>COUR</title>
+  ["favicon", `<title>COUR Launchpad</title>`, `<title>COUR — Launch tokens paired with stocks &amp; crypto on Elysium</title>
 <meta name="application-name" content="COUR">
 <meta name="apple-mobile-web-app-title" content="COUR">
 <meta name="description" content="Launch and trade tokens paired with stock tokens, on-chain.">
@@ -390,7 +398,7 @@ const SEAMS = [
     <div class="cf-col"><b>Build</b>
       <a href="/docs/api">Public API</a><a href="/docs/contracts">Contracts</a><span class="cf-soon">Builder programme <i>Soon</i></span></div>
   </div>
-  <div class="cf-bar"><span>COUR · Uniswap v4 · LP burned at graduation</span><span>© 2026 COUR</span><span class="cf-social" id="cfSocial"></span></div>
+  <div class="cf-bar"><span class="cf-left">COUR · Uniswap v4 · LP burned at graduation</span><span class="cf-right"><span>© 2026 COUR</span><span class="cf-social" id="cfSocial"></span><span class="cf-legal"><a href="#" data-lg="terms">Terms</a><i>·</i><a href="#" data-lg="privacy">Privacy</a><i>·</i><a href="#" data-lg="risk">Risk</a></span><a class="cf-mail" href="mailto:courdotfun@gmail.com">courdotfun@gmail.com</a></span></div>
   <p class="cf-note">Trading tokens is risky and you can lose what you put in. Stock tokens are not shares: price exposure only, no ownership, dividends or voting rights. Nothing here is financial advice.</p>
 </footer>
 <style id="cour-foot-css">
@@ -400,9 +408,10 @@ const SEAMS = [
 .cf-col b{color:var(--text);font:800 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}
 .cf a{color:var(--muted);text-decoration:none;transition:color .15s}.cf a:hover{color:var(--lime)}
 .cf-soon i{font-style:normal;font:700 10px var(--mono);color:var(--lime);border:1px solid var(--lime);border-radius:999px;padding:1px 7px;margin-left:6px}
-.cf-bar{display:flex;flex-wrap:wrap;gap:10px 22px;justify-content:space-between;margin-top:28px;padding-top:16px;border-top:1px dashed var(--border);font:600 12px var(--mono)}
+.cf-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;justify-content:space-between;margin-top:28px;padding:16px 0 0;border:0;border-top:1px solid var(--border);border-radius:0;background:none;font:600 13px var(--sans)}
+.cf-right{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}.cf-legal{display:inline-flex;gap:6px;align-items:center}.cf-legal i{font-style:normal;opacity:.6}.cf-social{display:inline-flex;gap:12px;align-items:center}.cf-social a{display:inline-grid;place-items:center}
 .cf-social{display:flex;gap:14px}
-.cf-note{margin:14px 0 0;font-size:11.5px;opacity:.8;max-width:760px}
+.cf-note{margin:12px 0 0;font-size:13px;line-height:1.5;opacity:.85;max-width:none}
 body.theme-light .cf a:hover{color:var(--text);text-decoration:underline}
 body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
 #vfCard,.cw-opt[data-w="Smart wallet"]{display:none!important}
@@ -410,13 +419,16 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
 #plGrid:empty::after{content:"No pools yet. A token gets its Uniswap v4 pool when it graduates from its bonding curve; it will be listed here.";grid-column:1/-1;display:block;padding:18px;border:1px dashed var(--border);border-radius:14px;color:var(--muted);font:500 14px/1.5 var(--sans)}
 .cour-step{font:700 12px var(--mono);color:var(--lime);margin:8px 0 6px;text-align:center;letter-spacing:.02em}.cour-err{color:#f87171;font:600 12.5px/1.4 var(--sans);margin-top:8px;text-align:center}
 .mv-logo,.sx-logo,.wl-logo,.pl-stock,.pl-mini,.ocoin,.card-top .ava[style*="#fff"]{background:#0a0d0b!important;box-shadow:0 0 0 1px rgba(255,255,255,.14)}
-@media(min-width:1024px){.cf{max-width:none;margin:36px 22px 0;padding:30px 30px 96px;font-size:15px}.cf-cols{gap:32px}.cf-col{gap:12px}.cf-col b{font-size:13.5px;margin-bottom:6px}.cf-bar{font-size:13px;margin-top:32px}.cf-note{font-size:12.5px;max-width:980px}}
+@media(min-width:1024px){.cf{max-width:none;margin:36px 22px 0;padding:30px 0 104px;font-size:15px}.cf-cols{padding:0 4px}.cf-cols{gap:32px}.cf-col{gap:12px}.cf-col b{font-size:13.5px;margin-bottom:6px}.cf-bar{font-size:13px;margin-top:32px}.cf-note{font-size:13px;max-width:none}}
 @media(max-width:820px){.cf{padding:24px 18px calc(120px + env(safe-area-inset-bottom))}.cf-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 16px}}
 </style>
 <script id="cour-foot-js">
 (function(){
   var S=(window.__V8DATA__&&window.__V8DATA__.social)||{}, h=document.getElementById('cfSocial');
-  if(h){ if(S.x) h.innerHTML+='<a href="'+S.x+'" target="_blank" rel="noopener">X</a>'; if(S.discord) h.innerHTML+='<a href="'+S.discord+'" target="_blank" rel="noopener">Discord</a>'; }
+  var XI='<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-6.8 7.8L23 22h-6.1l-4.8-6.3L6.6 22H3.5l7.3-8.3L1 2h6.2l4.4 5.8L18.9 2Zm-1.1 18h1.7L6.3 3.9H4.5L17.8 20Z"/></svg>';
+  var DI='<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.5 0L8.7 3a19.6 19.6 0 0 0-4.9 1.5C.7 9.1-.2 13.6.3 18a19.8 19.8 0 0 0 6 3l1.3-2.1a12.8 12.8 0 0 1-2-1l.5-.4a14 14 0 0 0 11.8 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.7 19.7 0 0 0 6-3c.6-5.1-.8-9.6-3.5-13.6ZM8.1 15.3c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.1 1.1 2.1 2.4-.9 2.4-2.1 2.4Zm7.8 0c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.1 1.1 2.1 2.4-.9 2.4-2.1 2.4Z"/></svg>';
+  if(h){ if(S.x) h.innerHTML+='<a href="'+S.x+'" target="_blank" rel="noopener" aria-label="COUR on X">'+XI+'</a>'; if(S.discord) h.innerHTML+='<a href="'+S.discord+'" target="_blank" rel="noopener" aria-label="COUR on Discord">'+DI+'</a>'; }
+  document.addEventListener('click',function(e){ var l=e.target.closest&&e.target.closest('#courFoot [data-lg]'); if(l&&window.lgDoc){ e.preventDefault(); lgDoc(l.getAttribute('data-lg')); } });
   document.addEventListener('click',function(e){
     var a=e.target.closest&&e.target.closest('#courFoot a'); if(!a) return;
     if(a.hasAttribute('data-cfswap')&&window.openWModal){ e.preventDefault(); openWModal('swap'); return; }

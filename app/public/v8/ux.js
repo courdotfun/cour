@@ -440,3 +440,79 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();
+
+// ---------------------------------------------------------------------------------------------
+// Footer = the content container's width (same left/right edges as the page sections), a tab title
+// per view, and Oink's welcome bubble once per session (closable; hidden while the footer is in view).
+// ---------------------------------------------------------------------------------------------
+(function () {
+  function $(id) { return document.getElementById(id); }
+  // 1. footer aligned with #sections (symmetric at every width)
+  var fcss = document.createElement("style");
+  // one bottom gap = room for the floating bottom nav (no stacked paddings → no empty band)
+  fcss.textContent = "@media(min-width:1024px){#courFoot.cf{padding-bottom:18px!important}main{padding-bottom:112px!important}#stage{padding-bottom:0!important}}"
+    + "@media(max-width:1023px){#courFoot.cf.cf-out{margin:8px 16px 0!important;padding-bottom:calc(118px + env(safe-area-inset-bottom))!important}}";
+  document.head.appendChild(fcss);
+  function alignFoot() {
+    var f = $("courFoot"), sec = $("sections"), main = document.querySelector("main");
+    if (!f || !main) return;
+    // phones: the side panels (Live trades, Top movers) follow <main>; the footer goes after them
+    var panels = document.querySelectorAll(".news-panel, .side-panel"), last = panels.length ? panels[panels.length - 1] : null;
+    if (window.innerWidth < 1024 && last && last.offsetParent && last.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_PRECEDING) { last.parentNode.insertBefore(f, last.nextSibling); f.classList.add("cf-out"); }
+    else if (window.innerWidth >= 1024 && f.parentNode !== main) { main.appendChild(f); f.classList.remove("cf-out"); }
+    if (window.innerWidth < 1024 || !sec || !sec.offsetParent) { f.style.marginLeft = f.style.marginRight = ""; return; }
+    // shift by the real difference between the footer's and the sections' edges (main has padding)
+    var r = sec.getBoundingClientRect(), fr = f.getBoundingClientRect(), cs = getComputedStyle(f);
+    var ml = parseFloat(cs.marginLeft) || 0, mr = parseFloat(cs.marginRight) || 0;
+    f.style.marginLeft = Math.round(ml + (r.left - fr.left)) + "px";
+    f.style.marginRight = Math.round(mr + (fr.right - r.right)) + "px";
+  }
+  window.addEventListener("resize", alignFoot);
+  // 2. tab titles
+  var HOME = "COUR — Launch tokens paired with stocks & crypto on Elysium";
+  function setTitle(v) {
+    var t = window._tkTok, D = (window.__V8DATA__ || {}).docs;
+    var map = { home: HOME, profile: "Portfolio · COUR", create: "Launch a token · COUR", pools: "Pools · COUR", category: "Explore · COUR" };
+    if (v === "token" && t) document.title = (t.stock ? (t.name || t.tick) : (t.name || t.tick) + " ($" + t.tick + ")") + " · COUR";
+    else if (v === "docs" && D) document.title = D.title + " · COUR Docs";
+    else if (v === "user") document.title = "Trader · COUR";
+    else document.title = map[v] || HOME;
+  }
+  function wrapView() {
+    var sv = window.showView; if (!sv || sv.__title) return;
+    window.showView = function (v) { var r = sv.apply(this, arguments); try { setTitle(v); setTimeout(alignFoot, 50); } catch (e) {} return r; };
+    window.showView.__title = 1;
+  }
+  // 3. Oink welcome bubble: once per session, ✕ to close, out of the way of the footer
+  function oink() {
+    var wrap = document.querySelector(".mascot"), type = $("mascotType"), bubble = document.querySelector(".mascot-bubble");
+    if (!wrap || !type || !bubble) return;
+    var st = document.createElement("style");
+    st.textContent = ".mascot.cour-nobubble .mascot-bubble{opacity:0!important;pointer-events:none!important;visibility:hidden}.mascot-bubble .cour-x{position:absolute;top:4px;right:6px;border:0;background:none;color:inherit;font:700 13px/1 var(--sans);opacity:.55;cursor:pointer;padding:2px 4px}.mascot-bubble .cour-x:hover{opacity:1}";
+    document.head.appendChild(st);
+    var x = document.createElement("button"); x.type = "button"; x.className = "cour-x"; x.setAttribute("aria-label", "Close"); x.textContent = "✕";
+    x.onclick = function (e) { e.stopPropagation(); closed = true; try { sessionStorage.setItem("cour-oink-closed", "1"); } catch (er) {} apply(); };
+    bubble.appendChild(x);
+    var closed = false, footVisible = false;
+    try { closed = sessionStorage.getItem("cour-oink-closed") === "1"; } catch (e) {}
+    function greeted() { try { return sessionStorage.getItem("cour-oink-greeted") === "1"; } catch (e) { return false; } }
+    function apply() {
+      var isGreet = /^Hey, welcome to COUR/.test(type.textContent || "") || (type.textContent || "") === "";
+      var hide = closed || footVisible || (isGreet && greeted() && !wrap.__greetNow);
+      wrap.classList.toggle("cour-nobubble", !!hide);
+    }
+    // the greeting plays once per session; afterwards it stays hidden (other Oink lines still show)
+    new MutationObserver(function () {
+      var t = type.textContent || "";
+      if (/^Hey, welcome to COUR/.test(t) && !greeted()) { wrap.__greetNow = 1; if (/help you with\?$/.test(t)) { try { sessionStorage.setItem("cour-oink-greeted", "1"); } catch (e) {} setTimeout(function () { wrap.__greetNow = 0; apply(); }, 6000); } }
+      apply();
+    }).observe(type, { childList: true, characterData: true, subtree: true });
+    var f = $("courFoot");
+    if (f && "IntersectionObserver" in window) new IntersectionObserver(function (en) { footVisible = en[0].isIntersecting; apply(); }, { threshold: 0.05 }).observe(f);
+    apply();
+  }
+  function init() { alignFoot(); setTimeout(alignFoot, 400); setTimeout(alignFoot, 1500); wrapView(); oink(); var v = (document.querySelector(".view.active") || {}).id; if (v) setTitle(v); }
+  if (document.readyState === "complete") setTimeout(init, 0); else window.addEventListener("load", function () { setTimeout(init, 0); });
+  // openToken switches view without showView in some paths: retitle on token open too
+  document.addEventListener("click", function () { setTimeout(function () { var v = (document.querySelector(".view.active") || {}).id; if (v) setTitle(v); }, 120); }, true);
+})();

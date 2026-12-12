@@ -9,6 +9,8 @@ import type { Hex } from "viem";
 import { nativeUsd } from "@/lib/server/nativePrice";
 import { DEFAULT_CHAIN_ID, VISIBLE_CHAIN_IDS, launchablePairAssets, getChain, pairAssets } from "@/lib/chains/registry";
 import { v8TokenDetail } from "@/lib/server/v8token";
+import { DOCS2, DOCS2_BY_SLUG } from "@/lib/docs/v2";
+import { renderMd, mdForAi } from "@/lib/docs/render";
 
 // Serves design/cour-v8.html (copied verbatim by scripts/extract-v8-doc.mjs → /v8/doc.html)
 // with REAL data injected as window.__V8DATA__ before any v8 script runs. Page paths are
@@ -146,7 +148,22 @@ export async function GET(req: NextRequest) {
   const tm = /^\/token\/(0x[0-9a-fA-F]{40})$/.exec(path);
   const [P, token] = await Promise.all([getPublic(req.nextUrl.origin), tm ? v8TokenDetail(tm[1].toLowerCase()).catch(() => null) : Promise.resolve(null)]);
   const html = P.html, tokens = P.tokens;
-  const data = { ...P.data, token, at: Date.now() };
+  // docs live inside the app shell (owner 12 Dec): /docs/<slug> → the docs view, content rendered here
+  const dm = /^\/docs(?:\/([a-z0-9-]+))?$/.exec(path);
+  let docs: Record<string, unknown> | null = null;
+  if (dm) {
+    const LEGACY: Record<string, string> = { "how-cour-works": "overview", "holder-rewards": "fee-modes", elysium: "getting-on-elysium", "robinhood-chain": "overview", keeper: "overview" };
+    const slug = DOCS2_BY_SLUG[dm[1] ?? "overview"] ? (dm[1] ?? "overview") : LEGACY[dm[1] ?? ""] ?? "overview";
+    const doc = DOCS2_BY_SLUG[slug], r = renderMd(doc.md), i = DOCS2.indexOf(doc);
+    docs = {
+      slug, title: doc.title, group: doc.group, desc: doc.desc, html: r.html, toc: r.toc, md: mdForAi(doc.title, doc.md),
+      nav: DOCS2.map((x) => ({ slug: x.slug, title: x.title, group: x.group })),
+      prev: DOCS2[i - 1] ? { slug: DOCS2[i - 1].slug, title: DOCS2[i - 1].title } : null,
+      next: DOCS2[i + 1] ? { slug: DOCS2[i + 1].slug, title: DOCS2[i + 1].title } : null,
+      index: DOCS2.map((x) => { const rr = renderMd(x.md); return { s: x.slug, t: x.title, d: x.desc, h: rr.toc.map((h) => [h.id, h.title]), x: rr.text.slice(0, 3000) }; }),
+    };
+  }
+  const data = { ...P.data, token, docs, at: Date.now() };
   const hash = initHash(path, tokens);
   // JSON inside <script>: escape "<" so no value can close the tag.
   const inject =

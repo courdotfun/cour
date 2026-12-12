@@ -1,0 +1,298 @@
+/* COUR docs INSIDE the v9 app (owner 12 Dec): /docs/<slug> renders as a v9 view — same header,
+ * bottom nav, footer, Oink, theme toggle, fonts (var(--sans)/var(--mono)) and colours (v9 CSS
+ * variables only). Components reuse v9 classes: .tk-card panels, .wl-tab chips, .wl-mini buttons.
+ * Diagrams follow the v9 token chart: dashed grid, up #4ade80 / down #f87171, gradient wash, pulsing
+ * dot, numbers in var(--mono). Content arrives server-rendered in __V8DATA__.docs (lib/docs/v2.ts).
+ * Contract parameters: supply 1e9 · $4,000 → $60,000 (×15) · vT0 1,071,428,571.43 · vTStop
+ * 276,641,667.59 · fee 1–10 % split 80/20 · anti-snipe 99 % × ((5−t)/5)^6 · LP NFT → 0x…dEaD */
+(function () {
+  "use strict";
+  var D = (window.__V8DATA__ || {}).docs;
+  if (!D) return;
+  var UP = "#4ade80", DN = "#f87171", GRID = "rgba(255,255,255,.06)";
+  var SUPPLY = 1e9, START = 4000, VT0 = 1071428571.43, VTSTOP = 276641667.59, VS0 = (START / SUPPLY) * VT0, K = VS0 * VT0;
+  var HYPE = 0;
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return [].slice.call((r || document).querySelectorAll(s)); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function fmt$(v) { return v >= 1e6 ? "$" + (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? "$" + (v / 1e3).toFixed(v >= 1e4 ? 1 : 2) + "K" : "$" + v.toFixed(v < 10 ? 2 : 0); }
+  function sub(p) { if (!(p > 0)) return "0"; if (p >= 0.01) return p.toFixed(4); var z = Math.max(0, -Math.floor(Math.log10(p)) - 1), S = "₀₁₂₃₄₅₆₇₈₉"; return "0.0" + String(z).split("").map(function (c) { return S[+c]; }).join("") + Math.round(p * Math.pow(10, z + 4)); }
+
+  // ── styles: only v9 variables; cartoon theme gets v9's thick ink borders + drop shadows ──
+  var css = document.createElement("style");
+  css.textContent = [
+    "#docs .dv{display:grid;grid-template-columns:250px minmax(0,1fr) 220px;gap:22px;align-items:start}",
+    "#docs .dv-side,#docs .dv-toc{position:sticky;top:84px;max-height:calc(100vh - 110px);overflow:auto}",
+    "#docs .dv-side h6,#docs .dv-toc h6{margin:14px 0 6px;font:700 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}",
+    "#docs .dv-side h6:first-child,#docs .dv-toc h6:first-child{margin-top:0}",
+    "#docs .dv-side a{display:block;padding:7px 10px;border-radius:12px;color:var(--muted);font:500 14px var(--sans);text-decoration:none}",
+    "#docs .dv-side a:hover{color:var(--text);background:var(--surface-2)}",
+    "#docs .dv-side a.on{color:var(--text);background:var(--surface-2);box-shadow:inset 3px 0 0 var(--lime)}",
+    "#docs .dv-toc a{display:block;padding:4px 0 4px 10px;border-left:2px solid var(--border);color:var(--muted);font:500 13px var(--sans);text-decoration:none}",
+    "#docs .dv-toc a.on{color:var(--text);border-left-color:var(--lime)}",
+    "#docs .dv-main{min-width:0}",
+    "#docs .dv-crumb{font:700 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--lime)}",
+    "body.theme-light #docs .dv-crumb,body.theme-light #docs .dv-body a{color:var(--muted)}body.theme-light #docs .dv-body a{text-decoration:underline}",
+    "#docs .dv-main h1{font:700 40px/1.1 var(--sans);letter-spacing:-.02em;margin:6px 0 8px;color:var(--text)}",
+    "#docs .dv-lead{font:400 17px/1.55 var(--sans);color:var(--muted);margin:0 0 18px}",
+    "#docs .dv-body{font:400 15.5px/1.7 var(--sans);color:var(--text)}",
+    "#docs .dv-body h2{font:700 22px/1.25 var(--sans);letter-spacing:-.01em;margin:32px 0 10px;color:var(--text)}",
+    "#docs .dv-body h3{font:600 17px var(--sans);margin:22px 0 8px}",
+    "#docs .dv-body .anchor{display:none}",
+    "#docs .dv-body p{margin:0 0 12px;color:var(--text);opacity:.92}",
+    "#docs .dv-body ul,#docs .dv-body ol{margin:0 0 14px;padding-left:22px}#docs .dv-body li{margin:4px 0}",
+    "#docs .dv-body a{color:var(--lime)}",
+    "#docs .dv-body code{font:500 .86em var(--mono);background:var(--surface-2);border-radius:8px;padding:1px 6px;word-break:break-word}",
+    "#docs .dv-body .code{position:relative;margin:14px 0}#docs .dv-body .code pre{margin:0;background:var(--surface-2);border:1px solid var(--border);border-radius:16px;padding:14px;overflow:auto;font:13px/1.55 var(--mono)}",
+    "#docs .dv-body .code pre code{background:none;padding:0}#docs .copy-code{position:absolute;top:8px;right:8px}",
+    "#docs .dv-body .tbl{overflow-x:auto;margin:14px 0;border:1px solid var(--border);border-radius:16px}",
+    "#docs .dv-body table{width:100%;border-collapse:collapse;font-size:14px}#docs .dv-body th,#docs .dv-body td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);vertical-align:top}",
+    "#docs .dv-body th{font:700 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--surface-2)}#docs .dv-body tr:last-child td{border-bottom:0}",
+    "#docs .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0 22px}",
+    "#docs .metric{background:var(--surface-2);border:1px solid var(--border);border-radius:18px;padding:14px 16px}",
+    "#docs .metric b{display:block;font:700 26px/1.1 var(--sans);letter-spacing:-.02em;color:var(--text)}#docs .metric span{display:block;margin-top:6px;font:500 13px var(--sans);color:var(--muted)}",
+    "#docs .widget{margin:20px 0}#docs .widget h4{margin:0 0 2px;font:700 16px var(--sans)}#docs .widget .wsub{color:var(--muted);font:400 13px var(--sans);margin-bottom:10px}",
+    "#docs .widget svg{display:block;width:100%;height:auto;overflow:visible}#docs .wrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}",
+    "#docs .wrow label{font:500 13px var(--sans);color:var(--muted)}#docs .wrow input[type=range]{flex:1;min-width:160px;accent-color:var(--lime)}",
+    "#docs .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:10px}",
+    "#docs .kv div{background:var(--surface-2);border-radius:14px;padding:10px 12px}#docs .kv b{display:block;font:700 18px var(--mono)}#docs .kv span{font:500 12px var(--sans);color:var(--muted)}",
+    "#docs .dv-tools{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}",
+    "#docs .dv-search{position:relative;flex:1;min-width:180px}",
+    "#docs .dv-search input{width:100%;background:var(--surface-2);border:1px solid var(--border-strong);color:var(--text);border-radius:14px;padding:10px 12px;font:500 14px var(--sans);outline:none}",
+    "body.theme-cartoon #docs .dv-search input{border:2.5px solid var(--ink);border-radius:16px;box-shadow:0 3px 0 var(--ink)}",
+    "body.theme-cartoon #docs .dv-search input:focus{border-color:var(--lime);box-shadow:0 3px 0 var(--lime)}",
+    "#docs .dv-res{position:absolute;top:calc(100% + 8px);left:0;right:0;z-index:30;display:none;max-height:60vh;overflow:auto}",
+    "#docs .dv-res.on{display:block}#docs .dv-res a{display:block;padding:10px 12px;border-radius:12px;color:var(--text);text-decoration:none;font:600 14px var(--sans)}",
+    "#docs .dv-res a small{display:block;color:var(--muted);font-weight:400}#docs .dv-res a:hover,#docs .dv-res a.hl{background:var(--surface-2)}",
+    "#docs .dv-ai{position:relative}#docs .dv-ai-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:30;display:none;min-width:220px}",
+    "#docs .dv-ai-menu.on{display:block}#docs .dv-ai-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--text);padding:9px 10px;border-radius:10px;font:500 14px var(--sans);cursor:pointer}",
+    "#docs .dv-ai-menu button:hover{background:var(--surface-2)}",
+    "#docs .dv-pn{display:flex;gap:12px;margin-top:22px}#docs .dv-pn a{flex:1;text-decoration:none;color:var(--text);font:600 15px var(--sans)}#docs .dv-pn a small{display:block;color:var(--muted);font:500 12px var(--sans)}#docs .dv-pn a.nx{text-align:right}",
+    "#docs .dv-menu,#docs .dv-tocm{display:none}",
+    "#docs .dv-note{margin-top:18px;font:400 12.5px/1.5 var(--sans);color:var(--muted)}",
+    "@media(max-width:1180px){#docs .dv{grid-template-columns:230px minmax(0,1fr)}#docs .dv-toc{display:none}#docs .dv-tocm{display:block}}",
+    "@media(max-width:820px){#docs .dv{grid-template-columns:1fr}#docs .dv-menu{display:inline-flex}",
+    " #docs .dv-side{position:fixed;top:0;left:0;bottom:0;z-index:200;width:84vw;max-width:330px;max-height:none;border-radius:0 24px 24px 0!important;transform:translateX(-105%);transition:transform .2s}",
+    " #docs .dv-side.open{transform:none}#docs .dv-scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:190;display:none}#docs .dv-scrim.on{display:block}",
+    " #docs .dv-main h1{font-size:30px}#docs .dv-lead{font-size:16px}}",
+    "#docs .dv-tocm summary{cursor:pointer;font:600 14px var(--sans);list-style:none}#docs .dv-tocm a{display:block;padding:6px 0;color:var(--muted);text-decoration:none;font:500 14px var(--sans)}",
+  ].join("\n");
+  document.head.appendChild(css);
+
+  function build() {
+    var main = document.querySelector("main"); if (!main) return;
+    var foot = document.getElementById("courFoot");
+    var sec = document.createElement("section"); sec.className = "view"; sec.id = "docs";
+    var groups = ["For everyone", "For builders", "Legal"];
+    var side = groups.map(function (g) { return "<h6>" + g + "</h6>" + D.nav.filter(function (x) { return x.group === g; }).map(function (x) { return '<a href="/docs/' + x.slug + '"' + (x.slug === D.slug ? ' class="on" aria-current="page"' : "") + ">" + esc(x.title) + "</a>"; }).join(""); }).join("");
+    var toc = (D.toc || []).map(function (t) { return '<a href="#' + t.id + '" data-toc="' + t.id + '">' + esc(t.title) + "</a>"; }).join("");
+    sec.innerHTML =
+      '<div class="dv-scrim" data-scrim></div><div class="dv">'
+      + '<nav class="dv-side tk-card" aria-label="Docs">' + side + "</nav>"
+      + '<div class="dv-main">'
+      + '<div class="dv-tools"><button type="button" class="wl-mini dv-menu" data-menu aria-label="Docs menu">☰ Docs</button>'
+      + '<div class="dv-search"><input type="search" placeholder="Search docs…" aria-label="Search docs" autocomplete="off" data-search><div class="dv-res tk-card" data-res></div></div>'
+      + '<div class="dv-ai"><button type="button" class="wl-mini" data-ai>Copy for AI ▾</button><div class="dv-ai-menu tk-card" data-ai-menu>'
+      + '<button type="button" data-copy="page">Copy this page (Markdown)</button><button type="button" data-copy="all">Copy all docs (Markdown)</button><button type="button" data-llms>Open /llms.txt</button></div></div></div>'
+      + '<div class="tk-card"><div class="dv-crumb">' + esc(D.group) + "</div><h1>" + esc(D.title) + '</h1><p class="dv-lead">' + esc(D.desc) + "</p>"
+      + ((D.toc || []).length > 1 ? '<details class="dv-tocm tk-card" style="margin:0 0 16px;padding:12px 14px"><summary>On this page ▾</summary>' + toc + "</details>" : "")
+      + '<div class="dv-body">' + D.html + "</div></div>"
+      + '<div class="dv-pn">' + (D.prev ? '<a class="tk-card" href="/docs/' + D.prev.slug + '"><small>Previous</small>' + esc(D.prev.title) + "</a>" : "<span style='flex:1'></span>") + (D.next ? '<a class="tk-card nx" href="/docs/' + D.next.slug + '"><small>Next</small>' + esc(D.next.title) + "</a>" : "") + "</div>"
+      + '<p class="dv-note">Trading tokens is risky and you can lose what you put in. Stock tokens are not shares: price exposure only, no ownership, dividends or voting rights. Nothing here is financial advice.</p>'
+      + "</div>"
+      + '<aside class="dv-toc tk-card">' + ((D.toc || []).length ? "<h6>On this page</h6>" + toc : "") + "</aside></div>";
+    if (foot && foot.parentNode === main) main.insertBefore(sec, foot); else main.appendChild(sec);
+    // v9 copy buttons use .wl-mini
+    $$(".copy-code", sec).forEach(function (b) { b.className = "wl-mini copy-code"; });
+    wire(sec);
+    $$(".widget[data-widget]", sec).forEach(function (w) { w.classList.add("tk-card"); var f = W[w.dataset.widget]; if (f) try { f(w); } catch (e) { w.textContent = ""; } });
+    // become the active v9 view; leaving it returns the URL to the app root (no stale /docs path)
+    if (window.showView) window.showView("docs");
+    var orig = window.showView;
+    if (orig && !orig.__docs) {
+      window.showView = function (v) { if (v !== "docs" && /^\/docs/.test(location.pathname)) history.replaceState(null, "", "/" + location.hash); return orig.apply(this, arguments); };
+      window.showView.__docs = 1;
+    }
+    var hash = decodeURIComponent((location.hash || "").replace(/^#\/?docs\/?/, "").replace(/^#/, ""));
+    if (hash && document.getElementById(hash)) setTimeout(function () { document.getElementById(hash).scrollIntoView(); }, 60);
+    document.title = D.title + " · COUR docs";
+  }
+
+  function toast(t) { if (window.okTx && window.okTx.ok) window.okTx.ok(t, ""); }
+  function copy(text) { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast("Copied"); }, function () { var ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); toast("Copied"); } catch (e) {} ta.remove(); }); }
+
+  function wire(sec) {
+    var side = $(".dv-side", sec), scrim = $("[data-scrim]", sec);
+    var drawer = function (on) { side.classList.toggle("open", on); scrim.classList.toggle("on", on); };
+    $("[data-menu]", sec).onclick = function () { drawer(!side.classList.contains("open")); };
+    scrim.onclick = function () { drawer(false); };
+    // scroll-spy
+    var heads = $$(".dv-body h2[id]", sec), links = $$(".dv-toc a[data-toc]", sec);
+    var spy = function () { var cur = heads.length ? heads[0].id : null; heads.forEach(function (h) { if (h.getBoundingClientRect().top < 140) cur = h.id; }); links.forEach(function (a) { a.classList.toggle("on", a.dataset.toc === cur); }); };
+    if (heads.length) { window.addEventListener("scroll", spy, { passive: true }); spy(); }
+    $$(".dv-toc a, .dv-tocm a", sec).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); var t = document.getElementById(a.getAttribute("href").slice(1)); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 90, behavior: "smooth" }); var d = a.closest("details"); if (d) d.open = false; }; });
+    // search
+    var si = $("[data-search]", sec), sr = $("[data-res]", sec), hl = -1;
+    var find = function (q) {
+      q = q.trim().toLowerCase(); if (q.length < 2) return [];
+      var out = [];
+      (D.index || []).forEach(function (p) { var sc = 0, at = null; if (p.t.toLowerCase().indexOf(q) >= 0) sc += 10; if (p.d.toLowerCase().indexOf(q) >= 0) sc += 4; p.h.forEach(function (h) { if (h[1].toLowerCase().indexOf(q) >= 0) { sc += 6; at = at || h; } }); var i = p.x.toLowerCase().indexOf(q); if (i >= 0) sc += 2; if (sc) out.push({ p: p, sc: sc, at: at, snip: i >= 0 ? p.x.slice(Math.max(0, i - 50), i + 90) : p.d }); });
+      return out.sort(function (a, b) { return b.sc - a.sc; }).slice(0, 8);
+    };
+    si.oninput = function () {
+      var rs = find(si.value); hl = -1; sr.innerHTML = "";
+      if (!rs.length) { sr.classList.toggle("on", si.value.trim().length >= 2); if (si.value.trim().length >= 2) sr.innerHTML = "<a><small>No results</small></a>"; return; }
+      rs.forEach(function (r) { var a = document.createElement("a"); a.href = "/docs/" + r.p.s + (r.at ? "#" + r.at[0] : ""); a.textContent = r.p.t + (r.at ? " › " + r.at[1] : ""); var s = document.createElement("small"); s.textContent = "…" + r.snip + "…"; a.appendChild(s); sr.appendChild(a); });
+      sr.classList.add("on");
+    };
+    si.onkeydown = function (e) { var as = $$("a", sr); if (!as.length) return; if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); hl = (hl + (e.key === "ArrowDown" ? 1 : -1) + as.length) % as.length; as.forEach(function (a, i) { a.classList.toggle("hl", i === hl); }); } if (e.key === "Enter") { var t = as[Math.max(0, hl)]; if (t && t.href) location.href = t.href; } if (e.key === "Escape") sr.classList.remove("on"); };
+    document.addEventListener("click", function (e) { if (!e.target.closest(".dv-search")) sr.classList.remove("on"); if (!e.target.closest(".dv-ai")) $("[data-ai-menu]", sec).classList.remove("on"); });
+    // Copy for AI
+    $("[data-ai]", sec).onclick = function (e) { e.stopPropagation(); $("[data-ai-menu]", sec).classList.toggle("on"); };
+    $$("[data-copy]", sec).forEach(function (b) { b.onclick = function () { $("[data-ai-menu]", sec).classList.remove("on"); if (b.dataset.copy === "page") return copy(D.md); fetch("/llms.txt").then(function (r) { return r.text(); }).then(copy); }; });
+    $("[data-llms]", sec).onclick = function () { window.open("/llms.txt", "_blank", "noopener"); };
+    $$(".copy-code", sec).forEach(function (b) { b.onclick = function () { copy(b.parentNode.querySelector("code").textContent); }; });
+  }
+
+  // ── v9-style charts ───────────────────────────────────────────────
+  var NS = "http://www.w3.org/2000/svg";
+  function el(tag, a, p) { var e = document.createElementNS(NS, tag); for (var k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; }
+  function cssv(v) { return getComputedStyle(document.body).getPropertyValue(v).trim(); }
+  function axisText(svg, x, y, txt, anchor) { var t = el("text", { x: x, y: y, "text-anchor": anchor || "end", "font-size": 10.5, fill: cssv("--muted"), style: "font-family:var(--mono)" }, svg); t.textContent = txt; return t; }
+  function grid(svg, x1, x2, y) { el("line", { x1: x1, x2: x2, y1: y, y2: y, stroke: GRID, "stroke-dasharray": "2 5" }, svg); }
+  function pulse(svg, color) { // v9 live dot: two expanding rings + core
+    var g = el("g", {}, svg);
+    [0, 0.8].forEach(function (b) { var c = el("circle", { r: 4, fill: "none", stroke: color, "stroke-width": 2 }, g); el("animate", { attributeName: "r", values: "4;17", dur: "1.6s", begin: b + "s", repeatCount: "indefinite" }, c); el("animate", { attributeName: "opacity", values: ".75;0", dur: "1.6s", begin: b + "s", repeatCount: "indefinite" }, c); });
+    var core = el("circle", { r: 4.5, fill: color }, g); el("animate", { attributeName: "r", values: "4.5;6;4.5", dur: "1.6s", repeatCount: "indefinite" }, core);
+    return g;
+  }
+  function head(w, t, s) { w.innerHTML = "<h4></h4><div class='wsub'></div>"; w.firstChild.textContent = t; w.children[1].textContent = s; }
+  function kvs(host, rows) { host.innerHTML = ""; rows.forEach(function (a) { var x = document.createElement("div"); x.innerHTML = "<b></b><span></span>"; x.firstChild.textContent = a[0]; x.lastChild.textContent = a[1]; host.appendChild(x); }); }
+
+  function curve(w) {
+    head(w, "Bonding curve — every COUR token", "Drag to move along the curve. USD at the pair asset's launch price.");
+    var Wd = Math.max(300, Math.min(760, w.clientWidth - 36 || 640)), H = Wd < 480 ? 220 : 250, P = { l: 52, r: 12, t: 16, b: 28 }, maxS = VT0 - VTSTOP;
+    var svg = el("svg", { viewBox: "0 0 " + Wd + " " + H, role: "img", "aria-label": "Bonding curve" }, w);
+    var X = function (s) { return P.l + (s / maxS) * (Wd - P.l - P.r); };
+    var mc = function (s) { var vT = VT0 - s; return (K / vT / vT) * SUPPLY; };
+    var Y = function (v) { return H - P.b - (v / 64000) * (H - P.t - P.b); };
+    [0, 15000, 30000, 45000, 60000].forEach(function (v) { grid(svg, P.l, Wd - P.r, Y(v)); axisText(svg, P.l - 8, Y(v) + 4, fmt$(v)); });
+    (Wd < 480 ? [0, 40, 79.5] : [0, 20, 40, 60, 79.5]).forEach(function (pc) { axisText(svg, X(SUPPLY * pc / 100), H - 8, pc + "%", "middle"); });
+    var gid = "dg" + Math.floor(Math.random() * 1e6), defs = el("defs", {}, svg), lg = el("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+    el("stop", { offset: "0", "stop-color": UP, "stop-opacity": ".30" }, lg); el("stop", { offset: "1", "stop-color": UP, "stop-opacity": ".02" }, lg);
+    var d = "", pts = []; for (var i = 0; i <= 120; i++) { var s = (maxS * i) / 120; pts.push([X(s), Y(mc(s))]); }
+    d = "M" + pts.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" L");
+    el("path", { d: d + " L" + X(maxS) + "," + Y(0) + " L" + X(0) + "," + Y(0) + "Z", fill: "url(#" + gid + ")" }, svg);
+    el("path", { d: d, fill: "none", stroke: UP, "stroke-width": 2.4, "stroke-linecap": "round" }, svg);
+    el("line", { x1: X(maxS), x2: X(maxS), y1: P.t, y2: H - P.b, stroke: cssv("--muted"), "stroke-dasharray": "4 5" }, svg);
+    axisText(svg, X(maxS) - 6, P.t + 10, "Graduation · $60K", "end");
+    var guide = el("line", { stroke: UP, "stroke-opacity": ".5", "stroke-dasharray": "3 4" }, svg), dot = pulse(svg, UP);
+    var tag = el("g", {}, svg), tr = el("rect", { rx: 4, height: 18, fill: UP }, tag), tt = el("text", { "font-size": 11, fill: "#06100a", style: "font-family:var(--mono);font-weight:700" }, tag);
+    var row = document.createElement("div"); row.className = "wrow"; row.innerHTML = "<label>Supply sold</label><input type='range' min='0' max='1000' value='300' aria-label='Supply sold'>"; w.appendChild(row);
+    var kv = document.createElement("div"); kv.className = "kv"; w.appendChild(kv);
+    function upd() {
+      var s = maxS * (+row.lastChild.value / 1000), vT = VT0 - s, vS = K / vT, m = (vS / vT) * SUPPLY, paid = vS - VS0, x = X(s), y = Y(m);
+      dot.setAttribute("transform", "translate(" + x + "," + y + ")"); guide.setAttribute("x1", x); guide.setAttribute("x2", x); guide.setAttribute("y1", y); guide.setAttribute("y2", H - P.b);
+      tt.textContent = fmt$(m); var tw = tt.textContent.length * 7 + 10; tr.setAttribute("width", tw); tr.setAttribute("x", Math.min(Wd - P.r - tw, x + 10)); tr.setAttribute("y", y - 24); tt.setAttribute("x", Math.min(Wd - P.r - tw, x + 10) + 5); tt.setAttribute("y", y - 11);
+      kvs(kv, [[((s / SUPPLY) * 100).toFixed(1) + "%", "of supply sold"], [fmt$(m), "market cap"], ["$" + sub(m / SUPPLY), "price per token"], [fmt$(paid) + (HYPE ? " ≈ " + (paid / HYPE).toFixed(0) + " HYPE" : ""), "pair value paid in"]]);
+    }
+    row.lastChild.oninput = upd; upd(); w._upd = upd;
+  }
+
+  function fees(w) {
+    head(w, "Fee calculator", "Pick a creator fee and a trade size. Same rule on the curve and, after graduation, on the Uniswap v4 pool.");
+    var st = { fee: 3, amt: 100, grad: false };
+    var chips = document.createElement("div"); chips.className = "wrow"; w.appendChild(chips);
+    for (var f = 1; f <= 10; f++) (function (f) { var c = document.createElement("button"); c.type = "button"; c.className = "wl-tab"; c.textContent = f + "%"; c.onclick = function () { st.fee = f; draw(); }; chips.appendChild(c); })(f);
+    var r2 = document.createElement("div"); r2.className = "wrow";
+    r2.innerHTML = "<label>Trade size $</label><span class='dv-search' style='flex:0 0 120px;min-width:0'><input type='text' inputmode='decimal' value='100' aria-label='Trade size'></span><span style='flex:1'></span><button type='button' class='wl-tab' data-ph='0'>Before graduation</button><button type='button' class='wl-tab' data-ph='1'>After graduation</button>";
+    w.appendChild(r2);
+    r2.querySelector("input").oninput = function () { st.amt = Math.max(0, +String(this.value).replace(",", ".") || 0); draw(); };
+    $$("[data-ph]", r2).forEach(function (b) { b.onclick = function () { st.grad = b.dataset.ph === "1"; draw(); }; });
+    var Wd = Math.max(300, Math.min(760, w.clientWidth - 36 || 640)), H = 70, svg = el("svg", { viewBox: "0 0 " + Wd + " " + H }, w);
+    var kv = document.createElement("div"); kv.className = "kv"; w.appendChild(kv);
+    var note = document.createElement("div"); note.className = "wsub"; note.style.marginTop = "10px"; w.appendChild(note);
+    function draw() {
+      $$(".wl-tab", chips).forEach(function (c, i) { c.classList.toggle("on", i + 1 === st.fee); });
+      $$("[data-ph]", r2).forEach(function (b) { b.classList.toggle("on", (b.dataset.ph === "1") === st.grad); });
+      var fee = st.amt * st.fee / 100, cr = fee * 0.8, pr = fee - cr;
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      // the fee, to scale: 80 % creator side · 20 % protocol
+      var x0 = 0, x1 = Wd * 0.8;
+      el("rect", { x: x0, y: 18, width: x1 - 2, height: 22, rx: 6, fill: UP, "fill-opacity": ".85" }, svg);
+      el("rect", { x: x1, y: 18, width: Wd - x1, height: 22, rx: 6, fill: cssv("--muted"), "fill-opacity": ".55" }, svg);
+      axisText(svg, 6, 12, "creator side 80 %  ·  $" + cr.toFixed(2), "start"); axisText(svg, Wd - 4, 12, "protocol 20 %  ·  $" + pr.toFixed(2), "end");
+      axisText(svg, 6, 60, "of a $" + fee.toFixed(2) + " fee (" + st.fee + "% of $" + st.amt.toFixed(2) + ")", "start");
+      kvs(kv, [["$" + fee.toFixed(2), "total fee (" + st.fee + "%)"], ["$" + cr.toFixed(2), "creator side · 80 %"], ["$" + pr.toFixed(2), "COUR protocol · 20 %"], ["$" + (st.amt - fee).toFixed(2), "goes into the trade"]]);
+      note.textContent = st.grad ? "After graduation the COUR hook takes the fee on every Uniswap v4 swap (buy: from the amount in · sell: from the amount out). The pool's own LP fee is 0." : "On the curve the fee is taken from the pair amount you pay (buy) or receive (sell). In the first 5 seconds after launch an anti-snipe tax is added on buys.";
+    }
+    draw();
+  }
+
+  function modes(w) {
+    head(w, "Where the fee goes — 4 fee modes", "Every fee lands in the FeeVault: 20 % is the protocol's, the creator picks at launch where the other 80 % goes.");
+    var M = [["Creator", "Fee recipient", "The fee recipient claims it (FeeVault.claim)."], ["Holders", "All holders", "Shared by every eligible holder, pro rata; each claims (claimHolder)."], ["Buyback", "Buyback → recipient", "A budget the fee recipient spends on buying the token (executeBuyback, ≥ $50); tokens go to the recipient."], ["Buyback & burn", "Buyback → 0x…dEaD", "Same buyback; bought tokens are sent to 0x…dEaD."]];
+    var cur = 0, row = document.createElement("div"); row.className = "wrow"; w.appendChild(row);
+    M.forEach(function (m, i) { var c = document.createElement("button"); c.type = "button"; c.className = "wl-tab"; c.textContent = m[0]; c.onclick = function () { cur = i; draw(); }; row.appendChild(c); });
+    var Wd = 640, H = 190, svg = el("svg", { viewBox: "0 0 " + Wd + " " + H, role: "img", "aria-label": "Fee flow" }, w);
+    var txt = document.createElement("div"); txt.className = "wsub"; txt.style.marginTop = "6px"; w.appendChild(txt);
+    function box(x, y, bw, bh, label, strong) {
+      el("rect", { x: x, y: y, width: bw, height: bh, rx: 14, fill: cssv("--surface-2"), stroke: strong ? UP : cssv("--border-strong") || "rgba(255,255,255,.18)", "stroke-width": strong ? 2 : 1 }, svg);
+      var t = el("text", { x: x + bw / 2, y: y + bh / 2 + 5, "text-anchor": "middle", "font-size": 13.5, "font-weight": 600, fill: cssv("--text"), style: "font-family:var(--sans)" }, svg); t.textContent = label;
+    }
+    function flow(x1, y1, x2, y2, label) {
+      var p = el("path", { d: "M" + x1 + "," + y1 + " C" + (x1 + 50) + "," + y1 + " " + (x2 - 50) + "," + y2 + " " + x2 + "," + y2, stroke: UP, "stroke-width": 2, fill: "none", "stroke-dasharray": "6 6" }, svg);
+      el("animate", { attributeName: "stroke-dashoffset", values: "24;0", dur: "1s", repeatCount: "indefinite" }, p);
+      if (label) axisText(svg, (x1 + x2) / 2, (y1 + y2) / 2 - 8, label, "middle");
+    }
+    function draw() {
+      $$(".wl-tab", row).forEach(function (c, i) { c.classList.toggle("on", i === cur); });
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      var narrow = (w.clientWidth || 640) < 560;
+      if (narrow) { // stacked: fee → vault → (protocol | creator side)
+        svg.setAttribute("viewBox", "0 0 320 300");
+        box(90, 6, 140, 42, "Trade fee"); flow(160, 48, 160, 92, ""); box(90, 92, 140, 42, "FeeVault", true);
+        flow(130, 134, 70, 200, "20 %"); flow(190, 134, 250, 200, "80 %");
+        box(4, 200, 148, 54, "COUR protocol"); box(168, 200, 148, 54, M[cur][1], true);
+      } else {
+        svg.setAttribute("viewBox", "0 0 640 190");
+        box(6, 74, 120, 42, "Trade fee"); flow(126, 95, 196, 95, ""); box(196, 74, 120, 42, "FeeVault", true);
+        flow(316, 88, 420, 38, "20 %"); box(420, 16, 214, 42, "COUR protocol treasury");
+        flow(316, 102, 420, 152, "80 %"); box(420, 131, 214, 42, M[cur][1], true);
+      }
+      txt.textContent = M[cur][2];
+    }
+    draw();
+  }
+
+  function timeline(w) {
+    head(w, "Life of a token", "From launch to a permanent Uniswap v4 pool.");
+    var S = [["Launch", "1B supply minted to the curve · launch fee 0"], ["Anti-snipe", "first 5 s: buy tax 99 % → 0"], ["Bonding curve", "$4K → $60K market cap"], ["Graduation", "79.5 % of supply sold"], ["Uniswap v4 pool", "full range · COUR hook fee"], ["LP NFT → 0x…dEaD", "liquidity can never be removed"]];
+    var g = document.createElement("div"); g.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px";
+    S.forEach(function (s, i) {
+      var d = document.createElement("div"); d.style.cssText = "position:relative;background:var(--surface-2);border-radius:16px;padding:12px 12px 12px 44px";
+      d.innerHTML = "<span style='position:absolute;left:12px;top:12px;width:22px;height:22px;border-radius:50%;background:" + (i === 3 ? UP : "var(--lime)") + ";color:var(--bg);font:700 12px/22px var(--mono);text-align:center'></span><b style='display:block;font:600 14px var(--sans)'></b><span style='font:400 12.5px var(--sans);color:var(--muted)'></span>";
+      d.children[0].textContent = String(i + 1); d.children[1].textContent = s[0]; d.children[2].textContent = s[1]; g.appendChild(d);
+    });
+    w.appendChild(g);
+  }
+
+  function snipe(w) {
+    head(w, "Anti-snipe tax", "Tax on buys in the first 5 seconds: 99 % × ((5 − t) / 5)⁶.");
+    var Wd = Math.max(300, Math.min(760, w.clientWidth - 36 || 640)), H = 200, P = { l: 46, r: 14, t: 12, b: 26 }, svg = el("svg", { viewBox: "0 0 " + Wd + " " + H }, w);
+    var X = function (t) { return P.l + (t / 5) * (Wd - P.l - P.r); }, Y = function (v) { return H - P.b - (v / 100) * (H - P.t - P.b); };
+    var tax = function (t) { return t >= 5 ? 0 : 99 * Math.pow((5 - t) / 5, 6); };
+    [0, 25, 50, 75, 100].forEach(function (v) { grid(svg, P.l, Wd - P.r, Y(v)); axisText(svg, P.l - 8, Y(v) + 4, v + "%"); });
+    for (var s = 0; s <= 5; s++) axisText(svg, X(s), H - 6, s + "s", "middle");
+    var d = "M"; for (var i = 0; i <= 100; i++) { var tt = (5 * i) / 100; d += (i ? " L" : "") + X(tt).toFixed(1) + "," + Y(tax(tt)).toFixed(1); }
+    el("path", { d: d, fill: "none", stroke: DN, "stroke-width": 2.4, "stroke-linecap": "round" }, svg);
+    var dot = pulse(svg, DN);
+    var row = document.createElement("div"); row.className = "wrow"; row.innerHTML = "<label>Seconds after launch</label><input type='range' min='0' max='500' value='100'><b style='min-width:160px;text-align:right;font:700 14px var(--mono)'></b>"; w.appendChild(row);
+    function upd() { var t = +row.children[1].value / 100, v = tax(t); dot.setAttribute("transform", "translate(" + X(t) + "," + Y(v) + ")"); row.children[2].textContent = t.toFixed(2) + " s → " + (v >= 1 ? v.toFixed(1) : v.toFixed(3)) + " %"; }
+    row.children[1].oninput = upd; upd();
+  }
+
+  var W = { curve: curve, fees: fees, modes: modes, timeline: timeline, snipe: snipe };
+  function start() { build(); fetch("/api/stocks").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { ((j && j.stocks) || []).forEach(function (s) { if (s.sym === "WHYPE" && s.priceUsd > 0) HYPE = s.priceUsd; }); $$("#docs .widget[data-widget=curve]").forEach(function (w) { if (w._upd) w._upd(); }); }).catch(function () {}); }
+  if (document.readyState === "complete") setTimeout(start, 0); else window.addEventListener("load", function () { setTimeout(start, 0); });
+})();
