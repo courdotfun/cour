@@ -69,7 +69,7 @@ export type MarketData = {
   trending: UiToken[];
   fresh: UiToken[];
   graduated: UiToken[];
-  /** not graduated yet, closest to graduation first (bonding-curve progress) */
+  /** About to graduate: not graduated, progress >= 50%, highest first */
   graduating: UiToken[];
   /** every launched token, largest market cap first */
   mcap: UiToken[];
@@ -120,7 +120,9 @@ export async function loadMarket(): Promise<MarketData> {
   const trending = trendRaw.map((t) => ({ ...t, cat: "trending" as const, badge: "Trending" as const }));
   const notTrend = (t: UiToken): UiToken => (t.cat === "trending" ? { ...t, cat: "new", badge: "New" } : t);
   const fresh = freshRaw.map(notTrend), graduated = gradRaw.map(notTrend);
-  const graduating = gradingRaw.map(notTrend).filter((t) => !t.graduated);
+  // About to graduate (owner 12 Dec): NOT graduated and bonding-curve progress >= 50% (contract
+  // COURCurve.progressBps = tokens sold / tokens sold at graduation), highest progress first
+  const graduating = gradingRaw.map(notTrend).filter((t) => !t.graduated && (t.progressBps ?? 0) >= 5000);
   const mcap = allRaw.map(notTrend).filter((t) => (t._mc ?? 0) > 0).sort((a, b) => (b._mc ?? 0) - (a._mc ?? 0)).slice(0, 12);
   const users = (top?.users ?? []).filter((u) => u.volumeUsd > 0 || u.tradeCount > 0);
   const names = await profileNames(users.map((u) => u.address));

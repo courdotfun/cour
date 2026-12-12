@@ -1405,17 +1405,36 @@
     var out = (list || []).filter(function (t) { return t.ranks ? t.ranks[key] != null : t.cat === key; });
     return out.sort(function (a, b) { return ((a.ranks || {})[key] || 0) - ((b.ranks || {})[key] || 0); });
   };
-  // Graduation progress (real bonding-curve progressBps; graduation at $60K market cap) — shown in the
-  // Graduation section and its "Show more" page only
+  // Graduation progress = contract COURCurve.progressBps (tokens sold / tokens sold at graduation; graduation
+  // = $60K market cap, 79.5% of supply sold). Same number on cards, token page, marquee and docs.
+  B.gradPct = function (t) {
+    var pct = Math.max(0, Math.min(100, Number((t && t.progressBps) || 0) / 100));
+    return pct > 0 && pct < 1 ? pct.toFixed(2) : pct.toFixed(pct >= 10 ? 0 : 1);
+  };
+  // bar shown only in "About to graduate" (and its Show more page)
   B.gradBar = function (t) {
     if (!t || t.graduated || t.progressBps == null) return "";
     var pct = Math.max(0, Math.min(100, Number(t.progressBps) / 100));
-    return '<div class="gbar"><div class="gbar-l"><span>' + (t.mc ? "$" + t.mc + " of $60K" : "Graduation at $60K") + '</span><b>' + (pct < 1 && pct > 0 ? pct.toFixed(2) : pct.toFixed(pct >= 10 ? 0 : 1)) + '%</b></div><div class="gbar-t"><i style="width:' + Math.max(pct, 1.5) + '%"></i></div></div>';
+    return '<div class="gbar"><div class="gbar-l"><b>' + B.gradPct(t) + '% to graduation</b><span>' + (t.mc ? "$" + t.mc + " / $60K" : "$60K") + '</span></div><div class="gbar-t"><i style="width:' + Math.max(pct, 1.5) + '%"></i></div></div>';
   };
+  // token page: "Graduated ✓" badge, or a "x% to graduation" chip next to the badge (launched tokens only)
+  (function () {
+    var c = document.createElement("style");
+    c.textContent = "#tkGradChip{display:inline-flex;align-items:center;margin-left:6px;padding:2px 9px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);color:var(--muted);font:700 11px/1.4 var(--sans);white-space:nowrap;vertical-align:middle}";
+    document.head.appendChild(c);
+    setInterval(function () {
+      var t = window._tkTok, bd = document.getElementById("tkBadge"), ch = document.getElementById("tkGradChip");
+      if (!bd) return;
+      if (!t || t.stock) { if (ch) ch.remove(); return; }
+      if (t.graduated) { if (bd.textContent !== "Graduated ✓") { bd.textContent = "Graduated ✓"; bd.className = "tk-badge b-grad"; } if (ch) ch.remove(); return; }
+      if (!ch) { ch = document.createElement("span"); ch.id = "tkGradChip"; bd.parentNode.insertBefore(ch, bd.nextSibling); }
+      var txt = B.gradPct(t) + "% to graduation"; if (ch.textContent !== txt) ch.textContent = txt;
+    }, 1000);
+  })();
   (function () {
     var c = document.createElement("style");
     c.textContent = ".card .gbar{display:none;margin:10px 0 2px}.hscroll[data-sec=graduating] .card .gbar,#category[data-sec=graduating] .card .gbar{display:block}"
-      + ".gbar-l{display:flex;justify-content:space-between;font:600 11.5px var(--sans);color:var(--muted);margin-bottom:5px}.gbar-l b{color:var(--text);font-family:var(--mono)}"
+      + ".gbar-l{display:flex;justify-content:space-between;font:600 11.5px var(--sans);color:var(--muted);margin-bottom:5px}.gbar-l b{color:var(--text)}.gbar-l span{font-family:var(--mono)}"
       + ".gbar-t{height:7px;border-radius:99px;background:var(--surface-2);border:1px solid var(--border);overflow:hidden}.gbar-t i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--lime,#c3f53c),#f5c451)}";
     document.head.appendChild(c);
   })();

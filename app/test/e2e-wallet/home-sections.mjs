@@ -17,12 +17,17 @@ async function run(b, opts, tag) {
     cards: [...h.querySelectorAll(".card")].map((c) => c.querySelector(".tick")?.textContent + " mc " + (c.querySelector(".mc")?.textContent || "") + (getComputedStyle(c.querySelector(".gbar") || c).display !== "none" && c.querySelector(".gbar") ? " grad " + c.querySelector(".gbar b").textContent : "")),
   })));
   console.log(tag, JSON.stringify(r));
+  console.log(tag, "marquee:", JSON.stringify(await p.evaluate(() => (document.getElementById("mtrack")?.textContent || "").replace(/\s+/g, " ").slice(0, 160))));
+  console.log(tag, "card badges:", JSON.stringify(await p.evaluate(() => [...new Set([...document.querySelectorAll("#sections .card .badge")].map((b) => b.textContent))])));
   const g = await p.$('.hscroll[data-sec="graduating"]');
   if (g) { await g.evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 260)); await p.waitForTimeout(700); await p.screenshot({ path: `${OUT}${tag}-sections.png` }); }
   // Show more on Graduation
   const ok = await p.evaluate(() => { if (!window.openCategory) return null; window.openCategory("graduating"); return [...document.querySelectorAll("#catGrid .card .gbar b")].map((b) => b.textContent); });
   console.log(tag, "show more (Graduation):", JSON.stringify(ok));
   await p.waitForTimeout(600); await p.screenshot({ path: `${OUT}${tag}-show-more-graduation.png` });
+  await p.goto(APP + "/token/0x564b3e6736c62ba584ebdbe640d599d65310c1a3", { waitUntil: "domcontentloaded", timeout: 90000 }); await p.waitForTimeout(6000);
+  console.log(tag, "token page:", JSON.stringify(await p.evaluate(() => ({ badge: document.getElementById("tkBadge")?.textContent, chip: document.getElementById("tkGradChip")?.textContent }))));
+  await p.screenshot({ path: `${OUT}${tag}-token-page.png` });
   await ctx.close();
 }
 const cb = await chromium.launch({ channel: "chrome" });

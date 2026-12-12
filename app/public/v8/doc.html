@@ -2862,7 +2862,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
           <div class="name">${t.name}</div>
           <div class="tick">$${t.tick}</div>
         </div>
-        <span class="badge ${badgeClass[t.badge]}">${t.badge}</span>
+        <span class="badge ${badgeClass[t.badge]}">${t.badge==="Graduated"?"Graduated ✓":t.badge}</span>
       </div>
       <div class="mc-row">
         <div>
@@ -2883,7 +2883,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     {key:"trending",title:"Trending"},
     {key:"new",title:"New launch"},
     {key:"mcap",title:"Market cap"},
-    {key:"graduating",title:"Graduation"},
+    {key:"graduating",title:"About to graduate"},
     {key:"graduated",title:"Graduated"}
   ];
   let q="";
@@ -2905,7 +2905,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
 
   // ---------- ticker marquee ----------
   const feed=tokens.slice().sort(()=>Math.random()-.5).slice(0,8);
-  const line=feed.map(t=>`<span><b>$${t.tick}</b> ${t.chg>=0?'graduated':'launched'} <span class="up">+${Math.abs(t.chg)}%</span></span>`).join("");
+  const line=feed.map(t=>`<span><b>$${t.tick}</b> ${t.graduated?'graduated':window.__V8BRIDGE__.gradPct(t)+'% to graduation'} <span class="${t.chg>=0?'up':'down'}">${t.chg>=0?'+':'-'}${Math.abs(t.chg)}%</span></span>`).join("");
   const _mt=document.getElementById("mtrack"); if(_mt) _mt.innerHTML=line+line;
 
   // ---------- profile ----------

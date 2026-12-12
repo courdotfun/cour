@@ -244,11 +244,15 @@ const SEAMS = [
   // Home sections (owner 12 Dec): a token may sit in several sections (bridge.secList uses server ranks);
   // + Market cap (largest first) and Graduation (closest to $60K first, with a real progress bar)
   ["sections-more", `    {key:"graduated",title:"Graduated"}`, `    {key:"mcap",title:"Market cap"},
-    {key:"graduating",title:"Graduation"},
+    {key:"graduating",title:"About to graduate"},
     {key:"graduated",title:"Graduated"}`],
   ["sections-hscroll-key", 'html+=`<div class="hscroll">${list.map(card).join("")}</div>`;', 'html+=`<div class="hscroll" data-sec="${sec.key}">${list.map(card).join("")}</div>`;'],
   ["category-seclist", `    const list=tokens.filter(t=>t.cat===key);`, `    const list=window.__V8BRIDGE__.pinOfficial(window.__V8BRIDGE__.secList(tokens,key)); document.getElementById("category").dataset.sec=key;`],
   ["card-grad-bar", '      ${spark(t.h,pos)}', '      ${spark(t.h,pos)}${window.__V8BRIDGE__.gradBar(t)}'],
+  // only real graduation state: "Graduated ✓" badge for graduated tokens (v9 marquee called every token with chg>=0 "graduated")
+  ["card-grad-badge", '<span class="badge ${badgeClass[t.badge]}">${t.badge}</span>', '<span class="badge ${badgeClass[t.badge]}">${t.badge==="Graduated"?"Graduated ✓":t.badge}</span>'],
+  ["marquee-real-grad", "const line=feed.map(t=>`<span><b>$${t.tick}</b> ${t.chg>=0?'graduated':'launched'} <span class=\"up\">+${Math.abs(t.chg)}%</span></span>`).join(\"\");",
+    "const line=feed.map(t=>`<span><b>$${t.tick}</b> ${t.graduated?'graduated':window.__V8BRIDGE__.gradPct(t)+'% to graduation'} <span class=\"${t.chg>=0?'up':'down'}\">${t.chg>=0?'+':'-'}${Math.abs(t.chg)}%</span></span>`).join(\"\");"],
   ["logos-merge", `  // ---------- promo: 3D orbiting stock tokens ----------`,
     `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } for(var q in LOGOS){ LOGOS[q]=window.__V8BRIDGE__.onDark(LOGOS[q]); } })();
   // ---------- promo: 3D orbiting stock tokens ----------`],
