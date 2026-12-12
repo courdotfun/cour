@@ -1448,7 +1448,7 @@
       else { b.className = "cour-fake"; b.textContent = "Not the official COUR"; }
       if (node.nextSibling) el.insertBefore(b, node.nextSibling); else el.appendChild(b);
     }
-    function scan(root) { var w = document.createTreeWalker(root, 4, null), t, L = []; while ((t = w.nextNode())) if (t.nodeValue && t.nodeValue.indexOf("COUR") >= 0) L.push(t); L.forEach(mark); }
+    function scan(root) { var w = document.createTreeWalker(root, 4, null), t, L = []; while ((t = w.nextNode())) if (t.nodeValue && (t.nodeValue.indexOf(OTICK) >= 0 || t.nodeValue.indexOf("COUR·") >= 0)) L.push(t); L.forEach(mark); }
     // the token page title shows the NAME: badge it when the open token is the official one
     function tkName() {
       var n = document.getElementById("tkName"), t = window._tkTok; if (!n || !t) return;
