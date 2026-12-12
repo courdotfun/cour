@@ -1422,25 +1422,47 @@
   }
   var LOGO_IMG = 'img[src^="data:image/svg"],img[src^="data:image/png"],img[src*="/assets/logos/"],img[src*="/api/token-image/"]';
   var LOGO_BG = '[style*="url(data:image/svg"],[style*="url(\\"data:image/svg"],[style*="/assets/logos/"],[style*="/api/token-image/"]';
+  // contrast: measure each logo's brightness once (alpha-weighted, from the image itself). A very light logo
+  // (e.g. WHYPE mint) gets a dark plate in Light; a very dark one gets a light plate in Dark.
+  var LUM = {};
+  function urlOf(el) { if (el.tagName === "IMG") return el.getAttribute("src"); var m = /url\(["']?([^"')]+)["']?\)/.exec(el.getAttribute("style") || ""); return m ? m[1] : (el.querySelector("img") || {}).getAttribute ? el.querySelector("img").getAttribute("src") : null; }
+  function lum(u, cb) {
+    if (!u || /\/api\/token-image\//.test(u)) return cb(null);
+    if (typeof LUM[u] === "number") return cb(LUM[u]);
+    if (LUM[u]) return LUM[u].push(cb);
+    LUM[u] = [cb];
+    var im = new Image(); im.decoding = "async";
+    im.onload = function () {
+      var v = null;
+      try { var c = document.createElement("canvas"); c.width = c.height = 24; var x = c.getContext("2d"); x.drawImage(im, 0, 0, 24, 24); var d = x.getImageData(0, 0, 24, 24).data, sum = 0, w = 0;
+        for (var i = 0; i < d.length; i += 4) { var a = d[i + 3] / 255; if (a < 0.15) continue; sum += a * (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255; w += a; }
+        v = w ? sum / w : null; } catch (e) { v = null; }
+      var q = LUM[u]; LUM[u] = v == null ? -1 : v; q.forEach(function (f) { f(v); });
+    };
+    im.onerror = function () { var q = LUM[u]; LUM[u] = -1; q.forEach(function (f) { f(null); }); };
+    im.src = u;
+  }
+  function classify(el) { var u = urlOf(el); lum(u, function (v) { el.classList.toggle("lg-light", v != null && v > 0.72); el.classList.toggle("lg-dark", v != null && v >= 0 && v < 0.14); }); }
   function markPlates() {
     document.querySelectorAll(LOGO_IMG).forEach(function (im) {
       if (im.__lp || im.closest("#topUsers,.tu-ava,.mascot,#courFoot,.dv-body")) return; im.__lp = 1;
       var cs = getComputedStyle(im), own = cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent";
       var par = im.parentElement, small = par && par.offsetWidth > 0 && par.offsetWidth <= 96 && par.offsetHeight <= 96;
-      (own || !small ? im : par).classList.add("lg-plate");
+      var pl = own || !small ? im : par; pl.classList.add("lg-plate"); classify(pl);
     });
-    document.querySelectorAll(LOGO_BG).forEach(function (el) { if (!el.__lp && el.offsetWidth <= 120) { el.__lp = 1; el.classList.add("lg-plate"); } });
+    document.querySelectorAll(LOGO_BG).forEach(function (el) { if (!el.__lp && el.offsetWidth <= 120) { el.__lp = 1; el.classList.add("lg-plate"); classify(el); } });
   }
   (function () {
     var c = document.createElement("style");
     c.textContent = "body{--logo-bg:#0a0d0b;--logo-border:rgba(255,255,255,.14)}body.theme-light{--logo-bg:#ffffff;--logo-border:rgba(16,24,20,.16)}"
-      + ".lg-plate{background-color:var(--logo-bg)!important;box-shadow:0 0 0 1px var(--logo-border)}";
+      + ".lg-plate{background-color:var(--logo-bg)!important;box-shadow:0 0 0 1px var(--logo-border)}"
+      + "body.theme-light .lg-plate.lg-light{background-color:#17211d!important}body:not(.theme-light) .lg-plate.lg-dark{background-color:#eef2ef!important}";
     document.head.appendChild(c);
     var lastDark = null, t = 0;
     function pass() { t = 0; markPlates(); swapDom(themeDark()); }
     function start() {
       lastDark = themeDark();
-      new MutationObserver(function () { var d = themeDark(); if (d !== lastDark) { lastDark = d; setLogos(d); swapDom(d); } }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+      new MutationObserver(function () { var d = themeDark(); if (d !== lastDark) { lastDark = d; setLogos(d); swapDom(d); document.querySelectorAll(".lg-plate").forEach(classify); } }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
       new MutationObserver(function () { if (!t) t = setTimeout(pass, 120); }).observe(document.body, { childList: true, subtree: true });
       pass();
     }
