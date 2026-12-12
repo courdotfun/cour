@@ -74,7 +74,7 @@ const ROBINHOOD_RPC = "https://rpc.mainnet.chain.robinhood.com";
 type ElyDeploy = { factory?: Hex; feeVault?: Hex; hook?: Hex; router?: Hex; priceReader?: Hex; poolManager?: Hex; positionManager?: Hex; block?: number };
 const ELY = elyDeployJson as unknown as ElyDeploy;
 const ELY_NAMES: Record<string, string> = {
-  WHYPE: "HYPE (wrapped)", KNTQ: "Kinetiq", wNVDAx: "NVIDIA xStock", wSPYx: "S&P 500 xStock", wQQQx: "Nasdaq 100 xStock",
+  WHYPE: "Wrapped HYPE", KNTQ: "Kinetiq", wNVDAx: "NVIDIA xStock", wSPYx: "S&P 500 xStock", wQQQx: "Nasdaq 100 xStock",
   EQQQQ: "Nasdaq 100 (EQX)", EQSPY: "S&P 500 (EQX)", EQNVDA: "NVIDIA (EQX)", EQTSLA: "Tesla (EQX)", EQAAPL: "Apple (EQX)",
   EQGOOG: "Alphabet (EQX)", EQMETA: "Meta (EQX)", EQMSFT: "Microsoft (EQX)", EQAMZN: "Amazon (EQX)", EQMU: "Micron (EQX)",
   EQSPCX: "SpaceX (EQX)", EQANT: "Anthropic (EQX)",

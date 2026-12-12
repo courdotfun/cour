@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   const e = STOCK_REGISTRY.find((x) => x.chainId === chainId && x.sym === sym);
   if (!e || !e.v4) return NextResponse.json({ sym, points: [] }, { status: 404 });
   try {
-    const points = await v4PointsUsd(e, STOCK_REGISTRY);
+    const points = (await v4PointsUsd(e, STOCK_REGISTRY)).map((x) => ({ t: x.t, p: x.p, v: x.v }));
     return NextResponse.json({ sym, points }, { headers: { "cache-control": "public, max-age=1, s-maxage=2, stale-while-revalidate=10" } });
   } catch {
     return NextResponse.json({ sym, points: [] }, { status: 502 });

@@ -5806,7 +5806,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     [].slice.call(host.children).forEach(function(el){ if(!el.classList.contains('sec-card')&&!el.children.length&&!el.textContent.trim()) el.remove(); });
   };
   function tickStockCards(){
-    document.querySelectorAll('#stkRow .stk-card').forEach(function(c){
+    document.querySelectorAll('#stkRow .stk-card, #cryRow .stk-card').forEach(function(c){
       var s=c.dataset.stk, ch=chg(s), up=ch>=0;
       c.querySelector('.stk-px').textContent='$'+mark(s).toFixed(2);
       var e=c.querySelector('.stk-chg'); e.className='chg stk-chg '+(up?'up':'down'); e.textContent=(up?'▲':'▼')+' '+Math.abs(ch).toFixed(2)+'%';

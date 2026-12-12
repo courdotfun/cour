@@ -223,6 +223,8 @@ const SEAMS = [
   // Official $COUR pinned first in every token list and in search (bridge.pinOfficial; no-op until the CA is set)
   ["pin-official-lists", `      const list=tokens.filter(t=>t.cat===sec.key && (t.name+t.tick).toLowerCase().includes(q));`, `      const list=window.__V8BRIDGE__.pinOfficial(tokens.filter(t=>t.cat===sec.key && (t.name+t.tick).toLowerCase().includes(q)));`],
   ["pin-official-search", `      var res=ranked.slice(0,4).map(function(x){return x.t;});`, `      var res=window.__V8BRIDGE__.pinOfficial(ranked.map(function(x){return x.t;})).slice(0,4);`],
+  // Crypto cards were never refreshed after the 7-day history loaded (flat sparkline, 0.00%): tick both rows
+  ["crypto-cards-tick", `    document.querySelectorAll('#stkRow .stk-card').forEach(function(c){`, `    document.querySelectorAll('#stkRow .stk-card, #cryRow .stk-card').forEach(function(c){`],
   ["logos-merge", `  // ---------- promo: 3D orbiting stock tokens ----------`,
     `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } for(var q in LOGOS){ LOGOS[q]=window.__V8BRIDGE__.onDark(LOGOS[q]); } })();
   // ---------- promo: 3D orbiting stock tokens ----------`],

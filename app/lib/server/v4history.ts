@@ -107,7 +107,8 @@ export async function v4HistoryUsd(e: StockEntry, all: StockEntry[]): Promise<nu
 // incrementally per pool (first read = the last POINT_HOURS hours, then only new blocks).
 const POINT_HOURS = 13; // 150 five-minute candles
 const POINT_TTL = 3_000;
-type Swap = { t: number; p: number; v: number };
+// q = asset amount from the swapper's side (> 0: bought the asset), h = tx hash (Recent trades)
+type Swap = { t: number; p: number; v: number; q?: number; h?: string };
 const pstate = new Map<string, { at: number; last: bigint; pts: Swap[]; busy?: Promise<void> }>();
 
 async function poolPoints(chainId: number, poolId: Hex, assetIs0: boolean, assetDec: number, quoteDec: number): Promise<Swap[]> {
@@ -139,8 +140,8 @@ async function poolPoints(chainId: number, poolId: Hex, assetIs0: boolean, asset
     const logs = await swapLogsFull(chainId, pm, poolId, from, head.number);
     const pts = logs.map((l) => {
       const p = toPrice(l.tick);
-      const amt = Math.abs(Number(assetIs0 ? l.a0 : l.a1)) / Math.pow(10, assetDec);
-      return { t: Math.round(clock(l.block)), p, v: amt * p };
+      const q = Number(assetIs0 ? l.a0 : l.a1) / Math.pow(10, assetDec);
+      return { t: Math.round(clock(l.block)), p, v: Math.abs(q) * p, q, h: l.tx };
     });
     const cut = Math.floor(Date.now() / 1000) - POINT_HOURS * 3600;
     const all = (st ? st.pts : []).concat(pts).filter((x) => x.t >= cut);
@@ -152,7 +153,7 @@ async function poolPoints(chainId: number, poolId: Hex, assetIs0: boolean, asset
   return pstate.get(key)?.pts ?? [];
 }
 
-type RawLog = { blockNumber: Hex; data: Hex; topics: Hex[] };
+type RawLog = { blockNumber: Hex; data: Hex; topics: Hex[]; transactionHash?: Hex };
 async function getLogsRaw(chainId: number, pm: Hex, poolId: Hex, from: bigint, to: bigint): Promise<RawLog[]> {
   // plain JSON-RPC (no viem batching: 3 big log pages in one body overflow the HTTP size limit)
   const url = process.env[`RPC_URL_${chainId}`] ?? getChain(chainId)?.rpcUrl;
@@ -167,7 +168,7 @@ async function getLogsRaw(chainId: number, pm: Hex, poolId: Hex, from: bigint, t
  * Swap logs over any range. Alchemy caps a response at 10K logs and its error names a range that
  * works ("[0xA, 0xB]"): the rest is read in chunks of that size, 3 at a time (no request storm).
  */
-async function swapLogsFull(chainId: number, pm: Hex, poolId: Hex, from: bigint, to: bigint): Promise<{ block: bigint; tick: number; a0: bigint; a1: bigint }[]> {
+async function swapLogsFull(chainId: number, pm: Hex, poolId: Hex, from: bigint, to: bigint): Promise<{ block: bigint; tick: number; a0: bigint; a1: bigint; tx?: string }[]> {
   let raw: RawLog[] = [];
   try {
     raw = await getLogsRaw(chainId, pm, poolId, from, to);
@@ -194,7 +195,7 @@ async function swapLogsFull(chainId: number, pm: Hex, poolId: Hex, from: bigint,
   }
   return raw.map((l) => {
     const d = decodeEventLog({ abi: [SWAP], data: l.data, topics: l.topics as [Hex, ...Hex[]] }).args as { tick: number; amount0: bigint; amount1: bigint };
-    return { block: BigInt(l.blockNumber), tick: Number(d.tick), a0: d.amount0, a1: d.amount1 };
+    return { block: BigInt(l.blockNumber), tick: Number(d.tick), a0: d.amount0, a1: d.amount1, tx: l.transactionHash };
   });
 }
 
@@ -213,7 +214,7 @@ export async function v4PointsUsd(e: StockEntry, all: StockEntry[]): Promise<Swa
   return own.map((x) => {
     while (j + 1 < hype.length && hype[j + 1].t <= x.t) j++;
     const h = hype[j].p;
-    return { t: x.t, p: x.p * h, v: x.v * h };
+    return { ...x, p: x.p * h, v: x.v * h };
   });
 }
 

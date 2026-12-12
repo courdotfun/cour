@@ -464,8 +464,46 @@
     }
     if (pr && px > 0 && window.tkFmtP) pr.textContent = "$" + window.tkFmtP(px);
   }, 1000);
+  // ---- pair assets (crypto + stock tokens): Recent trades = the Swap events of the asset's Uniswap v4
+  //      pool (same swaps as the realtime chart), refreshed every 4 s while the page is open ----
+  var STR = {}, STR_AT = {}, STR_BUSY = {};
+  function pairAddr(s) { var a = ""; (D.pairs || []).forEach(function (p) { if (p.symbol === s) a = p.address; }); return a; }
+  function loadStockTrades(s) {
+    if (STR_BUSY[s]) return; STR_BUSY[s] = 1;
+    fetch("/api/v8/stock-trades?sym=" + encodeURIComponent(s) + "&chainId=" + CHAIN).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      STR_BUSY[s] = 0; if (!j) return;
+      var prev = STR[s], changed = !prev || JSON.stringify((prev[0] || {}).tx) + prev.length !== JSON.stringify(((j.trades || [])[0] || {}).tx) + (j.trades || []).length;
+      STR[s] = j.trades || []; STR_AT[s] = Date.now();
+      var t = window._tkTok; if ((changed || !prev) && t && t.stock && t.tick === s && (window._tkTradeTab || "trades") === "trades") { var el = document.getElementById("tkTradeList"); if (el) el.innerHTML = B.tradesHTML(t); }
+    }).catch(function () { STR_BUSY[s] = 0; });
+  }
+  setInterval(function () { var t = window._tkTok, v = document.getElementById("token"); if (t && t.stock && v && v.classList.contains("active") && !document.hidden) loadStockTrades(t.tick); }, 4000);
+  function stockTradeRow(x, s) {
+    var buy = x.side === "buy", fp = function (v) { return window.tkFmtP ? window.tkFmtP(v) : (+v).toFixed(2); };
+    var tu = x.tx ? B.explorerUrl(CHAIN, "tx", x.tx) : "", txs = x.tx ? x.tx.slice(0, 6) + "…" + x.tx.slice(-4) : "";
+    var sub = "$" + fmtK(x.valueUsd) + (txs ? " · " + (tu ? '<a class="cour-xl" href="' + tu + '" target="_blank" rel="noopener">tx ' + txs + "</a>" : "tx " + txs) : "");
+    var agH = tu ? '<a class="cour-xl" href="' + tu + '" target="_blank" rel="noopener" title="View transaction">' + ago(x.ts) + " ↗</a>" : ago(x.ts);
+    return '<div class="tk-trow"><div class="tk-tside ' + (buy ? "buy" : "sell") + '">' + (buy ? "↗" : "↘") + '</div><div class="tk-tamt"><b>' + (buy ? "Bought " : "Sold ") + fmtK(x.amount) + " " + B.dispSym(s) + "</b><span>" + sub + '</span></div><div class="tk-tprice"><b>$' + fp(x.priceUsd) + "</b><span>Uniswap v4</span></div><div class=\"tk-ttime\">" + agH + "</div></div>";
+  }
+  // Holders: no real holder list for pair assets → the tab is replaced by an explorer link
+  function holdersTabFor(t) {
+    var tabs = document.querySelector("#token .tk-tabs"); if (!tabs) return;
+    var hb = null; tabs.querySelectorAll(".tk-tab").forEach(function (b) { if (/holders/i.test(b.textContent)) hb = b; });
+    var lk = tabs.querySelector(".tk-hx"), ex = t && t.stock ? B.explorerUrl(CHAIN, "token", pairAddr(t.tick)) || B.explorerUrl(CHAIN, "address", pairAddr(t.tick)) : "";
+    if (hb) hb.style.display = t && t.stock ? "none" : "";
+    if (t && t.stock && ex) { if (!lk) { lk = document.createElement("a"); lk.className = "tk-hx cour-xl"; lk.target = "_blank"; lk.rel = "noopener"; lk.textContent = "View holders on explorer ↗"; tabs.appendChild(lk); } lk.href = ex; lk.style.display = ""; }
+    else if (lk) lk.style.display = "none";
+  }
+  (function () { var c = document.createElement("style"); c.textContent = "#token .tk-tabs{align-items:center}#token .tk-hx{margin-left:auto;font:600 12.5px var(--sans);color:var(--muted);text-decoration:none;white-space:nowrap}#token .tk-hx:hover{color:var(--text)}"; document.head.appendChild(c); })();
   B.tradesHTML = function (t) {
-    if (t && t.stock) return '<div class="pf-empty">Trade history for stock tokens is coming soon.</div>';
+    holdersTabFor(t);
+    if (t && t.stock) {
+      var L = STR[t.tick];
+      if (!L || Date.now() - (STR_AT[t.tick] || 0) > 4000) loadStockTrades(t.tick);
+      if (!L) return '<div class="pf-empty">Loading trades…</div>';
+      if (!L.length) return '<div class="pf-empty">No swaps in the last 13 hours.</div>';
+      return L.slice(0, 15).map(function (x) { return stockTradeRow(x, t.tick); }).join("");
+    }
     var d = DET[addrOf(t)];
     if (!d) { B.tokenDetail(t); return '<div class="pf-empty">Loading trades…</div>'; }
     if (!d.trades.length) return '<div class="pf-empty">No trades yet.</div>';
@@ -480,7 +518,7 @@
     return '<div class="tk-trow"><div class="tk-tside ' + (buy ? "buy" : "sell") + '">' + (buy ? "↗" : "↘") + '</div><div class="tk-tamt"><b>' + fmtK(x.amount) + " " + t.tick + "</b><span>" + adH + '</span></div><div class="tk-tprice"><b>' + px + "</b><span>" + (x.source === "pool" ? "Uniswap v4" : "Bonding curve") + '</span></div><div class="tk-ttime">' + agH + "</div></div>";
   }
   B.holdersHTML = function (t) {
-    if (t && t.stock) return '<div class="pf-empty">Holder list for stock tokens is coming soon.</div>';
+    if (t && t.stock) return B.tradesHTML(t); // the Holders tab is hidden for pair assets (explorer link instead)
     var d = DET[addrOf(t)];
     if (!d) { B.tokenDetail(t); return '<div class="pf-empty">Loading holders…</div>'; }
     if (!d.holders_.length) return '<div class="pf-empty">No holders yet.</div>';
@@ -1170,6 +1208,7 @@
   // stock history (7 d hourly) is loaded after the page renders (CDN-cached endpoint), one at a time
   (function loadHist() {
     var need = (D.stocks || []).filter(function (x) { return x.chainId === 99901 && !(x.hist && x.hist.length >= 2); }).map(function (x) { return x.sym; });
+    need.sort(function (a, b) { return Number(B.isCrypto(b)) - Number(B.isCrypto(a)); }); // Crypto row is first on Home
     var here = decodeURIComponent((location.pathname.match(/\/stock\/([^/?#]+)/) || [])[1] || "");
     if (here && need.indexOf(here) > 0) { need.splice(need.indexOf(here), 1); need.unshift(here); } // the open stock first
     (function next() {
@@ -1335,14 +1374,32 @@
     var shortA = addr ? addr.slice(0, 6) + "…" + addr.slice(-4) : "—";
     var quote = pa && pa.quote ? (pa.quote === "USDC" ? "USDC" : "HYPE") : "—";
     var fee = pa && pa.fee != null ? (pa.fee === 0x800000 ? "dynamic" : (pa.fee / 1e4).toFixed(2) + "%") : "—";
-    var hop = (D.hopFees || {})[s];
-    if ($("tkStats")) $("tkStats").innerHTML = [["Price", "$" + (window.tkFmtP ? window.tkFmtP(px) : px)], ["24h change", c == null ? "—" : (c >= 0 ? "+" : "") + Number(c).toFixed(2) + "%"], ["Type", "Crypto token"], ["Network", "Elysium"], ["Contract", link(shortA)]]
+    var poolName = s + "/" + (quote === "USDC" ? "USDC" : "WHYPE");
+    var lp = pa && pa.fee != null && pa.fee !== 0x800000 ? pa.fee / 1e4 : (D.hopFees || {})[s] != null && (D.hopFees || {})[s] > 0 ? (D.hopFees || {})[s] * 100 : null;
+    var feeTxt = (s === "WHYPE" ? "Wrap/unwrap: no fee · " : "") + "Pool fee (" + poolName + "): " + (lp != null ? lp.toFixed(2) + "%" : "dynamic");
+    var copyB = addr ? ' <button type="button" class="cr-copy" data-copy-addr="' + addr + '" title="Copy address" aria-label="Copy contract address"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>' : "";
+    var addrH = addr ? '<span title="' + addr + '">' + shortA + "</span>" + copyB + (ex ? ' <a class="cour-xl" href="' + ex + '" target="_blank" rel="noopener" title="View on explorer">Explorer ↗</a>' : "") : "—";
+    var chgTxt = c == null ? "…" : (c >= 0 ? "+" : "") + Number(c).toFixed(2) + "%";
+    if ($("tkStats")) $("tkStats").innerHTML = [["Price", "$" + (window.tkFmtP ? window.tkFmtP(px) : px)], ["24h change", chgTxt], ["Type", "Crypto token"], ["Network", "Elysium"], ["Contract", link(shortA)]]
       .map(function (a) { return '<div class="tk-stat"><div class="tk-stat-l">' + a[0] + '</div><div class="tk-stat-v">' + a[1] + "</div></div>"; }).join("");
-    if ($("tkAbout")) $("tkAbout").innerHTML = [["Asset", t.name], ["Ticker", s], ["Contract", link(addr || "—")], ["Price source", "Uniswap v4 pool vs " + quote + (s === "WHYPE" ? " (wrapped HYPE, 1:1 with native HYPE)" : "")], ["Pool fee", hop != null ? (hop * 100).toFixed(2) + "% per hop (" + fee + ")" : fee], ["Trading", "24/7 on-chain"]]
-      .map(function (a) { return '<div class="tk-ab"><span>' + a[0] + "</span><b>" + a[1] + "</b></div>"; }).join("");
+    if ($("tkAbout")) { $("tkAbout").innerHTML = [["Asset", t.name + " (" + s + ")"], ["Ticker", s], ["Contract", addrH], ["Price source", "Uniswap v4 · " + poolName + " pool"], ["Fees", feeTxt], ["Trading", "24/7 on-chain"]]
+      .map(function (a) { return '<div><div class="tk-ab-l">' + a[0] + '</div><div class="tk-ab-v">' + a[1] + "</div></div>"; }).join(""); $("tkAbout").classList.add("cr-about"); }
     if ($("stkNote2")) $("stkNote2").textContent = "Trades 24/7 on Uniswap v4. Pay with HYPE or any asset in your wallet.";
     var note = document.querySelector("#token .lg-note"); if (note) note.style.display = "none";
   };
+  (function () {
+    var c = document.createElement("style");
+    // About: label above value (same as token pages), never wider than the card; one column on phones
+    c.textContent = "#tkAbout.cr-about{grid-template-columns:repeat(2,minmax(0,1fr))}#tkAbout .tk-ab-v{word-break:normal;overflow-wrap:anywhere}#tkAbout .tk-ab-v .cour-xl{white-space:nowrap}"
+      + "#tkAbout .cr-copy{display:inline-grid;place-items:center;width:22px;height:22px;margin-left:4px;vertical-align:-5px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--muted);cursor:pointer}#tkAbout .cr-copy:hover{color:var(--text)}"
+      + "@media(max-width:820px){#tkAbout.cr-about,#token.tk-stock .tk-abgrid{grid-template-columns:minmax(0,1fr)}}";
+    document.head.appendChild(c);
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-copy-addr]"); if (!b) return;
+      var v = b.getAttribute("data-copy-addr"), ok = function () { if (window.okTx && window.okTx.ok) window.okTx.ok("Address copied", ""); };
+      if (navigator.clipboard) navigator.clipboard.writeText(v).then(ok, function () {}); 
+    });
+  })();
   // ---- Create: pair chips grouped "Crypto" | "Stock tokens" ----
   (function () {
     var css = document.createElement("style");

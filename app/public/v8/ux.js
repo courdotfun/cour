@@ -557,3 +557,31 @@
   window.addEventListener("load", init);
   document.addEventListener("click", function () { setTimeout(stick, 380); }, true); // view changes re-run fitStage
 })();
+
+// ---------------------------------------------------------------------------------------------
+// Phones: Oink never covers controls. Smaller on phones; when it overlaps a carousel arrow (or any
+// button) it slides to the screen edge, fades and lets taps through, and comes back after.
+// ---------------------------------------------------------------------------------------------
+(function () {
+  var css = document.createElement("style");
+  css.textContent = "@media(max-width:820px){.mascot{width:60px!important;transition:transform .25s ease,opacity .25s ease}.mascot.cour-dodge{transform:translate(62%,-50%)!important;opacity:.45}.mascot.cour-dodge .mascot-bubble{opacity:0!important;visibility:hidden}}";
+  document.head.appendChild(css);
+  var raf = 0;
+  function check() {
+    raf = 0;
+    var m = document.querySelector(".mascot"); if (!m || window.innerWidth > 820) return;
+    var img = m.querySelector(".mascot-img") || m, r = img.getBoundingClientRect();
+    if (m.classList.contains("cour-dodge")) { r = { left: r.left - r.width * 0.62, right: r.right - r.width * 0.62, top: r.top, bottom: r.bottom }; }
+    var hit = false;
+    document.querySelectorAll(".sc-btn, .row-tools button, .tk-tf, .wl-mini").forEach(function (b) {
+      if (hit) return; var q = b.getBoundingClientRect(); if (!q.width) return;
+      if (q.right > r.left - 6 && q.left < r.right + 6 && q.bottom > r.top - 6 && q.top < r.bottom + 6) hit = true;
+    });
+    m.classList.toggle("cour-dodge", hit);
+  }
+  function sched() { if (!raf) raf = requestAnimationFrame(check); }
+  window.addEventListener("scroll", sched, { passive: true });
+  window.addEventListener("resize", sched);
+  document.addEventListener("click", function () { setTimeout(sched, 400); }, true);
+  setInterval(sched, 1500);
+})();
