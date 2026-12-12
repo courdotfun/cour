@@ -1434,7 +1434,9 @@
     css.textContent = ".cour-off{display:inline-flex;align-items:center;gap:4px;margin-left:6px;padding:2px 8px 2px 4px;border-radius:999px;background:rgba(245,196,81,.14);border:1px solid rgba(245,196,81,.55);color:#f5c451;font:700 11px/1.3 var(--sans);vertical-align:middle;white-space:nowrap}"
       + ".cour-fake{display:inline-flex;align-items:center;margin-left:6px;padding:2px 8px;border-radius:999px;background:rgba(248,113,113,.14);border:1px solid rgba(248,113,113,.6);color:#f87171;font:700 11px/1.3 var(--sans);vertical-align:middle;white-space:nowrap}";
     document.head.appendChild(css);
-    var RX_OFF = /\$COUR(?![·\w])/, RX_FAKE = /\$?COUR·[0-9a-f]{4}/;
+    // badge follows the official token's own ticker (address-matched), so it is right whatever its symbol
+    var OT = offTok(), OTICK = OT ? String(OT.tick).replace(/[^A-Za-z0-9]/g, "") : "COUR";
+    var RX_OFF = new RegExp("\\$" + OTICK + "(?![·\\w])"), RX_FAKE = /\$?COUR·[0-9a-f]{4}/;
     function mark(node) {
       if (!node || node.nodeType !== 3) return;
       var v = node.nodeValue || "", el = node.parentElement;
