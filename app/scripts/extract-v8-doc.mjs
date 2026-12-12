@@ -109,6 +109,8 @@ const SEAMS = [
   ["ex-global", `var EX={sym:'NVDA',side:'long',lev:3,hist:{}};`, `var EX={sym:'NVDA',side:'long',lev:3,hist:{}}; window.EX=EX;`],
   // HYPE / KNTQ are crypto pair assets, not stocks
   ["crypto-badge", `badge:'Stock',addr:'Tokenized stock'`, `badge:(window.__V8BRIDGE__.isCrypto(s)?'Token':'Stock'),addr:(window.__V8BRIDGE__.isCrypto(s)?'Crypto token':'Tokenized stock')`],
+  ["crypto-badge2", `var bd=$('tkBadge'); if(bd){ bd.textContent='Stock'; bd.className='tk-badge b-grad'; }`, `var bd=$('tkBadge'); if(bd){ bd.textContent=window.__V8BRIDGE__.isCrypto(s)?'Token':'Stock'; bd.className='tk-badge b-grad'; }`],
+  ["crypto-addr", `$('tkAddr'); if(addr) addr.textContent='Tokenized stock';`, `$('tkAddr'); if(addr) addr.textContent=window.__V8BRIDGE__.isCrypto(s)?'Crypto token':'Tokenized stock';`],
   ["logos-merge", `  // ---------- promo: 3D orbiting stock tokens ----------`,
     `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } })();
   // ---------- promo: 3D orbiting stock tokens ----------`],

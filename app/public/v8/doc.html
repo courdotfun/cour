@@ -5839,8 +5839,8 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     if($('tkStats')) $('tkStats').innerHTML=[['Price','$'+mark(s).toFixed(2)],['24h change',(chg(s)>=0?'+':'')+chg(s).toFixed(2)+'%'],['Market',mo?'Open':'24/7 token'],['Type',window.__V8BRIDGE__.isCrypto(s)?'Crypto token':'Stock token'],['Network',courNet()]].map(function(a){return '<div class="tk-stat"><div class="tk-stat-l">'+a[0]+'</div><div class="tk-stat-v">'+a[1]+'</div></div>';}).join('');
     if($('tkDesc')) $('tkDesc').textContent=t.name+' ('+s+') is a '+(window.__V8BRIDGE__.isCrypto(s)?'crypto token on '+courNet()+', traded on Uniswap v4. Prices move fast and you can lose what you put in. It gives no ownership':'stock token on '+courNet()+'. It is not a share: price exposure only, no ownership')+' or voting rights, and it may not be available in every country.';
     if($('tkAbout')) $('tkAbout').innerHTML=[['Asset',t.name],['Ticker',s],['Pair',((window.courCur&&window.courCur()==='elysium')?'HYPE':'ETH')+' / '+s],['Trading',mo?'Market open':'24/7 token']].map(function(a){return '<div class="tk-ab"><span>'+a[0]+'</span><b>'+a[1]+'</b></div>';}).join('');
-    var bd=$('tkBadge'); if(bd){ bd.textContent='Stock'; bd.className='tk-badge b-grad'; }
-    var addr=$('tkAddr'); if(addr) addr.textContent='Tokenized stock';
+    var bd=$('tkBadge'); if(bd){ bd.textContent=window.__V8BRIDGE__.isCrypto(s)?'Token':'Stock'; bd.className='tk-badge b-grad'; }
+    var addr=$('tkAddr'); if(addr) addr.textContent=window.__V8BRIDGE__.isCrypto(s)?'Crypto token':'Tokenized stock';
     var box=document.querySelector('#token .tk-order');
     if(box&&!$('stkOrder')){ var d=document.createElement('div'); d.id='stkOrder'; box.appendChild(d); }
     var oc=document.querySelector('#token .tk-order'); if(oc&&!$('stkNote2')){ var nt=document.createElement('div'); nt.id='stkNote2'; oc.appendChild(nt); }

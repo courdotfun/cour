@@ -870,7 +870,7 @@
       var s = need.shift(); if (!s) return;
       fetch("/api/v8/stock-hist?sym=" + encodeURIComponent(s) + "&chainId=99901").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
         if (j && j.hist && j.hist.length >= 2) {
-          HIST[s] = j.hist.slice(); if (CHG[s] == null && j.chg24h != null) CHG[s] = j.chg24h;
+          HIST[s] = j.hist.slice(); var srv = (D.stocks || []).filter(function (x) { return x.sym === s; })[0]; if (j.chg24h != null && (!srv || srv.chg24h == null)) CHG[s] = j.chg24h; // v9 pre-filled 0 from the flat placeholder
           if (window.EX && window.EX.hist) window.EX.hist[s] = B.stockHist(s);
           // the open stock page shows its 24h change right away
           var t = window._tkTok; if (t && t.stock && t.tick === s && CHG[s] != null) { var c = document.getElementById("tkChg"); if (c) { var up = CHG[s] >= 0; c.textContent = (up ? "▲ +" : "▼ ") + Math.abs(CHG[s]).toFixed(2) + "%  ·  24h"; c.className = "tk-chg " + (up ? "up" : "down"); }
