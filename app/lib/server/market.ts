@@ -60,7 +60,9 @@ async function rowFor(filter: string, limit = 12): Promise<UiToken[]> {
     if (data?.tokens) lastGood.set(key, data); else data = lastGood.get(key) ?? null;
   }
   // logo = our image proxy (metadata → image, permanent CDN cache): never lost on refresh
-  return (data?.tokens ?? []).map((t) => mapToken(t, { logo: (t as { metadataURI?: string | null }).metadataURI ? `/api/token-image/${String(t.address).toLowerCase()}` : null }));
+  // trending24h: only rows the indexer actually ranked by 24h trades (an older indexer ignores the
+  // filter and returns every token — never show those as Trending)
+  return (data?.tokens ?? []).filter((t) => filter !== "trending24h" || Number((t as { trades24h?: number }).trades24h) > 0).map((t) => mapToken(t, { logo: (t as { metadataURI?: string | null }).metadataURI ? `/api/token-image/${String(t.address).toLowerCase()}` : null }));
 }
 
 export type MarketData = {
@@ -94,8 +96,10 @@ export async function loadMarket(): Promise<MarketData> {
       stocks: [], // FIXTURE Stocks row uses static syms (StockRow falls back)
     };
   }
-  const [trending, fresh, graduated, top, stats, allowlistEnabled, stocks] = await Promise.all([
-    rowFor("trending"),
+  // Trending = largest REAL 24h volume (≥1 trade in the last 24h; owner 12 Dec). New launch / Graduated
+  // keep their own rows; a token can't be "trending" just from curve progress any more.
+  const [trendRaw, freshRaw, gradRaw, top, stats, allowlistEnabled, stocks] = await Promise.all([
+    rowFor("trending24h"),
     rowFor("new"),
     rowFor("graduated"),
     indexerJson<TopResp>("/top-users?window=24h&limit=100"),
@@ -103,6 +107,9 @@ export async function loadMarket(): Promise<MarketData> {
     launchAllowlistEnabledOnChain(),
     loadStocks(),
   ]);
+  const trending = trendRaw.map((t) => ({ ...t, cat: "trending" as const, badge: "Trending" as const }));
+  const notTrend = (t: UiToken): UiToken => (t.cat === "trending" ? { ...t, cat: "new", badge: "New" } : t);
+  const fresh = freshRaw.map(notTrend), graduated = gradRaw.map(notTrend);
   const users = (top?.users ?? []).filter((u) => u.volumeUsd > 0 || u.tradeCount > 0);
   const names = await profileNames(users.map((u) => u.address));
   return {

@@ -192,6 +192,27 @@ app.get("/tokens", async (c) => {
   const t = await T("Token");
   const params = [];
   const where = [chainFilter(c, t.c("chainId"), params)];
+  // ?filter=trending24h → tokens with ≥1 trade in the last rolling 24h, ranked by REAL 24h volume
+  // (tokens × priceUsd at each trade — the same formula as /top-users?window=24h). Empty when no trades.
+  if (filter === "trending24h") {
+    const tr = await T("Trade");
+    params.push(Math.floor(Date.now() / 1000) - 86400);
+    const since = `$${params.length}`;
+    params.push(limit, offset);
+    const { rows } = await pool.query(
+      `with v as (
+         select ${tr.c("token")} as tok, ${tr.c("chainId")} as cid,
+                coalesce(sum((${tr.c("tokenAmount")}::numeric / 1e18) * coalesce(${tr.c("priceUsd")}, 0)), 0)::float8 as vol,
+                count(*)::int as n
+           from ${tr.t} where ${tr.c("ts")} >= ${since} group by 1, 2)
+       select ${selectList(t.map, "k")}, v.vol as "volume24hUsd", v.n as "trades24h"
+         from ${t.t} k join v on v.tok = k.${t.c("address")} and v.cid = k.${t.c("chainId")}
+        where ${where.join(" and ").replaceAll(t.c("chainId"), "k." + t.c("chainId"))}
+        order by v.vol desc, v.n desc, k.${t.c("address")} limit $${params.length - 1} offset $${params.length}`,
+      params,
+    );
+    return j(c, { filter, limit, offset, tokens: rows });
+  }
   let order = `${t.c("launchedAt")} desc`;
   switch (filter) {
     case "trending":
