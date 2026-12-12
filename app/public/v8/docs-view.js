@@ -97,8 +97,8 @@
     if (!sh || sh.__docs) return;
     window._setViewHash = function (id) {
       var v = String(id).split("/")[0];
-      if (v === "docs") { document.body.dataset.view = "docs"; if (CUR) setPath("/docs/" + CUR.slug); return; }
-      if (v === "roadmap") { document.body.dataset.view = "roadmap"; setPath("/roadmap"); return; }
+      if (v === "docs") { document.body.dataset.view = "docs"; if (CUR && /^\/docs/.test(location.pathname)) setPath("/docs/" + CUR.slug + location.hash); return; }
+      if (v === "roadmap") { document.body.dataset.view = "roadmap"; return; } // goRoadmap owns the URL
       if (/^\/(docs|roadmap)/.test(location.pathname)) history.replaceState(null, "", "/");
       return sh.apply(this, arguments);
     };
@@ -158,9 +158,10 @@
     };
     var done = function (P) {
       if (!P) { location.href = "/docs/" + slug; return; } // offline / API down: real page load
-      render(P); show();
       var url = "/docs/" + P.slug + (opts.hash ? "#" + opts.hash : "");
-      if (opts.push) history.pushState({ docs: P.slug }, "", url); else setPath(url);
+      render(P);
+      if (opts.push && location.pathname + location.hash !== url) history.pushState({ docs: P.slug }, "", url);
+      show(); setPath(url);
       if (opts.hash && document.getElementById(opts.hash)) setTimeout(function () { var t = document.getElementById(opts.hash); window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - 90 }); }, 30);
       else if (!opts.keepScroll) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     };
@@ -487,10 +488,11 @@
     opts = opts || {};
     if (!RMD) { location.href = "/roadmap"; return; }
     ensureRoadmap(); patchHashRouter();
+    if (opts.push && location.pathname !== "/roadmap") history.pushState({ roadmap: 1 }, "", "/roadmap");
     document.documentElement.classList.remove("docs-boot");
     if (!RSEC.classList.contains("active") && window.showView) window.showView("roadmap");
     document.body.dataset.view = "roadmap";
-    if (opts.push) history.pushState({ roadmap: 1 }, "", "/roadmap"); else setPath("/roadmap");
+    setPath("/roadmap");
     document.title = "Roadmap 2027 · COUR";
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }
