@@ -3,8 +3,9 @@
 // → docs/visual-diff/roadmap/
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 const { chromium, webkit, devices } = createRequire(import.meta.url)("@playwright/test");
-const APP = process.env.APP_URL || "https://preview.cour.fun", OUT = "../docs/visual-diff/roadmap/";
+const APP = process.env.APP_URL || "https://preview.cour.fun", OUT = fileURLToPath(new URL("../../../docs/visual-diff/roadmap/", import.meta.url));
 mkdirSync(OUT, { recursive: true });
 const BAD = [/25\s*\/\s*75/, /10[–-]20\s*%/, /1[.,]1\s*×/, /1[.,]25/, /1[.,]5\s*×/, /cooldown/i, /7[- ]day/i, /usulan/i, /proposal/i, /OpenSea/i, /legal/i, /debt securities/i, /licensed partners/i, /track the real share price/i, /\b1:1\b/];
 async function prep(ctx, theme) {
