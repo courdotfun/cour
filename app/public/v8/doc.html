@@ -8620,21 +8620,24 @@ body.mr-going .ox-sfx{display:none}
     var CROWN='<svg class="tu-crown" viewBox="0 0 26 20" fill="currentColor" aria-hidden="true"><path d="M2 6l5.5 4.5L13 2l5.5 8.5L24 6l-2 12H4L2 6Z"/><rect x="4" y="17" width="18" height="2.4" rx="1.2"/></svg>';
     function draw(){
       var host=document.getElementById('topUsers'); if(!host) return;
-      if(!U.length){ host.innerHTML='<div class="row-head"><h2>Top users <span class="rh-count">24h</span></h2></div><div class="pf-empty">No trades in the last 24h yet.</div>'; return; }
-      var top=U[0].v;
+      var top=U.length?U[0].v:1;
+      function ghost(){ return '<div class="tu-ava tu-ghost">'+headSvg(NAMES[0])+'</div>'; }
+      function sub(u){ return u.n===u.a?(u.t+' trade'+(u.t===1?'':'s')):u.a; }
       var h='<div class="row-head"><h2>Top users <span class="rh-count">24h</span></h2></div><div class="tu-pod">';
       [1,0,2].forEach(function(i){
-        var u=U[i]; if(!u) return;
-        h+='<div class="tu-pc p'+(i+1)+'" data-ua="'+u.full+'" role="button" tabindex="0" aria-label="Open profile '+u.a+'">'+(i===0?CROWN:'<div class="tu-medal">'+(i+1)+'</div>')
+        var u=U[i], badge=(i===0?CROWN:'<div class="tu-medal">'+(i+1)+'</div>');
+        if(!u){ h+='<div class="tu-pc p'+(i+1)+' tu-empty" aria-hidden="true">'+badge+ghost()+'<div class="tu-nm">—</div><div class="tu-v">—</div><div class="tu-sb">—</div></div>'; return; }
+        h+='<div class="tu-pc p'+(i+1)+'" data-ua="'+u.full+'" role="button" tabindex="0" title="Open profile '+u.full+'" aria-label="Open profile '+u.a+'">'+badge
           +'<div class="tu-ava">'+headSvg(NAMES[i%NAMES.length])+'</div>'
-          +'<div class=\"tu-nm\">'+esc(u.n)+vchk(u)+'</div><div class="tu-v">'+money(u.v)+'</div><div class="tu-sb">'+u.t+' trades</div></div>';
+          +'<div class="tu-nm">'+esc(u.n)+vchk(u)+'</div><div class="tu-v">'+money(u.v)+'</div><div class="tu-sb">'+sub(u)+'</div></div>';
       });
       h+='</div><div class="tu-list">';
-      U.slice(3,10).forEach(function(u,j){
-        var i=j+3;
-        h+='<div class="tu-row r'+(i+1)+'" data-ua="'+u.full+'" role="button" tabindex="0" aria-label="Open profile '+u.a+'" style="--w:'+Math.round(u.v/top*100)+'"><div class="tu-rk">'+(i+1)+'</div><div class="tu-ava">'+headSvg(NAMES[i%NAMES.length])+'</div>'
-          +'<div class="tu-in"><div class=\"tu-nm\">'+esc(u.n)+vchk(u)+'</div><div class="tu-sb">'+u.t+' trades</div></div><div class="tu-v">'+money(u.v)+'</div></div>';
-      });
+      for(var i=3;i<10;i++){
+        var u=U[i];
+        if(!u){ h+='<div class="tu-row tu-empty" aria-hidden="true"><div class="tu-rk">'+(i+1)+'</div>'+ghost()+'<div class="tu-in"><div class="tu-nm">—</div><div class="tu-sb">—</div></div><div class="tu-v">—</div></div>'; continue; }
+        h+='<div class="tu-row r'+(i+1)+'" data-ua="'+u.full+'" role="button" tabindex="0" title="Open profile '+u.full+'" aria-label="Open profile '+u.a+'" style="--w:'+Math.round(u.v/top*100)+'"><div class="tu-rk">'+(i+1)+'</div><div class="tu-ava">'+headSvg(NAMES[i%NAMES.length])+'</div>'
+          +'<div class="tu-in"><div class="tu-nm">'+esc(u.n)+vchk(u)+'</div><div class="tu-sb">'+sub(u)+'</div></div><div class="tu-v">'+money(u.v)+'</div></div>';
+      }
       host.innerHTML=h+'</div><button class="tu-all" data-tuall>See top 100 <span aria-hidden="true">›</span></button>';
     }
     draw();

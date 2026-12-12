@@ -524,10 +524,25 @@
 (function () {
   var css = document.createElement("style");
   css.textContent =
-    ".news-panel #topUsers{flex:0 0 auto;margin:0 0 16px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px 12px 12px}" +
-    ".news-panel #topUsers .row-head{margin-bottom:10px}.news-panel #topUsers .row-head h2{font-size:16px}" +
+    // reference "index (2).html": compact Top users card in the ~304px column
+    ".news-panel #topUsers{flex:0 0 auto;margin:0 0 16px;background:var(--surface);border:1px solid var(--border-strong);border-radius:16px;padding:14px 12px 12px}" +
+    ".news-panel #topUsers .row-head{margin:0 0 12px;padding:0 1px 11px;border-bottom:2px solid var(--ink,var(--border))}.news-panel #topUsers .row-head h2{font-size:16px;margin:0}" +
+    ".news-panel #topUsers .tu-pod{gap:8px}.news-panel #topUsers .tu-pc{padding:28px 6px 12px;border-radius:16px}.news-panel #topUsers .tu-pc.p1{padding:36px 6px 16px}.news-panel #topUsers .tu-pc .tu-ava{width:48px;height:48px}.news-panel #topUsers .tu-pc.p1 .tu-ava{width:62px;height:62px}.news-panel #topUsers .tu-pc .tu-nm{font-size:9.5px;margin-top:9px}.news-panel #topUsers .tu-pc .tu-v{font-size:13px}.news-panel #topUsers .tu-pc.p1 .tu-v{font-size:15px}.news-panel #topUsers .tu-pc .tu-sb{font-size:10.5px;padding:2px 7px}.news-panel #topUsers .tu-medal{top:7px;left:7px;width:20px;height:20px;font-size:11px}.news-panel #topUsers .tu-crown{width:22px;height:17px;top:7px}.news-panel #topUsers .tu-list{grid-template-columns:1fr}.news-panel #topUsers .tu-row{padding:9px 12px}.news-panel #topUsers .tu-ava{width:40px;height:40px}" +
+    // reference button + mono address line
+    ".tu-all{border:2px solid var(--ink,var(--border-strong))!important;background:var(--surface-2)!important;box-shadow:0 3px 0 var(--ink,transparent);transition:transform .08s,box-shadow .08s}.tu-all:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink,transparent)!important}.tu-sb{font-family:var(--mono)}" +
+    // names never lose their start ("0x…"): block + end ellipsis instead of a centred flex box clipping both sides
+    ".tu-pc .tu-nm{display:block;width:100%;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tu-pc .tu-nm .vchk{display:inline-block;vertical-align:middle}" +
+    // empty places: grey Oink silhouette + "—" (never invented users)
+    ".tu-empty{cursor:default;pointer-events:none}.tu-empty .tu-ghost svg{filter:grayscale(1) brightness(.45);opacity:.55}.tu-pc.tu-empty{opacity:.7}.tu-pc.tu-empty .tu-v,.tu-row.tu-empty .tu-v,.tu-empty .tu-nm,.tu-empty .tu-sb{color:var(--muted)!important}.tu-pc.p1.tu-empty::after{display:none}.tu-pc.p1.tu-empty .tu-ava{animation:none}" +
     ".news-panel .news-box{flex:1 1 0;min-height:170px}" +
     ".news-panel .movers{flex:0 1 auto;min-height:120px;overflow:auto;margin-top:16px!important}" +
+    // thin theme scrollbars on every scrolling panel (Chrome/Edge/Safari + Firefox)
+    ".news-panel *,.news-panel,.news-list,.movers,.movers-list,.hscroll,.dv-side,.dv-toc{scrollbar-width:thin;scrollbar-color:var(--border-strong) transparent}" +
+    ".news-panel ::-webkit-scrollbar,.news-panel::-webkit-scrollbar,.movers::-webkit-scrollbar,.news-list::-webkit-scrollbar,.dv-side::-webkit-scrollbar,.dv-toc::-webkit-scrollbar{width:6px;height:6px;background:transparent}" +
+    ".news-panel ::-webkit-scrollbar-thumb,.news-panel::-webkit-scrollbar-thumb,.movers::-webkit-scrollbar-thumb,.news-list::-webkit-scrollbar-thumb,.dv-side::-webkit-scrollbar-thumb,.dv-toc::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:6px}" +
+    ".news-panel ::-webkit-scrollbar-track,.news-panel ::-webkit-scrollbar-corner{background:transparent}" +
+    // phones: Top users is a full section, podium stays 3 columns
+    "@media(max-width:820px){#topUsers .tu-pod{grid-template-columns:1fr 1.18fr 1fr}}" +
     "body.theme-cartoon .news-panel #topUsers{border:2.5px solid var(--ink);border-radius:24px;box-shadow:0 6px 0 var(--ink)}";
   document.head.appendChild(css);
   function place() {

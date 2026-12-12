@@ -50,16 +50,32 @@ const SEAMS = [
   ["top-users", /var U=\[\['0x7a3f51e08c2d94b7a6310fd8e2c45b9a7d139c21'[\s\S]*?U\.forEach\(function\(u,i\)\{ var n=NM\[i\];[^\n]*\n    \}\)\(\);/,
     `var U=window.__V8BRIDGE__.topUsers();`],
   ["fake-verified", `[0,1,2,4,8,13,22,40].forEach(function(r){ if(U[r]) U[r].ver=true; });`, `/* verified badges: granted by COUR backend only (none yet) */`],
-  ["top-users-empty", `var host=document.getElementById('topUsers'); if(!host) return;
-      var top=U[0].v;`, `var host=document.getElementById('topUsers'); if(!host) return;
-      if(!U.length){ host.innerHTML='<div class="row-head"><h2>Top users <span class="rh-count">24h</span></h2></div><div class="pf-empty">No trades in the last 24h yet.</div>'; return; }
-      var top=U[0].v;`],
-  // podium draws places 1-3; with fewer than 3 users in 24h the missing places are skipped (v9 crashed on u.full)
-  ["top-users-podium", `      [1,0,2].forEach(function(i){
+  // Top users (owner 12 Dec, reference "index (2).html"): podium #2 | #1 | #3 always complete, list 4-10 always
+  // 7 rows; empty places are grey Oink placeholders with "—" (never invented users). Name = profile name or
+  // 0xabcd…1234 (with 0x); second line = short address (reference) or the trade count when the name IS the address.
+  ["top-users-draw", /    function draw\(\)\{\n      var host=document\.getElementById\('topUsers'\); if\(!host\) return;\n      var top=U\[0\]\.v;[\s\S]*?See top 100 <span aria-hidden="true">.<\/span><\/button>';\n    \}/,
+`    function draw(){
+      var host=document.getElementById('topUsers'); if(!host) return;
+      var top=U.length?U[0].v:1;
+      function ghost(){ return '<div class="tu-ava tu-ghost">'+headSvg(NAMES[0])+'</div>'; }
+      function sub(u){ return u.n===u.a?(u.t+' trade'+(u.t===1?'':'s')):u.a; }
+      var h='<div class="row-head"><h2>Top users <span class="rh-count">24h</span></h2></div><div class="tu-pod">';
+      [1,0,2].forEach(function(i){
+        var u=U[i], badge=(i===0?CROWN:'<div class="tu-medal">'+(i+1)+'</div>');
+        if(!u){ h+='<div class="tu-pc p'+(i+1)+' tu-empty" aria-hidden="true">'+badge+ghost()+'<div class="tu-nm">—</div><div class="tu-v">—</div><div class="tu-sb">—</div></div>'; return; }
+        h+='<div class="tu-pc p'+(i+1)+'" data-ua="'+u.full+'" role="button" tabindex="0" title="Open profile '+u.full+'" aria-label="Open profile '+u.a+'">'+badge
+          +'<div class="tu-ava">'+headSvg(NAMES[i%NAMES.length])+'</div>'
+          +'<div class="tu-nm">'+esc(u.n)+vchk(u)+'</div><div class="tu-v">'+money(u.v)+'</div><div class="tu-sb">'+sub(u)+'</div></div>';
+      });
+      h+='</div><div class="tu-list">';
+      for(var i=3;i<10;i++){
         var u=U[i];
-        h+='<div class="tu-pc p'`, `      [1,0,2].forEach(function(i){
-        var u=U[i]; if(!u) return;
-        h+='<div class="tu-pc p'`],
+        if(!u){ h+='<div class="tu-row tu-empty" aria-hidden="true"><div class="tu-rk">'+(i+1)+'</div>'+ghost()+'<div class="tu-in"><div class="tu-nm">—</div><div class="tu-sb">—</div></div><div class="tu-v">—</div></div>'; continue; }
+        h+='<div class="tu-row r'+(i+1)+'" data-ua="'+u.full+'" role="button" tabindex="0" title="Open profile '+u.full+'" aria-label="Open profile '+u.a+'" style="--w:'+Math.round(u.v/top*100)+'"><div class="tu-rk">'+(i+1)+'</div><div class="tu-ava">'+headSvg(NAMES[i%NAMES.length])+'</div>'
+          +'<div class="tu-in"><div class="tu-nm">'+esc(u.n)+vchk(u)+'</div><div class="tu-sb">'+sub(u)+'</div></div><div class="tu-v">'+money(u.v)+'</div></div>';
+      }
+      host.innerHTML=h+'</div><button class="tu-all" data-tuall>See top 100 <span aria-hidden="true">›</span></button>';
+    }`],
   // E2: networks hidden by the server (Robinhood while NEXT_PUBLIC_ENABLE_ROBINHOOD is off) are not listed
   ["net-menu-visible", `Object.keys(NETS).map(function(k){ var n=NETS[k];`,
     `Object.keys(NETS).filter(function(k){ return window.__V8BRIDGE__.netVisible(k); }).map(function(k){ var n=NETS[k];`],
