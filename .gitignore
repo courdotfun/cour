@@ -50,3 +50,6 @@ docs/lighthouse/
 .env*
 .solidity-auditor/
 .audit-*/
+
+# internal notes (repo is public)
+docs/internal/
