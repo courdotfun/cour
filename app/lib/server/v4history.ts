@@ -18,21 +18,9 @@ const SWAP_TOPIC = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84a
 type Pt = { block: bigint; tick: number };
 const cache = new Map<string, { at: number; closes: number[] }>();
 
-/** all Swap logs of `poolId` in [from, to], splitting the range when the provider caps the result */
-async function swapLogs(chainId: number, pm: Hex, poolId: Hex, from: bigint, to: bigint, depth = 0): Promise<Pt[]> {
-  const pc = serverClientFor(chainId);
-  try {
-    const logs = await (pc as any).request({ method: "eth_getLogs", params: [{ address: pm, topics: [SWAP_TOPIC, poolId], fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16) }] });
-    return (logs as { blockNumber: Hex; data: Hex; topics: Hex[] }[]).map((l) => {
-      const d = decodeEventLog({ abi: [SWAP], data: l.data, topics: l.topics as [Hex, ...Hex[]] });
-      return { block: BigInt(l.blockNumber), tick: Number((d.args as { tick: number }).tick) };
-    });
-  } catch (e) {
-    if (depth > 8 || to - from < 1000n) throw e;
-    const mid = (from + to) / 2n;
-    const [a, b] = await Promise.all([swapLogs(chainId, pm, poolId, from, mid, depth + 1), swapLogs(chainId, pm, poolId, mid + 1n, to, depth + 1)]);
-    return a.concat(b);
-  }
+/** all Swap logs of `poolId` in [from, to] (ticks only) */
+async function swapLogs(chainId: number, pm: Hex, poolId: Hex, from: bigint, to: bigint): Promise<Pt[]> {
+  return (await swapLogsFull(chainId, pm, poolId, from, to)).map((l) => ({ block: l.block, tick: l.tick }));
 }
 
 /** linear block → timestamp map from a few sampled block headers */
@@ -163,20 +151,44 @@ async function poolPoints(chainId: number, poolId: Hex, assetIs0: boolean, asset
   return pstate.get(key)?.pts ?? [];
 }
 
-async function swapLogsFull(chainId: number, pm: Hex, poolId: Hex, from: bigint, to: bigint, depth = 0): Promise<{ block: bigint; tick: number; a0: bigint; a1: bigint }[]> {
+type RawLog = { blockNumber: Hex; data: Hex; topics: Hex[] };
+async function getLogsRaw(chainId: number, pm: Hex, poolId: Hex, from: bigint, to: bigint): Promise<RawLog[]> {
   const pc = serverClientFor(chainId);
+  return (await (pc as any).request({ method: "eth_getLogs", params: [{ address: pm, topics: [SWAP_TOPIC, poolId], fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16) }] })) as RawLog[];
+}
+/**
+ * Swap logs over any range. Alchemy caps a response at 10K logs and its error names a range that
+ * works ("[0xA, 0xB]"): the rest is read in chunks of that size, 3 at a time (no request storm).
+ */
+async function swapLogsFull(chainId: number, pm: Hex, poolId: Hex, from: bigint, to: bigint): Promise<{ block: bigint; tick: number; a0: bigint; a1: bigint }[]> {
+  let raw: RawLog[] = [];
   try {
-    const logs = await (pc as any).request({ method: "eth_getLogs", params: [{ address: pm, topics: [SWAP_TOPIC, poolId], fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16) }] });
-    return (logs as { blockNumber: Hex; data: Hex; topics: Hex[] }[]).map((l) => {
-      const d = decodeEventLog({ abi: [SWAP], data: l.data, topics: l.topics as [Hex, ...Hex[]] }).args as { tick: number; amount0: bigint; amount1: bigint };
-      return { block: BigInt(l.blockNumber), tick: Number(d.tick), a0: d.amount0, a1: d.amount1 };
-    });
+    raw = await getLogsRaw(chainId, pm, poolId, from, to);
   } catch (e) {
-    if (depth > 8 || to - from < 1000n) throw e;
-    const mid = (from + to) / 2n;
-    const [a, b] = await Promise.all([swapLogsFull(chainId, pm, poolId, from, mid, depth + 1), swapLogsFull(chainId, pm, poolId, mid + 1n, to, depth + 1)]);
-    return a.concat(b);
+    const m = /\[(0x[0-9a-f]+),\s*(0x[0-9a-f]+)\]/i.exec(String((e as { details?: string; message?: string })?.details ?? (e as Error)?.message ?? e));
+    let size = m ? BigInt(m[2]) - BigInt(m[1]) + 1n : (to - from + 1n) / 16n;
+    size = (size * 9n) / 10n; // margin: the busy part of the range may be denser
+    if (size < 2000n) size = 2000n;
+    const ranges: [bigint, bigint][] = [];
+    for (let a = from; a <= to; a += size) ranges.push([a, a + size - 1n > to ? to : a + size - 1n]);
+    if (ranges.length > 400) throw e;
+    let k = 0;
+    const out: RawLog[][] = [];
+    const worker = async () => {
+      while (k < ranges.length) {
+        const idx = k++;
+        const [a, b] = ranges[idx];
+        try { out[idx] = await getLogsRaw(chainId, pm, poolId, a, b); }
+        catch { const mid = (a + b) / 2n; out[idx] = (await getLogsRaw(chainId, pm, poolId, a, mid)).concat(await getLogsRaw(chainId, pm, poolId, mid + 1n, b)); }
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    raw = out.flat();
   }
+  return raw.map((l) => {
+    const d = decodeEventLog({ abi: [SWAP], data: l.data, topics: l.topics as [Hex, ...Hex[]] }).args as { tick: number; amount0: bigint; amount1: bigint };
+    return { block: BigInt(l.blockNumber), tick: Number(d.tick), a0: d.amount0, a1: d.amount1 };
+  });
 }
 
 /** realtime USD price points of a v4 stock entry (oldest first) */
