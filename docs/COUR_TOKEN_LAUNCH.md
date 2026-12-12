@@ -1,6 +1,6 @@
 # $COUR — launch package (Monday 14 Dec 2026, evening WIB)
 
-**Status: DRAFT FOR OWNER APPROVAL. Nothing launched.** $COUR is launched by you (owner EOA
+**Status: APPROVED by owner 12 Dec (pair HYPE, fee 3 %, **all trading fees to the protocol** → mode CREATOR with fee recipient = treasury, initial buy ≤ 1 %, name/symbol COUR, Monday 14 Dec 20:00 WIB). Nothing launched yet.** $COUR is launched by you (owner EOA
 `0xBfD4…c488`) through cour.fun like any token — same contracts, same rules, no special powers.
 
 ## 1. Recommended parameters
@@ -8,15 +8,15 @@
 | Parameter | Recommendation | Why | Alternatives |
 |---|---|---|---|
 | Pair | **HYPE** (WHYPE behind the scenes) | deepest liquidity on Elysium (HYPE/USDC v4 pool is the price source for everything), no extra issuer risk, one-step wrap; buyers pay HYPE directly | KNTQ: thinner, adds Kinetiq-token risk and an extra hop |
-| Creator fee | **2 %** | low enough to trade actively; the 80/20 split still funds holders + protocol | 1 % (min) … 10 % (max) — fixed forever at launch |
-| Fee mode (where the 80 % goes) | **HOLDERS** | real yield in WHYPE to every $COUR holder, claimable; easy to explain | BUYBACK_BURN (deflation story), BUYBACK, CREATOR |
-| Per $100 traded (2 %, HOLDERS) | holders **$1.60** · protocol treasury **$0.40** | 80/20 split from `Constants.CREATOR_SHARE_BPS = 8000` | — |
+| Creator fee | **3 %** (owner decision) | all of it ends at the protocol treasury (see mode) | 1 % (min) … 10 % (max) — fixed forever at launch |
+| Fee mode (where the 80 % goes) | **CREATOR**, fee recipient = treasury EOA `0xBfD4…c488` (owner decision: 100 % of fees to the protocol, none to holders) | the 80 % creator side is claimable by the treasury (`FeeVault.claim`), the 20 % platform side goes to the same treasury (`claimPlatform`) | HOLDERS / BUYBACK / BUYBACK_BURN (not chosen) |
+| Per $100 traded (3 %, CREATOR → treasury) | protocol **$3.00** total = $2.40 creator side (`claim`) + $0.60 platform side (`claimPlatform`); holders $0 | 80/20 split from `Constants.CREATOR_SHARE_BPS = 8000` | — |
 | Initial buy (creator) | **≤ 1 % of supply ≈ 0.68 HYPE** (≈ $40 at HYPE $59.42) | shows skin in the game without a large insider bag; disclosed publicly | 2 % ≈ 1.37 HYPE · 5 % ≈ 3.53 HYPE (contract max 50 % ≈ 63 HYPE) |
 | Name / symbol | **COUR** / **COUR** | — | — |
 | Logo | your official COUR mark (needs your file; the app icon `cour-mark.svg` is a placeholder) | — | — |
 | Description (≤160 chars) | "The official token of COUR, the launchpad for tokens paired with crypto and tokenized stocks on Elysium." | factual, no yield promise | — |
 | Links | X `https://x.com/courdotfun` · Discord `https://discord.gg/xun9eKAC5` · Website `https://cour.fun` | official channels only | — |
-| Fee recipient | owner EOA (only used by CREATOR mode; harmless in HOLDERS) | — | — |
+| Fee recipient | **treasury = owner EOA `0xBfD4…c488`** (receives the 80 % creator side) | fixed at launch | — |
 
 Curve facts for every token (from `Constants.sol` + curve config, verifiable on-chain):
 1,000,000,000 supply · start market cap $4,000 · graduation at $60,000 (price ×15) · graduation after
@@ -47,7 +47,7 @@ the result published.
 ## 3. Public transparency text (draft — EN, post on X/Discord and pin)
 
 > **$COUR is live on Elysium.**
-> Contract: `<address>` · Pair: HYPE · Fee: 2 % (80 % to $COUR holders, 20 % to the COUR treasury) — fixed forever.
+> Contract: `<address>` · Pair: HYPE · Trading fee: 3 %, fixed forever, **100 % to the COUR protocol treasury** (`0xBfD4…c488`). $COUR holders do not receive fee revenue.
 >
 > How it was launched: through cour.fun, by the team wallet `0xBfD4…c488`, with the same contracts and rules as every token. No presale, no private allocation, no team tokens.
 > Team initial buy: `<x>` HYPE for `<y>` $COUR (`<z>` % of supply) in the launch transaction — visible on-chain.
@@ -66,9 +66,9 @@ the result published.
 | T-90 | Claude | Fork dry run with the exact parameters: launch $COUR on an Elysium fork from a test wallet, run `honeypot-check.mjs`, check the Official badge renders |
 | T-60 | Claude | Health round: indexer lag, Alchemy, Vercel errors, cour.fun up; `launchesPaused=false`, WHYPE pair active, WHYPE price live (admin page) |
 | T-30 | Owner | Fund the owner EOA with ≥ initial buy + 0.05 HYPE gas; open cour.fun in Bitget/MetaMask, connect, sign |
-| T-10 | Owner | Fill Create: name/symbol/logo/description/links, pair **HYPE**, fee **2 %**, mode **HOLDERS**, initial buy; **don't press Launch yet** |
+| T-10 | Owner | Fill Create: name/symbol/logo/description/links, pair **HYPE**, fee **3 %**, mode **Creator**, fee recipient **= treasury (owner EOA)**, initial buy; **don't press Launch yet** |
 | T-0 | Owner | **Launch** → 3 wallet steps: wrap HYPE → approve WHYPE → create. Paste the tx hash in chat |
-| T+1 | Claude | Verify on-chain: creator = owner, fee **200 bps**, mode **1 (HOLDERS)**, pair WHYPE, initial buy amount, metadata/logo; write `docs/evidence/2026-12-14/cour-launch.txt` |
+| T+1 | Claude | Verify on-chain: creator = owner, fee **300 bps**, mode **0 (CREATOR)**, feeRecipient = `0xBfD4…c488`, pair WHYPE, initial buy amount, metadata/logo; write `docs/evidence/2026-12-14/cour-launch.txt` |
 | T+2 | Claude | `honeypot-check.mjs <COUR>` on a fresh fork → publish JSON |
 | T+3 | Claude | Turn on the **Official** badge for that address (config + redeploy, ~3 min) |
 | T+8 | Owner | Post the transparency text (filled) + pin; Discord announcement |

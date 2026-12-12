@@ -5,7 +5,8 @@ function $(i) { return document.getElementById(i); }
 function say(t, bad) { $("msg").textContent = t; $("msg").className = bad ? "bad" : "m"; }
 function w(x) { return String(x).replace(/^0x/, "").toLowerCase().padStart(64, "0"); }
 // selectors (cast sig)
-var SEL = { setStock: "0xcc56c02e", stockAllowed: "0xc4c8d1ee", stockUsd: "0x48e18159", refLiquidityUsd: "0x640d600d", setFrozen: "0xac869cd8", routeOf: "0x988c8dcb", setCrossCheck: "0xf92612d5", setLaunchesPaused: "0x618701e5", launchesPaused: "0x3bc340c2" }; // cast sig
+var SEL = { setStock: "0xcc56c02e", stockAllowed: "0xc4c8d1ee", stockUsd: "0x48e18159", refLiquidityUsd: "0x640d600d", setFrozen: "0xac869cd8", routeOf: "0x988c8dcb", setCrossCheck: "0xf92612d5", setLaunchesPaused: "0x618701e5", launchesPaused: "0x3bc340c2", claimPlatform: "0x8c28ea4d", platformOwed: "0x240b9586" };
+var FEE_VAULT = CFG.feeVault || "0x4f07776ccca39C37263f903F817b6F207538BB7D"; // cast sig
 function setStockData(a, on) { return SEL.setStock + w(a) + w(on ? 1 : 0) + w(0) + w(0); }
 async function call(to, data, from) { return eth.request({ method: "eth_call", params: [{ from: from || undefined, to: to, data: data }, "latest"] }); }
 async function ensureChain() {
@@ -41,6 +42,18 @@ async function renderOther() {
   var c = document.createElement("div"); c.className = "card"; o.appendChild(c);
   var h = document.createElement("div"); h.innerHTML = "<b>New launches</b><br><small></small>"; h.children[2].textContent = paused ? "PAUSED — nobody can launch a token" : "open"; c.appendChild(h);
   action(c, (paused ? "Resume" : "Pause") + " all new launches (emergency)", CFG.factory, SEL.setLaunchesPaused + w(paused ? 0 : 1), renderOther);
+  // protocol fees: 20 % of every fee accrues per pair asset in FeeVault.platformOwed; claimPlatform
+  // sends it to the treasury (= owner). Anyone may call it; the money always goes to the treasury.
+  var c2 = document.createElement("div"); c2.className = "card"; o.appendChild(c2);
+  var h2 = document.createElement("div"); h2.innerHTML = "<b>Protocol fees (FeeVault → treasury)</b>"; c2.appendChild(h2);
+  for (var i = 0; i < CFG.pairs.length; i++) {
+    var p = CFG.pairs[i], owed = 0n;
+    try { owed = BigInt(await call(FEE_VAULT, SEL.platformOwed + w(p.asset))); } catch (e) {}
+    if (owed === 0n) continue;
+    var dec = p.decimals || (/^EQ/.test(p.symbol) ? 8 : 18), amt = (Number(owed) / Math.pow(10, dec)).toPrecision(6);
+    action(c2, "Claim " + amt + " " + p.symbol + " to treasury", FEE_VAULT, SEL.claimPlatform + w(p.asset), renderOther);
+  }
+  if (c2.children.length === 1) { var n = document.createElement("small"); n.textContent = "Nothing to claim yet."; c2.appendChild(n); }
 }
 async function render() {
   renderOther();
