@@ -2890,7 +2890,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
       html+=`<div class="hscroll">${list.map(card).join("")}</div>`;
     });
     document.getElementById("sections").innerHTML=html||`<p style="color:var(--muted);padding:30px 0">No tokens match that.</p>`;
-    document.getElementById("tokCount").textContent=tokens.length+" tokens \u00b7 8 stocks";
+    (function(){ var n=window.__V8BRIDGE__.stockSyms().length; document.getElementById("tokCount").textContent=tokens.length+(tokens.length===1?" token":" tokens")+" \u00b7 "+n+(n===1?" stock":" stocks"); })();
     if(window.initHScroll) initHScroll();
   }
   render();
@@ -4877,7 +4877,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     var H=priceH+(volH?volH+gap:0)+(rsiH?rsiH+gap:0);
     var iw=(w-pL-pR)/vc,bw=Math.max(2,iw*0.62);var wickW=Math.max(1.4,Math.min(3.4,bw*0.26));var rx=Math.min(2.2,bw*0.22);
     var visStart=vsInt,visEnd=Math.min(full.length,vsInt+vc+2);
-    var hi,lo,g;if(_tkYlock){hi=_tkYlock.hi;lo=_tkYlock.lo;}else{hi=-1e9;lo=1e9;for(g=vsInt;g<Math.min(full.length,vsInt+vc+1);g++){if(full[g].h>hi)hi=full[g].h;if(full[g].l<lo)lo=full[g].l;}}var rg=(hi-lo)||1;
+    var hi,lo,g;if(_tkYlock){hi=_tkYlock.hi;lo=_tkYlock.lo;}else{hi=-1e9;lo=1e9;for(g=vsInt;g<Math.min(full.length,vsInt+vc+1);g++){if(full[g].h>hi)hi=full[g].h;if(full[g].l<lo)lo=full[g].l;}}if(!(hi>lo)&&hi>0&&!_tkYlock){hi=hi*1.01;lo=lo*0.99;}var rg=(hi-lo)||1;
     var scale=_tkCache.scale;
     var ma7f=_tkCache.ma7,ma25f=_tkCache.ma25,rsif=_tkCache.rsi;
     var Xg=function(gi){return pL+(gi-vsF)*iw+iw/2;};var Yp=function(v){return 8+(hi-v)/rg*(priceH-16);};
@@ -5645,7 +5645,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
       ['wmAsset','wmTo','wmAmt'].forEach(function(id){ document.getElementById(id).oninput=check; document.getElementById(id).onchange=check; });
       document.getElementById('wmMax').onclick=function(){ var a=A(); document.getElementById('wmAmt').value=a.kind==='cash'?Math.max(0,a.bal-0.001).toFixed(4):String(+a.bal.toPrecision(12)); check(); };
       document.getElementById('wmGo').onclick=function(){
-        var a=A(), amt=parseFloat(document.getElementById('wmAmt').value), to=document.getElementById('wmTo').value.trim(), btn=this;
+        var a=A(), amt=parseFloat(String(document.getElementById('wmAmt').value).replace(',','.')), to=document.getElementById('wmTo').value.trim(), btn=this; btn._t0=btn.textContent;
         btn.disabled=true; btn.textContent='Confirm in wallet…';
         EON_WALLET.send(a.key,to,amt).then(function(){
           addBal(a,-amt); log({type:'out',title:'Sent '+qty(amt,4)+' '+a.sym,sub:'to '+short(to),amt:'-'+qty(amt,4)+' '+a.sym});
@@ -5654,7 +5654,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
           document.getElementById('wmOkS').textContent='to '+short(to)+' · '+usd(amt*a.px);
           document.getElementById('wmOk').classList.add('on');
           refreshAll(); setTimeout(closeWModal,1700);
-        });
+        }).catch(function(e){ window.__V8BRIDGE__.showErr(btn,e,'Transaction'); btn.disabled=false; btn.textContent=btn._t0||'Confirm'; });
       };
       check();
     }
@@ -5685,7 +5685,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
         document.getElementById('wmRate').textContent='1 '+f.sym+' = '+qty(f.px/t.px,6)+' '+t.sym;
         document.getElementById('wmFee').textContent=usd(amt*f.px*rr.fee);
         var bad=amt>f.bal+1e-9; document.getElementById('wmAmtErr').classList.toggle('on',bad);
-        var mk=document.getElementById('wmMk'), stockSide=(f.kind==='stock'||t.kind==='stock');
+        var mk=document.getElementById('wmMk'), stockSide=((f.kind==='stock'&&!window.__V8BRIDGE__.isCrypto(f.sym))||(t.kind==='stock'&&!window.__V8BRIDGE__.isCrypto(t.sym)));
         mk.style.display=(stockSide&&!marketOpen().open)?'':'none';
         mk.textContent='US market is closed. Stock prices update less often until 09:30 ET, so the quote may move more than usual.';
         document.getElementById('wmGo').disabled=!(amt>0&&!bad&&f.key!==t.key);
@@ -5697,7 +5697,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
         var f=F(); document.getElementById('wmFrom').value=t.key; document.getElementById('wmTo').value=f.key; document.getElementById('wmAmt').value=''; calc();
       };
       document.getElementById('wmGo').onclick=function(){
-        var f=F(), t=T2(), amt=parseFloat(document.getElementById('wmAmt').value), rr=routeOf(f,t), out=amt*f.px*(1-rr.fee)/t.px, btn=this;
+        var f=F(), t=T2(), amt=parseFloat(String(document.getElementById('wmAmt').value).replace(',','.')), rr=routeOf(f,t), out=amt*f.px*(1-rr.fee)/t.px, btn=this; btn._t0=btn.textContent;
         btn.disabled=true; btn.textContent='Confirm in wallet…';
         EON_WALLET.swap(f.key,t.key,amt).then(function(){
           addBal(f,-amt); addBal(t,out); W.vol+=amt*f.px; resFeed(rr,amt*f.px);
@@ -5707,7 +5707,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
           document.getElementById('wmOkS').textContent='for '+qty(amt,4)+' '+f.sym;
           document.getElementById('wmOk').classList.add('on');
           refreshAll(); setTimeout(closeWModal,1700);
-        });
+        }).catch(function(e){ window.__V8BRIDGE__.showErr(btn,e,'Transaction'); btn.disabled=false; btn.textContent=btn._t0||'Confirm'; });
       };
       calc();
     }
@@ -6765,7 +6765,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     if(!nx){ pr.innerHTML='<div class="ok-track"><div class="ok-fill" style="width:100%"></div></div><div class="ok-note">Top tier. A true <b>Whale</b>.</div>'; }
     else {
       var pct=Math.max(2,Math.min(100,(total-t.min)/(nx.min-t.min)*100));
-      pr.innerHTML='<div class="ok-track"><div class="ok-fill" style="width:'+pct.toFixed(1)+'%"></div></div><div class="ok-note">'+money(Math.max(0,nx.min-total))+' more to <b>'+nx.n+'</b> ('+nx.w+')</div>';
+      pr.innerHTML='<div class="ok-track"><div class="ok-fill" style="width:'+pct.toFixed(1)+'%"></div></div><div class="ok-note">'+money(Math.max(0,nx.min-total))+' more to <b>'+nx.n+'</b> (Oink outfit in the app: '+nx.w.replace(/^an? /,'')+')</div>';
     }
   };
   function overlay(inner,c){
@@ -6782,7 +6782,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     var a=T[from],b=T[to];
     var dots=T.map(function(x,j){ return '<span class="'+(j===to?'on':'')+'"><i style="background:'+x.c+'"></i>'+x.n+'</span>'; }).join('');
     overlay('<div class="ok-card" role="dialog" aria-label="Level up"><div class="ok-kick">LEVEL UP!</div><div class="ok-big">'+pig(b.k)+'</div>'
-      +'<div class="ok-h">'+a.n+' → '+b.n+'</div><div class="ok-p">Your balance passed '+money(b.min)+'. Oink now wears '+b.w+'.</div>'
+      +'<div class="ok-h">'+a.n+' → '+b.n+'</div><div class="ok-p">Your balance passed '+money(b.min)+'. New Oink outfit in the app: '+b.w.replace(/^an? /,'')+'. It is a look for your in-app mascot, not merchandise.</div>'
       +'<div class="ok-dots">'+dots+'</div><div class="ok-btns"><button class="ok-btn ghost" data-oklsh>Share</button><button class="ok-btn" data-okx>Nice!</button></div></div>',b.c);
     var lshs=document.querySelectorAll('.ok-ov [data-oklsh]'), lsh=lshs[lshs.length-1];
     if(lsh) lsh.onclick=function(){ var ov=lsh.closest('.ok-ov'); if(ov) ov.remove();
@@ -7731,7 +7731,7 @@ body.mr-going .ox-sfx{display:none}
   function lastLog(){ try{ var l=window.EON_W&&EON_W.log&&EON_W.log[0]; return l&&l.when==='just now'?l:null; }catch(e){ return null; } }
   if(window.EON_WALLET){
     ['swap','send'].forEach(function(k){ var f=EON_WALLET[k]; if(typeof f!=='function') return;
-      EON_WALLET[k]=function(){ okTx.pending(k==='swap'?'Confirming swap…':'Sending…','Step 2 of 3 · waiting for the chain'); var p=f.apply(this,arguments);
+      EON_WALLET[k]=function(){ okTx.pending(k==='swap'?'Confirming swap…':'Sending…','Confirm in your wallet, then the chain confirms it'); var p=f.apply(this,arguments);
         return p.then(function(r){ setTimeout(function(){ var l=lastLog(); okTx.ok(l?l.title:'Done',l&&l.sub?l.sub:''); lastOk=Date.now(); },80); return r; },function(e){ okTx.fail('Transaction failed',(e&&e.message)||'Try again.'); throw e; }); }; });
   }
   // orders and other actions that report success through the sound hook

@@ -211,13 +211,24 @@
     readBalance(a).then(function () { busy(pctButtons(), false); }, function () { busy(pctButtons(), false); });
   }
   // ---- wallet modal Max (send / swap): real balance, native keeps gas ----
+  // 25 / 50 / 75 % next to Max (same real balance; native keeps gas only at Max)
+  new MutationObserver(function () {
+    var mx = $("wmMax"); if (!mx || mx.__pct || !($("wmAsset") || $("wmFrom"))) return; mx.__pct = 1;
+    // a row of its own under the amount box: inline they squeezed the input to 0 px on phones
+    var box = mx.parentNode, row = document.createElement("div");
+    row.className = "cour-wm-pct"; row.style.cssText = "display:flex;gap:6px;margin:8px 0 2px";
+    [25, 50, 75].forEach(function (p) { var x = document.createElement("button"); x.type = "button"; x.className = mx.className; x.dataset.wmPct = p; x.textContent = p + "%"; x.style.flex = "1"; row.appendChild(x); });
+    box.parentNode.insertBefore(row, box.nextSibling);
+  }).observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener("click", function (e) {
-    var b = e.target && e.target.closest && e.target.closest("#wmMax"); if (!b) return;
+    var b = e.target && e.target.closest && e.target.closest("#wmMax,[data-wm-pct]"); if (!b) return;
     var sel = $("wmAsset") || $("wmFrom"); if (!sel) return; // other forms keep v9's own Max
     e.preventDefault(); e.stopImmediatePropagation();
+    var pct = b.dataset.wmPct ? BigInt(b.dataset.wmPct) : 100n;
     var a = assetOf(sel.value), el = $("wmAmt"); if (!a || !el || !W().connected) return;
     b.disabled = true; var t0 = b.textContent; b.textContent = "…";
     readBalance(a, true).then(function (bal) {
+      if (pct < 100n) return (bal * pct) / 100n;
       return a.kind === "native" ? gasReserve().then(function (r) { return bal > r ? bal - r : 0n; }) : bal;
     }).then(function (amt) { setAmt(el, amt > 0n ? fmtUnits(amt, a.decimals, Math.min(a.decimals, 8)) : "", null); })
       .catch(function () { toast("Couldn't read your balance. Try again."); })
@@ -396,6 +407,10 @@
     "header .search-top .kbd{display:none}" +
     "header #netChip,header #themeBtn,header #sndBtn{display:none!important}" +
     "header .btn-connect{flex:none;padding:0 12px;height:40px;font-size:13px}" +
+    "header .search-top{flex:1 1 0!important;min-width:44px!important}" +
+    "header .w-chip{order:2;flex:none;max-width:42%;min-width:0;overflow:hidden}" +
+    "header .w-chip .w-chip-txt span{display:none}" +
+    "header .search-top input{min-width:0;width:100%}" +
     "#courMore{display:inline-grid!important;order:3}" +
     "}" +
     "#courMore{display:none;place-items:center;flex:none;width:40px;height:40px;border-radius:12px;border:1px solid var(--border,rgba(255,255,255,.14));background:var(--panel,#0e1310);color:var(--text,#eef2ee);font:800 18px/1 var(--sans);cursor:pointer}" +

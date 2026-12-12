@@ -235,6 +235,41 @@ async function order({ side, pay, amount }) {
     const left = await pc.readContract({ address: deployment.feeVault, abi: vault, functionName: "creatorOwed", args: [launched.address] });
     assert(left === 0n, "owed not cleared: " + left);
   });
+  await step("logo survives a reload: /api/token-image serves the metadata image; the page shows it after refresh", async () => {
+    // GICOR = a real mainnet token (owner's phone test #3) with real IPFS metadata; the fork token's
+    // upload is mocked in this test (fake CID) → it must answer a clean 404 (placeholder), not hang
+    const get = (a) => page.evaluate(async (x) => { const t0 = performance.now(); const r = await fetch("/api/token-image/" + x); return { st: r.status, type: r.headers.get("content-type"), cc: r.headers.get("cache-control"), n: (await r.arrayBuffer()).byteLength, ms: Math.round(performance.now() - t0) }; }, a);
+    const real = await get("0xf1b3cb8ffd045de7943e7b0959b048a767b48802"), again = await get("0xf1b3cb8ffd045de7943e7b0959b048a767b48802"), fake = await get(launched.address);
+    log("token-image", JSON.stringify({ real, again, fake }));
+    assert(real.st === 200 && /^image\//.test(real.type) && real.n > 1000 && /immutable/.test(real.cc), "logo proxy real: " + JSON.stringify(real));
+    assert(again.st === 200 && again.ms < real.ms, "second read should be cached");
+    assert(fake.st === 404, "fake CID should 404");
+  });
+  async function wmSwap(from, to, amount) {
+    await dismissNice();
+    await page.evaluate(() => window.openWModal && window.openWModal("swap"));
+    await page.waitForSelector("#wmFrom", { state: "attached", timeout: 10_000 });
+    await page.$eval("#wmFrom", (s, v) => { s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); }, from);
+    await page.$eval("#wmTo", (s, v) => { s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); }, to);
+    await page.fill("#wmAmt", amount); await page.dispatchEvent("#wmAmt", "input");
+    await page.evaluate(() => { window.__steps = []; const seen = new Set(); window.__stepObs = new MutationObserver(() => { const e = document.getElementById("courStep"); const t = e && e.style.display !== "none" ? e.textContent : ""; if (t && !seen.has(t)) { seen.add(t); window.__steps.push(t); } }); window.__stepObs.observe(document.body, { subtree: true, childList: true, characterData: true }); });
+    await page.click("#wmGo");
+    const r = await Promise.race([
+      page.waitForSelector("#wmOk.on", { timeout: 240_000 }).then(() => "ok"),
+      page.waitForSelector("#courCtErr:not([style*='none'])", { timeout: 240_000 }).then(async () => "err: " + (await page.textContent("#courCtErr"))),
+    ]);
+    log("steps", JSON.stringify(await page.evaluate(() => window.__steps || [])));
+    assert(r === "ok", r);
+    await page.waitForTimeout(2500);
+  }
+  await step("wallet modal: swap HYPE → KNTQ, then KNTQ → HYPE (same engine, steps, no 'coming soon')", async () => {
+    const k0 = await bal(KNTQ);
+    await wmSwap("C:HYPE", "S:KNTQ", "0,01");
+    const k1 = await bal(KNTQ); assert(k1 > k0, "KNTQ not received from the wallet swap");
+    const h0 = await pc.getBalance({ address: me.address });
+    await wmSwap("S:KNTQ", "C:HYPE", "0.1");
+    assert((await bal(KNTQ)) < k1 && (await pc.getBalance({ address: me.address })) > h0, "KNTQ → HYPE not reflected");
+  });
   await step("stock page: buy EQNVDA with HYPE (v4)", async () => {
     await page.goto(`${APP}/stock/EQNVDA`, { waitUntil: "load" });
     await page.waitForFunction(() => document.getElementById("token")?.classList.contains("tk-stock") && window.EON_W && window.EON_W.connected, null, { timeout: 40_000 });

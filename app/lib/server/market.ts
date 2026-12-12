@@ -49,9 +49,18 @@ async function profileNames(addrs: string[]): Promise<Map<string, string>> {
   return out;
 }
 
+// last good answer per list: a failed / slow indexer read never empties the market (no flicker)
+const lastGood = new Map<string, TokensResp>();
 async function rowFor(filter: string, limit = 12): Promise<UiToken[]> {
-  const data = await indexerJson<TokensResp>(`/tokens?filter=${filter}&limit=${limit}`);
-  return (data?.tokens ?? []).map((t) => mapToken(t));
+  const key = `${filter}:${limit}`;
+  let data = await indexerJson<TokensResp>(`/tokens?filter=${filter}&limit=${limit}`);
+  if (data?.tokens) lastGood.set(key, data);
+  else {
+    data = await indexerJson<TokensResp>(`/tokens?filter=${filter}&limit=${limit}`); // one retry
+    if (data?.tokens) lastGood.set(key, data); else data = lastGood.get(key) ?? null;
+  }
+  // logo = our image proxy (metadata → image, permanent CDN cache): never lost on refresh
+  return (data?.tokens ?? []).map((t) => mapToken(t, { logo: (t as { metadataURI?: string | null }).metadataURI ? `/api/token-image/${String(t.address).toLowerCase()}` : null }));
 }
 
 export type MarketData = {

@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   if (!e || !e.v4) return NextResponse.json({ sym, points: [] }, { status: 404 });
   try {
     const points = await v4PointsUsd(e, STOCK_REGISTRY);
-    return NextResponse.json({ sym, points }, { headers: { "cache-control": "no-store" } });
+    return NextResponse.json({ sym, points }, { headers: { "cache-control": "public, max-age=1, s-maxage=2, stale-while-revalidate=10" } });
   } catch {
     return NextResponse.json({ sym, points: [] }, { status: 502 });
   }

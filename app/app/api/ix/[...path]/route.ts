@@ -30,7 +30,7 @@ export async function GET(
       status: res.status,
       headers: {
         "content-type": res.headers.get("content-type") ?? "application/json",
-        "cache-control": "public, max-age=5, stale-while-revalidate=30",
+        "cache-control": "public, max-age=3, s-maxage=5, stale-while-revalidate=30",
       },
     });
   } catch {

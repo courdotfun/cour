@@ -15,6 +15,7 @@ export async function indexerFetch(
   return fetch(url, {
     headers: { accept: "application/json" },
     next: { revalidate: opts.revalidate ?? 10 },
+    signal: AbortSignal.timeout(4000), // a slow indexer must never hold a page (callers fall back)
   });
 }
 

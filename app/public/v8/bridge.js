@@ -691,7 +691,7 @@
     var NATIVE = o.payKey === "C:HYPE" || o.payKey === "C:ETH";
     var other = NATIVE ? null : v4Asset(chainId, o.payKey.slice(2));
     if (!NATIVE && !other) throw err("Choose HYPE, KNTQ or a listed asset.");
-    var ex = B.takeExact && B.takeExact(o.side, o.payKey, o.tok), hash, S;
+    var ex = o.noExact ? null : B.takeExact && B.takeExact(o.side, o.payKey, o.tok), hash, S;
     var me = C.getWallet().address;
     if (o.tok.stock) {
       // the token IS a pair asset (stock token / KNTQ / WHYPE page)
@@ -700,7 +700,7 @@
       var permA = o.side === "buy" ? (NATIVE ? [] : await C.permitStepsNeeded(chainId, other.token, me, 1n)) : await C.permitStepsNeeded(chainId, A.token, me, 1n);
       S = mkSteps(o.onPhase, o.side === "buy"
         ? (NATIVE ? [] : permA.concat([legNative(C, chainId, other.token, other.sym)])).concat([legFromNative(C, chainId, A.token, A.sym)])
-        : permA.concat([legNative(C, chainId, A.token, A.sym)]).concat(other ? [legFromNative(C, chainId, other.token, other.sym)] : []));
+        : permA.concat([legNative(C, chainId, A.token, A.sym)]).concat(other ? [legFromNative(C, chainId, other.token, other.sym)] : []), o.stepAnchor);
       try {
         if (o.side === "buy") {
           var wei = NATIVE ? (ex != null ? ex : C.toRaw(decStr(o.amount, 18), 18)) : await toNative(C, chainId, other, ex != null ? ex : C.toRaw(decStr(o.amount, other.dec), other.dec), S);
@@ -724,7 +724,7 @@
     var permP = o.side === "buy" ? (payIsP || NATIVE ? [] : await C.permitStepsNeeded(chainId, other.token, me, 1n)) : (payIsP ? [] : await C.permitStepsNeeded(chainId, P.token, me, 1n));
     S = mkSteps(o.onPhase, o.side === "buy"
       ? (payIsP ? [] : (NATIVE ? [] : permP.concat([legNative(C, chainId, other.token, other.sym)])).concat([legFromNative(C, chainId, P.token, P.sym)])).concat((await allowanceTo(P.token, me, "router")) === 0n ? ["Approve " + B.dispSym(P.sym)] : []).concat(["Buy $" + o.tok.tick])
-      : (await sellApprovalNeeded(token, me, o) ? ["Approve $" + o.tok.tick] : []).concat(["Sell $" + o.tok.tick]).concat(payIsP ? [] : permP.concat([legNative(C, chainId, P.token, P.sym)]).concat(other ? [legFromNative(C, chainId, other.token, other.sym)] : [])));
+      : (await sellApprovalNeeded(token, me, o) ? ["Approve $" + o.tok.tick] : []).concat(["Sell $" + o.tok.tick]).concat(payIsP ? [] : permP.concat([legNative(C, chainId, P.token, P.sym)]).concat(other ? [legFromNative(C, chainId, other.token, other.sym)] : [])), o.stepAnchor);
     S.asset = B.dispSym(P.sym);
     try {
       if (o.side === "buy") {
@@ -756,6 +756,64 @@
     DET_AT[addrOf(o.tok)] = 0; CND[addrOf(o.tok)] = {};
     return { hash: hash, url: C.explorerTxUrl(chainId, hash) };
   }
+  // ---- wallet modal: Swap and Send are real (same engine as buy / sell) ----
+  function keyAsset(key) {
+    var k = String(key || ""), sym = k.slice(2), out = null;
+    if (k.indexOf("C:") === 0) return { native: true, sym: sym, dec: 18 };
+    if (k.indexOf("S:") === 0) {
+      (D.pairs || []).forEach(function (p) { if (p.symbol === sym) out = { sym: sym, address: p.address, dec: p.decimals }; });
+      if (!out) (D.stocks || []).forEach(function (x) { if (x.sym === sym) out = { sym: sym, address: x.token, dec: x.decimals || 18 }; });
+      return out;
+    }
+    if (k.indexOf("T:") === 0) { (D.tokens || []).forEach(function (t) { if (t.tick === sym && t.address) out = { sym: sym, address: t.address, dec: 18, tok: t }; }); return out; }
+    return null;
+  }
+  function num(v) { var x = Number(String(v).replace(",", ".")); return x > 0 ? x : 0; }
+  B.wallet.swap = async function (fk, tk, amt) {
+    B.clearErr();
+    var C = window.COURChain; if (!C) throw err("Still loading — try again in a second.");
+    if (!C.getWallet().address && cur) await C.connect(cur);
+    var chainId = CHAIN, a = num(amt), anchor = document.getElementById("wmGo");
+    if (!(a > 0)) throw err("Enter an amount.");
+    if (fk === tk) throw err("Choose two different assets.");
+    if (!C.isV4Chain(chainId)) throw err("Swaps run on Elysium. Switch the network to Elysium.");
+    var F = keyAsset(fk), T = keyAsset(tk); if (!F || !T) throw err("This asset can't be swapped here yet.");
+    var base = { noExact: true, stepAnchor: anchor, onPhase: function (p) { if (anchor) anchor.textContent = B.phaseText(p); } };
+    var o;
+    if (F.tok) o = Object.assign({ tok: F.tok, side: "sell", payKey: tk, tokens: a }, base);          // sell a COUR token
+    else if (T.tok) o = Object.assign({ tok: T.tok, side: "buy", payKey: fk, amount: a }, base);       // buy a COUR token
+    else if (!T.native) o = Object.assign({ tok: { stock: true, tick: T.sym, chainId: chainId }, side: "buy", payKey: fk, amount: a }, base);
+    else o = Object.assign({ tok: { stock: true, tick: F.sym, chainId: chainId }, side: "sell", payKey: tk, tokens: a }, base);
+    var r = await tradeV4(o, C, chainId);
+    setTimeout(loadBalances, 400);
+    return r;
+  };
+  B.wallet.send = async function (key, to, amt) {
+    B.clearErr();
+    var C = window.COURChain; if (!C) throw err("Still loading — try again in a second.");
+    if (!/^0x[0-9a-fA-F]{40}$/.test(String(to || "").trim())) throw err("Enter a valid 0x address.");
+    if (!cur) throw err("Connect your wallet first.");
+    if (!C.getWallet().address) await C.connect(cur);
+    var A = keyAsset(key), a = num(amt); if (!A) throw err("This asset can't be sent here yet."); if (!(a > 0)) throw err("Enter an amount.");
+    var me = C.getWallet().address, hex = "0x" + CHAIN.toString(16);
+    var cid = await cur.request({ method: "eth_chainId" });
+    if (parseInt(cid, 16) !== CHAIN) await cur.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hex }] });
+    var raw = C.toRaw(decStr(a, A.dec), A.dec), tx;
+    to = String(to).trim();
+    if (A.native) tx = { from: me, to: to, value: "0x" + raw.toString(16) };
+    else tx = { from: me, to: A.address, value: "0x0", data: "0xa9059cbb" + pad64(to) + raw.toString(16).padStart(64, "0") };
+    var anchor = document.getElementById("wmGo"); if (anchor) anchor.textContent = B.phaseText("confirm");
+    var hash = await cur.request({ method: "eth_sendTransaction", params: [tx] });
+    if (anchor) anchor.textContent = B.phaseText("pending");
+    for (var i = 0; i < 90; i++) {
+      var rc = await rpc("eth_getTransactionReceipt", [hash]).catch(function () { return null; });
+      if (rc) { if (rc.status !== "0x1") throw err("The transfer failed on-chain."); break; }
+      await new Promise(function (r) { setTimeout(r, 1000); });
+    }
+    setTimeout(loadBalances, 400);
+    return { hash: hash, url: C.explorerTxUrl(CHAIN, hash) };
+  };
+
   /** Elysium pay/receive order: HYPE, KNTQ, the token's pair asset, then the rest */
   B.orderPay = function (l, t) {
     var pair = t && !t.stock ? t.pair : null;

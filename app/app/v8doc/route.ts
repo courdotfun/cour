@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { NextRequest, after } from "next/server";
 import { loadMarket } from "@/lib/server/market";
 import { loadStocks } from "@/lib/server/stocks";
 import type { UiToken } from "@/lib/live/map";
@@ -35,7 +35,7 @@ function v8Token(t: UiToken) {
     tick: clean(t.tick).toUpperCase(),
     addr: clean(t.addr),
     pair: clean(t.pair),
-    logo: t.logo && /^(https:\/\/|data:image\/)/.test(t.logo) ? t.logo.replace(/["'<>\s]/g, "") : null,
+    logo: t.logo && /^(https:\/\/|data:image\/|\/api\/token-image\/0x[0-9a-f]{40}$)/.test(t.logo) ? t.logo.replace(/["'<>\s]/g, "") : null,
   };
 }
 
@@ -73,32 +73,33 @@ function netData(id: number, extra: Record<string, unknown>) {
   };
 }
 
-export async function GET(req: NextRequest) {
-  const path = req.nextUrl.searchParams.get("p") ?? "/";
-  const ely = getChain(99901);
-  const [html, market, stocks, ethUsd, hypeUsd] = await Promise.all([v8Doc(req.nextUrl.origin), loadMarket(), loadStocks(), nativeUsd(DEFAULT_CHAIN_ID), nativeUsd(99901)]);
-  // real hourly closes (price snapshots) per stock, last 140 points — v8's EX.hist length
-  // Elysium (v4) pair assets: hourly closes rebuilt from the pool's Swap events (lib/server/v4history.ts)
-  // real fee of the hop pair-asset → native (v4 chains): WHYPE = wrap (0); HYPE-quoted = its pool's
-  // live LP fee; USDC-quoted = its pool + the HYPE/USDC pool. Dynamic-fee pools read from StateView.
+// Everything on the page except the token-page preload is PUBLIC and the same for every visitor:
+// it is built once per server instance and kept 10 s fresh; older copies (≤ 5 min) are served at
+// once while a background refresh runs (after()), so no visitor waits on a slow indexer / RPC.
+type PublicData = { html: string; data: Record<string, unknown>; tokens: ReturnType<typeof v8Token>[]; at: number };
+let pub: PublicData | null = null;
+let pubBusy: Promise<PublicData> | null = null;
+async function buildPublic(origin: string): Promise<PublicData> {
+  const ely = getChain(99901); void ely;
   const hopFees: Record<string, number | null> = {};
-  await Promise.all(pairAssets(DEFAULT_CHAIN_ID).map(async (a) => {
+  const hopP = Promise.all(pairAssets(DEFAULT_CHAIN_ID).map(async (a) => {
     try {
       if (a.price.kind !== "v4-recorded") { hopFees[a.symbol] = null; return; }
       if (a.symbol === "WHYPE") { hopFees[a.symbol] = 0; return; }
-      const f = await v4LpFee(DEFAULT_CHAIN_ID, a.price.poolId as Hex, a.price.fee);
       const w = pairAssets(DEFAULT_CHAIN_ID).find((x) => x.symbol === "WHYPE");
-      if (a.price.quote === "HYPE" || !w || w.price.kind !== "v4-recorded") { hopFees[a.symbol] = f; return; }
-      const wf = await v4LpFee(DEFAULT_CHAIN_ID, w.price.poolId as Hex, w.price.fee);
+      const [f, wf] = await Promise.all([
+        v4LpFee(DEFAULT_CHAIN_ID, a.price.poolId as Hex, a.price.fee),
+        a.price.quote === "HYPE" || !w || w.price.kind !== "v4-recorded" ? Promise.resolve(0) : v4LpFee(DEFAULT_CHAIN_ID, w.price.poolId as Hex, w.price.fee),
+      ]);
       hopFees[a.symbol] = 1 - (1 - f) * (1 - wf);
     } catch { hopFees[a.symbol] = null; }
   }));
+  const [html, market, stocks, ethUsd, hypeUsd] = await Promise.all([v8Doc(origin), loadMarket(), loadStocks(), nativeUsd(DEFAULT_CHAIN_ID), nativeUsd(99901), hopP]);
   const hist = await Promise.all(stocks.map(async (s) => {
     const e = STOCK_REGISTRY.find((x) => x.token.toLowerCase() === String(s.token).toLowerCase() && x.chainId === s.chainId);
     if (e?.v4) return [] as number[]; // pair assets: loaded by the browser from /api/v8/stock-hist (CDN-cached)
     return (await snapshotCandles(s.token)).map((c) => c.c).slice(-140);
   }));
-  // 24h change from the same real series when no other source has it
   stocks.forEach((s, i) => {
     const h = hist[i];
     if (s.chg24h == null && h && h.length >= 25 && h[h.length - 25] > 0) s.chg24h = ((h[h.length - 1] - h[h.length - 25]) / h[h.length - 25]) * 100;
@@ -107,38 +108,45 @@ export async function GET(req: NextRequest) {
   const tokens = [...market.trending, ...market.fresh, ...market.graduated]
     .filter((t) => (seen.has(t.address) ? false : (seen.add(t.address), true)))
     .map(v8Token);
-  // token page: preload its detail so v8's first render already shows real stats
-  const tm = /^\/token\/(0x[0-9a-fA-F]{40})$/.exec(path);
-  const token = tm ? await v8TokenDetail(tm[1].toLowerCase()).catch(() => null) : null;
   const data = {
     tokens,
     stocks: stocks.map((s, i) => ({ sym: clean(s.sym), name: clean(s.name), token: s.token, decimals: STOCK_REGISTRY.find((x) => x.token.toLowerCase() === String(s.token).toLowerCase() && x.chainId === s.chainId)?.tokenDecimals ?? 18, priceUsd: s.priceUsd, chg24h: s.chg24h, chainId: s.chainId, hist: hist[i] })),
     nativeUsd: ethUsd,
-    // v9 network switcher: Elysium is selectable as a network (wallet + HYPE balance), but COUR
-    // itself is live there only once its contracts are deployed (registry active + contracts).
-    // E1/E2: default network = Elysium unless NEXT_PUBLIC_ENABLE_ROBINHOOD=true (lib/chains/registry.ts)
     defaultChainId: DEFAULT_CHAIN_ID,
     defaultNet: getChain(DEFAULT_CHAIN_ID)?.key ?? "robinhood",
     nets: {
-      // explorers: links are real <a href> per chain; an empty URL hides the link (ux.js)
       robinhood: netData(4663, {}),
       elysium: netData(99901, { nativeUsd: hypeUsd }),
     },
     topUsers: market.topUsers.map((u) => ({ address: u.address.toLowerCase(), volumeUsd: u.volumeUsd, tradeCount: u.tradeCount, name: u.name ? clean(u.name) : null })),
     totalTokens: market.totalTokens,
-    // launch pairs = pair assets the factory accepts on this chain (registry launchable)
     pairs: launchablePairAssets(DEFAULT_CHAIN_ID).map((a) => ({ symbol: a.symbol, address: a.address, decimals: a.decimals })),
-    // real fee of the hop pair-asset → native (v4 chains): WHYPE = wrap (0), HYPE-quoted = its pool's
-    // fee, USDC-quoted = its pool + the HYPE/USDC pool. null = chain without v4 routing (v9's own fee).
     hopFees,
-    token,
-    // official social links (footer) — only shown when set; never guessed
     social: {
       x: /^https:\/\/(x|twitter)\.com\/\w+$/.test(process.env.COUR_X_URL ?? "") ? process.env.COUR_X_URL : null,
       discord: /^https:\/\/discord\.(gg|com)\/[\w/]+$/.test(process.env.COUR_DISCORD_URL ?? "") ? process.env.COUR_DISCORD_URL : null,
     },
-    at: Date.now(),
   };
+  return { html, data, tokens, at: Date.now() };
+}
+function refreshPublic(origin: string): Promise<PublicData> {
+  if (!pubBusy) pubBusy = buildPublic(origin).then((p) => { pub = p; return p; }).finally(() => { pubBusy = null; });
+  return pubBusy;
+}
+async function getPublic(origin: string): Promise<PublicData> {
+  const age = pub ? Date.now() - pub.at : Infinity;
+  if (pub && age < 10_000) return pub;
+  if (pub && age < 300_000) { after(() => refreshPublic(origin).catch(() => {})); return pub; }
+  return refreshPublic(origin);
+}
+
+export async function GET(req: NextRequest) {
+  const path = req.nextUrl.searchParams.get("p") ?? "/";
+  // token page: preload its detail (in parallel with the shared data) so v8's first render shows real stats
+  const tm = /^\/token\/(0x[0-9a-fA-F]{40})$/.exec(path);
+  const [P, token] = await Promise.all([getPublic(req.nextUrl.origin), tm ? v8TokenDetail(tm[1].toLowerCase()).catch(() => null) : Promise.resolve(null)]);
+  const html = P.html, tokens = P.tokens;
+  const data = { ...P.data, token, at: Date.now() };
   const hash = initHash(path, tokens);
   // JSON inside <script>: escape "<" so no value can close the tag.
   const inject =

@@ -163,6 +163,20 @@ const SEAMS = [
   ["pools-real-only", `    _pools=tokens.map(function(t,i){`, `    _pools=tokens.filter(function(t){ return !!(t.graduated||t.cat==='graduated'); }).map(function(t,i){`],
   // flat (no-trade) candles have 0 volume: never divide by a 0 max (SVG NaN)
   ["vol-nan", `var vh=Math.max(1,full[g].v/vmax*(volH-4));`, `var vh=Math.max(1,(full[g].v||0)/(vmax||1)*(volH-4));`],
+  // flat chart (no trades yet): a ±1% band around the real price, never a $1 range (axis "$0.00")
+  ["chart-flat-band", `if(full[g].l<lo)lo=full[g].l;}}var rg=(hi-lo)||1;`, `if(full[g].l<lo)lo=full[g].l;}}if(!(hi>lo)&&hi>0&&!_tkYlock){hi=hi*1.01;lo=lo*0.99;}var rg=(hi-lo)||1;`],
+  // ---- wallet modal Swap / Send are real: comma or dot input, errors under the button, button resets ----
+  ["wm-swap-amt", `var f=F(), t=T2(), amt=parseFloat(document.getElementById('wmAmt').value), rr=routeOf(f,t), out=amt*f.px*(1-rr.fee)/t.px, btn=this;`, `var f=F(), t=T2(), amt=parseFloat(String(document.getElementById('wmAmt').value).replace(',','.')), rr=routeOf(f,t), out=amt*f.px*(1-rr.fee)/t.px, btn=this; btn._t0=btn.textContent;`],
+  ["wm-send-amt", `var a=A(), amt=parseFloat(document.getElementById('wmAmt').value), to=document.getElementById('wmTo').value.trim(), btn=this;`, `var a=A(), amt=parseFloat(String(document.getElementById('wmAmt').value).replace(',','.')), to=document.getElementById('wmTo').value.trim(), btn=this; btn._t0=btn.textContent;`],
+  ["wm-catch", `          refreshAll(); setTimeout(closeWModal,1700);
+        });`, `          refreshAll(); setTimeout(closeWModal,1700);
+        }).catch(function(e){ window.__V8BRIDGE__.showErr(btn,e,'Transaction'); btn.disabled=false; btn.textContent=btn._t0||'Confirm'; });`, "all"],
+  ["wm-mkt-stock-only", `stockSide=(f.kind==='stock'||t.kind==='stock');`, `stockSide=((f.kind==='stock'&&!window.__V8BRIDGE__.isCrypto(f.sym))||(t.kind==='stock'&&!window.__V8BRIDGE__.isCrypto(t.sym)));`],
+  ["wm-toast-honest", `okTx.pending(k==='swap'?'Confirming swap…':'Sending…','Step 2 of 3 · waiting for the chain');`, `okTx.pending(k==='swap'?'Confirming swap…':'Sending…','Confirm in your wallet, then the chain confirms it');`],
+  ["stock-count-real", `document.getElementById("tokCount").textContent=tokens.length+" tokens \\u00b7 8 stocks";`, `(function(){ var n=window.__V8BRIDGE__.stockSyms().length; document.getElementById("tokCount").textContent=tokens.length+(tokens.length===1?" token":" tokens")+" \\u00b7 "+n+(n===1?" stock":" stocks"); })();`],
+  // tier "rewards" are Oink's outfit inside the app (no physical merchandise): say so
+  ["tier-outfit-next", `' more to <b>'+nx.n+'</b> ('+nx.w+')</div>'`, `' more to <b>'+nx.n+'</b> (Oink outfit in the app: '+nx.w.replace(/^an? /,'')+')</div>'`],
+  ["tier-outfit-up", `Your balance passed '+money(b.min)+'. Oink now wears '+b.w+'.</div>'`, `Your balance passed '+money(b.min)+'. New Oink outfit in the app: '+b.w.replace(/^an? /,'')+'. It is a look for your in-app mascot, not merchandise.</div>'`],
   ["logos-merge", `  // ---------- promo: 3D orbiting stock tokens ----------`,
     `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } for(var q in LOGOS){ LOGOS[q]=window.__V8BRIDGE__.onDark(LOGOS[q]); } })();
   // ---------- promo: 3D orbiting stock tokens ----------`],
