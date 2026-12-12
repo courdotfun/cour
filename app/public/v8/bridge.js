@@ -1412,6 +1412,20 @@
     LT.L = L;
     for (var q in L) { var o = L[q], d = B.onDark(o); LT.orig[q] = o; LT.dark[q] = d; if (d !== o && LT.pairs.every(function (p) { return p[0] !== o; })) LT.pairs.push([o, d]); }
     setLogos(themeDark());
+    // SVG logo FILES (e.g. /assets/logos/spcx.svg): same rule, dark variant derived from the file itself
+    var seen = {};
+    Object.keys(L).forEach(function (q) {
+      var u = LT.orig[q];
+      if (typeof u !== "string" || !/\.svg(\?|$)/.test(u) || u.indexOf("data:") === 0 || seen[u]) return; seen[u] = 1;
+      fetch(u).then(function (r) { return r.ok ? r.text() : null; }).then(function (txt) {
+        if (!txt) return;
+        var d = B.onDark("data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(txt))));
+        if (B.onDark === null || d === "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(txt)))) return; // nothing drawn in black
+        Object.keys(LT.orig).forEach(function (k) { if (LT.orig[k] === u) LT.dark[k] = d; });
+        LT.pairs.push([u, d]);
+        var dk = themeDark(); setLogos(dk); if (dk) swapDom(true);
+      }).catch(function () {});
+    });
   };
   function setLogos(dark) { if (!LT.L) return; for (var q in LT.orig) LT.L[q] = dark ? LT.dark[q] : LT.orig[q]; }
   function swapDom(dark) {
