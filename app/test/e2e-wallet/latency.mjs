@@ -21,7 +21,7 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
 const out = [];
 for (const [name, path, init] of cases) {
   const ms = []; let st = 0;
-  for (let i = 0; i < N; i++) { const t0 = performance.now(); try { const r = await fetch(APP + path, { ...init, cache: "no-store" }); st = r.status; await r.arrayBuffer(); } catch { st = "ERR"; } ms.push(performance.now() - t0); }
+  for (let i = 0; i < N; i++) { const t0 = performance.now(); try { const r = await fetch(APP + path, { ...init }); st = r.status; await r.arrayBuffer(); } catch { st = "ERR"; } ms.push(performance.now() - t0); }
   out.push({ name, status: st, p50: Math.round(pct(ms, 50)), p95: Math.round(pct(ms, 95)), first: Math.round(ms[0]) });
 }
 console.table(out);

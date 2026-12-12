@@ -1,51 +1,57 @@
-# Domain whitelist / false-positive drafts — cour.fun
+# Domain whitelist / false-positive requests — cour.fun (Elysium, final)
 
-Goal: wallet security warnings ("This website carries a phishing risk") must not appear on
-**cour.fun** before 13 Dec 2026. Owner submits (most forms need the owner's account/email).
-Submission URLs below are the usual channels; **confirm each one is still current before
-sending** (not re-verified for this draft).
+Goal: no "phishing risk" warning on **cour.fun** in Bitget, MetaMask, Trust, or GoPlus/Blockaid-powered
+wallets. **You submit** (the forms need your account/email); this file is the copy-paste pack.
+Links were checked on **12 Dec 2026** by fetching them; the result is written next to each one.
 
 ## Shared facts (paste into every form)
 
 | Field | Value |
 |---|---|
-| Project | COUR — launchpad for community tokens and stock-token pairs (bonding curve → Uniswap v4) |
-| Domains | `cour.fun`, `www.cour.fun` (production). Testing only: `preview.cour.fun` |
-| Chain | Robinhood Chain (chainId 4663). Elysium (99901) planned |
-| Contracts (verified on robin.etherscan.io) | Factory `0x771a90Ff8E9Be8dC9091494D9466C35D162c0f4C` · Router `0x835Afd54F9BA20b18b6807B44886123E85A586f9` · FeeVault `0x69263a34BebDeF24Db3384bfdf9c52794B3a0C76` · Hook `0xD516b7F1F5F8556b731c5eaA1F0B0E19b080A0CC` · PriceReader `0xF7C914E7B7580a7653DcC3b7574bf041F615e359` · CurveImpl `0x7E9dc67a6e0ADF7F35045569efdaE1424D023c00` · GraduationImpl `0xD98f73470D88CDFaCc55a63D34A341bC53efFCc7` |
-| Owner of contracts | Safe 2-of-3 `0xDca6d36E44E848a7C4088Fb5d12FfDEd22EA7fA2` |
+| Project | COUR — launchpad for community tokens paired with crypto (HYPE, KNTQ) or tokenized stocks; bonding curve → Uniswap v4 |
+| Domains | `cour.fun`, `www.cour.fun` (production). Test only: `preview.cour.fun` |
+| Chain | **Elysium (chain ID 99901)**, native gas token HYPE |
+| Owner of all contracts | EOA `0xBfD4F1E813A0287918517e2f8F2B57884bD7c488` (Ownable2Step, accepted 12 Dec 2026) |
+| Contracts (verified, Elysium explorer) | Factory `0x6F0B7F6D5818998B0000eEeD4D1FEfbed7Cbee10` · Router `0x6C3229f0BC33bD8d3709c0215d62BBF099C907F6` · FeeVault `0x4f07776ccca39C37263f903F817b6F207538BB7D` · PriceReaderV4 `0xB95A3c6296ffb228EC4ce825F29F4CC3D4ACD006` · Hook `0xc13a12318251A85D1819714d9972d8D4D4A8a0CC` · CurveImpl `0xa71d3e3F67FDEfd7910A27dB35759F4D1ede2df7` · GraduationImpl `0xAa76ba8FfE95DaC40eDd0dA2B397eB48C8E46F39` |
+| Explorer links | `https://elysium.kinetiq.xyz/explorer/address/<address>` |
+| Third-party contracts the app calls | Uniswap v4 Universal Router `0xa13f7611115752deb2b13813bdde16a5073e4b45`, Permit2 `0x000000000022D473030F116dDEE9F6B43aC78BA3`, WHYPE `0xba876237b0f021a6c6d852d6c26e107997cc5e81` |
 | Official links | X https://x.com/courdotfun · Discord https://discord.gg/xun9eKAC5 · Docs https://cour.fun/docs |
-| What users sign | One free EIP-4361 (Sign-In with Ethereum) message per network: domain = the page's host, nonce, chain ID, issued/expiry time. No `eth_sign`, no permit / unlimited approvals to unknown addresses. Trades call only the Router/Factory above; ERC-20 approvals are for the exact amount to those contracts |
-| Contact | (owner email) |
+| What users sign | One free Sign-In with Ethereum (EIP-4361) message per network (domain = page host, nonce, chain ID, expiry). No `eth_sign`. Approvals: exact amount to the COUR Router/Factory; for swaps back to HYPE, the standard Uniswap Permit2 approval to the Universal Router |
+| Token contract | Fixed 1B supply minted once to its bonding curve; no mint, owner, blacklist, pause or transfer tax (fork simulation: `docs/evidence/2026-12-12/honeypot-check-coink-gicor.json`) |
+| Contact | (your email) |
 
 ## 1. Bitget Wallet
-- Where: in-app **Me → Help & Support → Feedback**, or Bitget Wallet support / security report form
-  (dApp whitelist request). Attach a screenshot of the warning on cour.fun.
-- Text: "cour.fun is flagged as phishing risk in the Bitget Wallet dApp browser. It is the official
-  site of COUR, a launchpad on Robinhood Chain (4663). Verified contracts and official links below.
-  Please review and remove the flag / add it to the dApp whitelist." + shared facts.
+- **Channel:** in-app **Me → Help & Support → Feedback** (dApp flagged) — the reliable route.
+  Web: `https://web3.bitget.com` → Help center / *Contact us* (`https://web3.bitget.com/about?Contact_us`).
+  *Checked 12 Dec:* web3.bitget.com loads (200); `…/en/support` returned **502** twice → use the in-app form.
+- Attach: screenshot of the warning on cour.fun inside Bitget.
+- Text: "cour.fun is the official site of COUR, a token launchpad on Elysium (chain 99901). It is flagged
+  as a phishing risk in the Bitget Wallet dApp browser. Verified contracts and official links below —
+  please review and remove the flag." + shared facts.
 
-## 2. GoPlus Security (dApp security API used by many wallets)
-- Where: GoPlus "dApp security" / false-positive report (gopluslabs.io → contact / report).
-- Text: request a review of `cour.fun` (dApp) and the 7 contract addresses (chain 4663) as benign;
-  mention they are verified and owned by a Safe.
+## 2. GoPlus Security
+- **Channel:** no public web form found. Use the **Technical Support email / Telegram / Discord** listed on
+  `https://gopluslabs.io` (page loads, 200; addresses are behind Cloudflare email protection — open in a browser).
+  Phishing API reference (to check the domain first): `https://docs.gopluslabs.io/reference/phishingsiteusingget`.
+- Note: GoPlus **token security does not list chain 99901** (supported_chains checked 12 Dec: 46 chains, incl. Robinhood 4663, not Elysium) — ask them to add Elysium.
+- Text: request review of the dApp `cour.fun` + the contract list as benign.
 
-## 3. MetaMask — eth-phishing-detect
-- Where: GitHub `MetaMask/eth-phishing-detect` → new issue "False positive: cour.fun" (template in
-  the repo). Only needed if MetaMask actually blocks cour.fun (check first).
-- Text: domain, project description, official X/Discord, contract list, statement that cour.fun is
-  not impersonating any brand.
+## 3. MetaMask (eth-phishing-detect)
+- **Check first:** `https://app.chainpatrol.io/search` (the repo README points there to see why a domain is blocked).
+- **Channel:** GitHub `https://github.com/MetaMask/eth-phishing-detect` (repo loads, 200) → *Issues → New issue*
+  ("False positive: cour.fun"); needs a GitHub login. Only if MetaMask actually warns on cour.fun.
 
-## 4. Blockaid (used by MetaMask, Coinbase Wallet, others for transaction/site warnings)
-- Where: Blockaid false-positive / dApp verification form (blockaid.io → "Report a false positive").
-- Text: shared facts + the exact warning text and wallet where it appears.
+## 4. Blockaid (MetaMask, Coinbase Wallet, others)
+- **Channel:** `https://report.blockaid.io/` ("Report an Issue" from blockaid.io footer; portal loads, 200 —
+  the form itself renders in the browser). Alternative: `https://www.blockaid.io/contact`.
+- Text: shared facts + the exact warning text and the wallet showing it.
 
 ## 5. Trust Wallet
-- Where: support.trustwallet.com → submit a request (dApp flagged) ; attach screenshot.
-- Text: shared facts.
+- **Channel:** `https://help.trustwallet.com/` (support.trustwallet.com redirects here; 200) → *Submit a request*
+  (dApp flagged), or `support@trustwallet.com`.
+- Attach a screenshot; shared facts.
 
 ## Checklist
-- [ ] Reproduce the warning on **cour.fun** (not a *.vercel.app preview: those are flagged as a
-      class) in Bitget, Trust, MetaMask mobile; screenshot each.
-- [ ] Submit 1–5; record date + ticket numbers here.
+- [ ] After go-live, reproduce on **cour.fun** (not preview / *.vercel.app) in Bitget, Trust, MetaMask mobile; screenshot each.
+- [ ] Submit 1–5 (only where a warning appears); write date + ticket number here.
 - [ ] Re-test 24–48 h later.
