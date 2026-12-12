@@ -267,6 +267,11 @@ app.get("/trades", async (c) => {
     params.push(token);
     where.push(`${t.c("token")} = $${params.length}`);
   }
+  const trader = c.req.query("trader")?.toLowerCase();
+  if (trader) {
+    params.push(trader);
+    where.push(`${t.c("trader")} = $${params.length}`);
+  }
   params.push(limit, offset);
   const { rows } = await pool.query(
     `select ${selectList(t.map)} from ${t.t} where ${where.join(" and ")}

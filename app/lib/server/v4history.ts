@@ -241,3 +241,19 @@ export function v4HistoryUsdCached(e: StockEntry, all: StockEntry[]): number[] {
   }
   return hit ?? [];
 }
+
+// ---------------------------------------------------------------------------------------------
+// Live LP fee of each v4 pool (StateView.getSlot0 → lpFee, ppm). Needed because many Elysium
+// pools use DYNAMIC fees (PoolKey.fee = 0x800000 flag), so the key's fee is not the real fee.
+const feeCache = new Map<string, { at: number; fee: number }>();
+export async function v4LpFee(chainId: number, poolId: Hex, keyFee: number): Promise<number> {
+  if (keyFee !== 0x800000) return keyFee / 1e6; // static fee: the key is the truth
+  const k = `${chainId}:${poolId}`, hit = feeCache.get(k);
+  if (hit && Date.now() - hit.at < 60_000) return hit.fee;
+  const sv = (getChain(chainId)?.extra as { v4StateView?: Hex } | undefined)?.v4StateView;
+  if (!sv) return 0;
+  const r = await serverClientFor(chainId).readContract({ address: sv, abi: [parseAbiItem("function getSlot0(bytes32) view returns (uint160,int24,uint24,uint24)")], functionName: "getSlot0", args: [poolId] });
+  const fee = (Number(r[3]) + Number(r[2] & 0xfff)) / 1e6; // lpFee + protocol fee (zeroForOne side, ppm)
+  feeCache.set(k, { at: Date.now(), fee });
+  return fee;
+}

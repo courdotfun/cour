@@ -4,8 +4,10 @@ import { loadStocks } from "@/lib/server/stocks";
 import type { UiToken } from "@/lib/live/map";
 import { snapshotCandles } from "@/lib/server/stock";
 import { STOCK_REGISTRY } from "@/lib/data/stockRegistry";
+import { v4LpFee } from "@/lib/server/v4history";
+import type { Hex } from "viem";
 import { nativeUsd } from "@/lib/server/nativePrice";
-import { DEFAULT_CHAIN_ID, VISIBLE_CHAIN_IDS, launchablePairAssets, getChain } from "@/lib/chains/registry";
+import { DEFAULT_CHAIN_ID, VISIBLE_CHAIN_IDS, launchablePairAssets, getChain, pairAssets } from "@/lib/chains/registry";
 import { v8TokenDetail } from "@/lib/server/v8token";
 
 // Serves design/cour-v8.html (copied verbatim by scripts/extract-v8-doc.mjs → /v8/doc.html)
@@ -62,6 +64,8 @@ function netData(id: number, extra: Record<string, unknown>) {
     visible: VISIBLE_CHAIN_IDS.includes(id),
     poolManager: c?.contracts?.poolManager ?? null,
     feeVault: c?.contracts?.feeVault ?? null,
+    factory: c?.contracts?.factory ?? null,
+    router: c?.contracts?.router ?? null,
     explorer: c?.explorer.url ?? "",
     explorerAlt: c?.explorerAlt?.url ?? "",
     add: c ? { chainId: "0x" + id.toString(16), chainName: c.name, nativeCurrency: c.nativeCurrency, rpcUrls: [c.rpcUrl], blockExplorerUrls: c.explorer.url ? [c.explorer.url] : [] } : null,
@@ -75,6 +79,20 @@ export async function GET(req: NextRequest) {
   const [html, market, stocks, ethUsd, hypeUsd] = await Promise.all([v8Doc(req.nextUrl.origin), loadMarket(), loadStocks(), nativeUsd(DEFAULT_CHAIN_ID), nativeUsd(99901)]);
   // real hourly closes (price snapshots) per stock, last 140 points — v8's EX.hist length
   // Elysium (v4) pair assets: hourly closes rebuilt from the pool's Swap events (lib/server/v4history.ts)
+  // real fee of the hop pair-asset → native (v4 chains): WHYPE = wrap (0); HYPE-quoted = its pool's
+  // live LP fee; USDC-quoted = its pool + the HYPE/USDC pool. Dynamic-fee pools read from StateView.
+  const hopFees: Record<string, number | null> = {};
+  await Promise.all(pairAssets(DEFAULT_CHAIN_ID).map(async (a) => {
+    try {
+      if (a.price.kind !== "v4-recorded") { hopFees[a.symbol] = null; return; }
+      if (a.symbol === "WHYPE") { hopFees[a.symbol] = 0; return; }
+      const f = await v4LpFee(DEFAULT_CHAIN_ID, a.price.poolId as Hex, a.price.fee);
+      const w = pairAssets(DEFAULT_CHAIN_ID).find((x) => x.symbol === "WHYPE");
+      if (a.price.quote === "HYPE" || !w || w.price.kind !== "v4-recorded") { hopFees[a.symbol] = f; return; }
+      const wf = await v4LpFee(DEFAULT_CHAIN_ID, w.price.poolId as Hex, w.price.fee);
+      hopFees[a.symbol] = 1 - (1 - f) * (1 - wf);
+    } catch { hopFees[a.symbol] = null; }
+  }));
   const hist = await Promise.all(stocks.map(async (s) => {
     const e = STOCK_REGISTRY.find((x) => x.token.toLowerCase() === String(s.token).toLowerCase() && x.chainId === s.chainId);
     if (e?.v4) return [] as number[]; // pair assets: loaded by the browser from /api/v8/stock-hist (CDN-cached)
@@ -94,7 +112,7 @@ export async function GET(req: NextRequest) {
   const token = tm ? await v8TokenDetail(tm[1].toLowerCase()).catch(() => null) : null;
   const data = {
     tokens,
-    stocks: stocks.map((s, i) => ({ sym: clean(s.sym), name: clean(s.name), token: s.token, priceUsd: s.priceUsd, chg24h: s.chg24h, chainId: s.chainId, hist: hist[i] })),
+    stocks: stocks.map((s, i) => ({ sym: clean(s.sym), name: clean(s.name), token: s.token, decimals: STOCK_REGISTRY.find((x) => x.token.toLowerCase() === String(s.token).toLowerCase() && x.chainId === s.chainId)?.tokenDecimals ?? 18, priceUsd: s.priceUsd, chg24h: s.chg24h, chainId: s.chainId, hist: hist[i] })),
     nativeUsd: ethUsd,
     // v9 network switcher: Elysium is selectable as a network (wallet + HYPE balance), but COUR
     // itself is live there only once its contracts are deployed (registry active + contracts).
@@ -110,6 +128,9 @@ export async function GET(req: NextRequest) {
     totalTokens: market.totalTokens,
     // launch pairs = pair assets the factory accepts on this chain (registry launchable)
     pairs: launchablePairAssets(DEFAULT_CHAIN_ID).map((a) => ({ symbol: a.symbol, address: a.address, decimals: a.decimals })),
+    // real fee of the hop pair-asset → native (v4 chains): WHYPE = wrap (0), HYPE-quoted = its pool's
+    // fee, USDC-quoted = its pool + the HYPE/USDC pool. null = chain without v4 routing (v9's own fee).
+    hopFees,
     token,
     // official social links (footer) — only shown when set; never guessed
     social: {

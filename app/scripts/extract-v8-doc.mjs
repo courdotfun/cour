@@ -111,6 +111,58 @@ const SEAMS = [
   ["crypto-badge", `badge:'Stock',addr:'Tokenized stock'`, `badge:(window.__V8BRIDGE__.isCrypto(s)?'Token':'Stock'),addr:(window.__V8BRIDGE__.isCrypto(s)?'Crypto token':'Tokenized stock')`],
   ["crypto-badge2", `var bd=$('tkBadge'); if(bd){ bd.textContent='Stock'; bd.className='tk-badge b-grad'; }`, `var bd=$('tkBadge'); if(bd){ bd.textContent=window.__V8BRIDGE__.isCrypto(s)?'Token':'Stock'; bd.className='tk-badge b-grad'; }`],
   ["crypto-addr", `$('tkAddr'); if(addr) addr.textContent='Tokenized stock';`, `$('tkAddr'); if(addr) addr.textContent=window.__V8BRIDGE__.isCrypto(s)?'Crypto token':'Tokenized stock';`],
+  // ---- NO DEMO DATA (owner bug #1): profile activity / stats / followers / user pages are real ----
+  ["demo-activity-seed", /\[\['buy','NOVA',1\.8,'2h ago'\][^\n]*\n/, ``],
+  ["pf-activity-real", /function pfActivity\(\)\{[\s\S]*?\n  \}\n/, `function pfActivity(){ return window.__V8BRIDGE__.activityHTML(); }\n`],
+  ["pf-stats-real", /function pfStatData\(\)\{[\s\S]*?\n  \}\n/, `function pfStatData(){ return window.__V8BRIDGE__.profileStats(Object.keys(_holdings).length); }\n`],
+  ["pf-hold-val", `var val=h.eth*3200;`, `var val=h.eth*window.__V8BRIDGE__.nativeUsd();`],
+  ["pf-port-val", `v=h.eth*3200;`, `v=h.eth*window.__V8BRIDGE__.nativeUsd();`],
+  ["order-local-activity", `_activityLog.unshift({side:_ordSide,tick:_tkTok.tick,qtyK:(qty/1000).toFixed(2),eth:amt.toFixed(4),when:'just now'});`, ``],
+  ["saved-activity", `if(d.activity){ _activityLog.length=0; d.activity.forEach(function(a){ _activityLog.push(a); }); }`, ``],
+  ["pf-followers-0", `<b id="pfFlr">128</b>`, `<b id="pfFlr">0</b>`],
+  ["fol-count", `function fCount(u,i){ return Math.round(u.v/55+30+(100-i)*3)+(isFol(u.full)?1:0); }`, `function fCount(u,i){ window.__V8BRIDGE__.folLoad(u.full); var c=window.__V8BRIDGE__.folGet(u.full); return c?c.followers:0; }
+    window.addEventListener('cour-fol',function(){ try{ draw(); }catch(e){} });`],
+  ["fol-following", `function gCount(u,i){ return 14+(i*7)%83; }`, `function gCount(u,i){ var c=window.__V8BRIDGE__.folGet(u.full); return c?c.following:0; }`],
+  ["fol-is", `function isFol(a){ return !!FOL[a]; }`, `function isFol(a){ var c=window.__V8BRIDGE__.folGet(a); return !!(c&&c.isFollowing); }`],
+  ["fol-set", `function setFol(a,on){ if(on) FOL[a]=1; else delete FOL[a]; try{ localStorage.setItem(FKEY,JSON.stringify(FOL)); }catch(e){} }`, `function setFol(a,on){ window.__V8BRIDGE__.folSet(a,on); }`],
+  ["user-real", `var i=find(a); if(i<0) return; var u=U[i], ti=tierI(u.port), t=TI[ti];`, `var i=find(a); if(i<0) return; var u=U[i]; var _UP=window.__V8BRIDGE__.userPage(u.full,function(){ try{ var pg=document.getElementById('user'); if(pg&&pg.classList.contains('active')) window.showUserPage(a); else if(document.querySelector('.show .up-card')) window.openUserProfile(a); }catch(e){} }); u.port=_UP.port; var ti=tierI(u.port), t=TI[ti];`, "all"],
+  ["user-hold-card", `var hold=(typeof tokens!=='undefined'&&tokens.length)?[0,1,2].map(function(k){ return tokens[(i*3+k)%tokens.length]; }):[], shares=[46,32,22];`, `var hold=_UP.hold.slice(0,3), shares=_UP.shares;`],
+  ["user-hold-page", `var hold=(typeof tokens!=='undefined'&&tokens.length)?[0,1,2,3].map(function(k){ return tokens[(i*3+k)%tokens.length]; }):[], shares=[38,27,21,14];`, `var hold=_UP.hold, shares=_UP.shares;`],
+  ["user-act-page", /var act=\[0,1,2,3,4\]\.map\([\s\S]*?\}\)\.join\(''\);/, `var act=_UP.actHTML;`],
+  ["user-pnl", `<div><small>30d PnL</small><b class="'+(u.pnl>=0?'pos':'neg')+'">'+(u.pnl>=0?'+':'')+u.pnl+'%</b></div>`, `<div><small>Launches</small><b>'+_UP.launches+'</b></div>`, "all"],
+  ["user-joined-card", `
+        +'<div class="up-note">Joined '+esc(u.joined)+'</div>';`, `;`],
+  ["user-joined", `<span>Joined '+esc(u.joined)+'</span>`, ``],
+  // small prices keep 4 significant digits (the display layer turns 0.000004123 into 0.0₅4123)
+  ["price-sig", `function tkFmtP(p){return p>=1?p.toFixed(2):p>=0.01?p.toFixed(4):p.toFixed(6);}`, `function tkFmtP(p){p=+p||0;if(p>=1)return p.toFixed(2);if(p>=0.01)return p.toFixed(4);if(!(p>0))return '0.00';var z=Math.max(0,-Math.floor(Math.log10(p))-1);return p.toFixed(Math.min(20,z+4));}`],
+  // real hop fee pair-asset → native (Elysium: wrap 0%, v4 pool fees), v9's stock fee elsewhere
+  ["route-fee-stock", `if(a.kind==='stock') return [{s:a.sym,f:stockFee()},{s:'ETH'}];`, `if(a.kind==='stock') return [{s:a.sym,f:window.__V8BRIDGE__.hopFee(a.sym,stockFee())},{s:'ETH'}];`],
+  ["route-fee-pair", `return [{s:a.sym,f:tokFee(t),tok:a.sym},{s:P,f:stockFee()},{s:'ETH'}];`, `return [{s:a.sym,f:tokFee(t),tok:a.sym},{s:P,f:window.__V8BRIDGE__.hopFee(P,stockFee())},{s:'ETH'}];`],
+  // ---- #7 HYPE / WHYPE / KNTQ are crypto (Cash tab, cash value), never "stocks"; no invented prices or APY ----
+  ["cls-totals", `a.forEach(function(x){ var v=x.bal*x.px; t[x.kind]+=v; t.total+=v; t.chgW+=v*x.chg; });`, `a.forEach(function(x){ var v=x.bal*x.px; t[(x.kind==='stock'&&window.__V8BRIDGE__.isCrypto(x.sym))?'cash':x.kind]+=v; t.total+=v; t.chgW+=v*(x.chg||0); });`],
+  ["cls-tabs", `var S=a.filter(function(x){return x.kind==='stock';}), T=a.filter(function(x){return x.kind==='token';}), C=a.filter(function(x){return x.kind==='cash';});`, `var _cr=function(x){return x.kind==='stock'&&window.__V8BRIDGE__.isCrypto(x.sym);}, S=a.filter(function(x){return x.kind==='stock'&&!_cr(x);}), T=a.filter(function(x){return x.kind==='token';}), C=a.filter(function(x){return x.kind==='cash'||_cr(x);});`],
+  ["cls-units", `(a.kind==='stock'?'shares':esc(a.sym))`, `(a.kind==='stock'&&!window.__V8BRIDGE__.isCrypto(a.sym)?'shares':esc(a.sym))`],
+  ["no-fake-px", `px:STOCK_PX[s]||100`, `px:STOCK_PX[s]||0`, "all"],
+  ["earn-no-apy", `+'<div class="wl-earn-n"><div><span>Idle stock value</span><b>'+usd(t.stock)+'</b></div><div><span>Est. yearly fees</span><b class="up">~'+usd(t.stock*0.18)+'</b></div></div>'`, `+'<div class="wl-earn-n"><div><span>Idle stock value</span><b>'+usd(t.stock)+'</b></div></div>'`],
+  ["earn-no-apy-note", `+'<div class="wl-earn-note">Fee estimate is based on recent pool volume and changes with it. Pool positions can lose value if prices move apart.</div>';`, `+'<div class="wl-earn-note">Pool positions can lose value if prices move apart.</div>';`],
+  // ---- #9 wallet activity = the same on-chain trades as Profile → Activity ----
+  ["wallet-act-real", /      var ic=\{in:'↓',out:'↑',swap:'⇄',lp:'●'\};\n      var orders=_activityLog\.map[\s\S]*?:'<div class="wl-none">No activity yet\.<\/div>';\n/, `      h=window.__V8BRIDGE__.walletActHTML();\n`],
+  // ---- owner decision: HYPE first, KNTQ second, then the token's pair asset (Elysium) ----
+  ["pay-order", `    return assets().filter(function(a){ return a.key!==own; });`, `    var l=assets().filter(function(a){ return a.key!==own; });
+    if(window.courCur&&window.courCur()==='elysium'){
+      ['KNTQ',_tkTok&&!_tkTok.stock?_tkTok.pair:null].forEach(function(s){ if(s&&('S:'+s)!==own&&!l.some(function(a){return a.key==='S:'+s;})){ var u=findAsset('S:'+s); if(u) l.push(u); } });
+      l=window.__V8BRIDGE__.orderPay(l,_tkTok);
+    }
+    return l;`],
+  ["pay-label", `+'>'+a.sym+(a.kind==='cash'?'':' · '+(a.kind==='stock'?'stock token':'COUR token'))`, `+'>'+a.sym+(a.kind==='cash'?'':' · '+(a.kind==='stock'?(window.__V8BRIDGE__.isCrypto(a.sym)?'crypto':'stock token'):'COUR token'))`],
+  ["pay-default", `var ordPayKey='C:ETH';`, `var ordPayKey=(window.courCur&&window.courCur()==='elysium')?'C:HYPE':'C:ETH';`],
+  ["ct-summary-pair", `+'<div class="pm-row">Paired with<b>'+g('ctPair').value+'</b></div>'`, `+'<div class="pm-row">Paired with<b>'+window.__V8BRIDGE__.dispSym(g('ctPair').value)+'</b></div>'`],
+  ["pf-spark-none", `var sp=document.getElementById('pfSpark');if(sp)sp.innerHTML=pfSparkSVG();`, `var sp=document.getElementById('pfSpark');if(sp)sp.innerHTML=''; // no portfolio history yet: no invented line`],
+  // ---- Pools: only REAL pools (a token's Uniswap v4 pool exists once it graduates); v9's simulated
+  //      TVL / volume / APY / "earn per day" are hidden, never shown as if real ----
+  ["pools-real-only", `    _pools=tokens.map(function(t,i){`, `    _pools=tokens.filter(function(t){ return !!(t.graduated||t.cat==='graduated'); }).map(function(t,i){`],
+  // flat (no-trade) candles have 0 volume: never divide by a 0 max (SVG NaN)
+  ["vol-nan", `var vh=Math.max(1,full[g].v/vmax*(volH-4));`, `var vh=Math.max(1,(full[g].v||0)/(vmax||1)*(volH-4));`],
   ["logos-merge", `  // ---------- promo: 3D orbiting stock tokens ----------`,
     `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } for(var q in LOGOS){ LOGOS[q]=window.__V8BRIDGE__.onDark(LOGOS[q]); } })();
   // ---------- promo: 3D orbiting stock tokens ----------`],
@@ -190,7 +242,7 @@ const SEAMS = [
   ["tok-stats-dollar", `['24h Volume','$'+vol]`, `['24h Volume',vol==='\\u2014'?vol:'$'+vol]`],
   ["tok-stats-liq", `['Liquidity','$'+liq]`, `['Liquidity',liq==='\\u2014'?liq:'$'+liq]`],
   ["tok-about", `[['Creator',t.addr],['Contract',t.addr],['Total supply','1,000,000,000'],['Pair','ETH / '+t.tick],['Launched',t.age+' ago'],['Creator fee',((t.creatorFee>0?t.creatorFee:1)).toFixed(2)+'%']]`,
-    `[['Creator',_D?_D.creator.slice(0,6)+'\\u2026'+_D.creator.slice(-4):'\\u2014'],['Contract',t.addr],['Total supply','1,000,000,000'],['Pair',(_D?_D.pair:t.pair)+' / '+t.tick],['Launched',t.age==='now'?'just now':t.age+' ago'],['Creator fee',_D?(_D.feeBps/100).toFixed(2)+'%':'\\u2014']]`],
+    `[['Creator',_D?_D.creator.slice(0,6)+'\\u2026'+_D.creator.slice(-4):'\\u2014'],['Contract',t.addr],['Total supply','1,000,000,000'],['Pair',window.__V8BRIDGE__.dispSym(_D?_D.pair:t.pair)+' / '+t.tick],['Launched',t.age==='now'?'just now':t.age+' ago'],['Creator fee',_D?(_D.feeBps/100).toFixed(2)+'%':'\\u2014']]`],
   ["tok-candles", `_tkPts=tkPoints(cfg[0],_tkUp,cfg[1]);
     _tkCandles=tkGenCandles(cfg[2],_tkUp,cfg[1]*1.3);`,
     `_tkCandles=window.__V8BRIDGE__.tokenCandles(_tkTok,tf); _tkPts=_tkCandles.map(function(k){return k.c;}); void cfg;`],
@@ -222,13 +274,23 @@ const SEAMS = [
       document.getElementById('ocSmsg').textContent=msg; document.getElementById('ocSsub').textContent=sub;
       document.getElementById('ocSuccess').classList.add('on');
       clearTimeout(window._ordCloseT); window._ordCloseT=setTimeout(function(){ closeOrdModal(); document.getElementById('ordAmt').value=''; refreshAll(); ordCalc(); renderTokOrders(); },1400);
-    }).catch(function(e){ go.textContent=window.__V8BRIDGE__.friendly(e,s.sell?'Sell':'Buy'); setTimeout(function(){ go.disabled=false; go.textContent=go0; },2600); });
+    }).catch(function(e){ window.__V8BRIDGE__.showErr(go,e,s.sell?'Sell':'Buy'); go.disabled=false; go.textContent=go0; });
   };`],
   // fake "live" trade rows every 2.3 s → none (real new trades re-render the list via the bridge poll)
   ["tok-fake-live-trades", `var list=document.getElementById('tkTradeList');if(!list)return;var buy=Math.random()>0.45;`,
     `var list=document.getElementById('tkTradeList');if(!list||window.__V8BRIDGE__)return;var buy=Math.random()>0.45;`],
   // favicon (v8 had none → browsers request /favicon.ico → 404)
-  ["favicon", `<title>COUR Launchpad</title>`, `<title>COUR Launchpad</title>\n<link rel="icon" href="/icon.svg" type="image/svg+xml">`],
+  // wallet connect popups (Bitget, MetaMask…) read these: name + a real PNG icon (#12)
+  ["favicon", `<title>COUR Launchpad</title>`, `<title>COUR</title>
+<meta name="application-name" content="COUR">
+<meta name="apple-mobile-web-app-title" content="COUR">
+<meta name="description" content="Launch and trade tokens paired with stock tokens, on-chain.">
+<meta property="og:site_name" content="COUR"><meta property="og:title" content="COUR"><meta property="og:image" content="/icon-512.png">
+<meta name="theme-color" content="#060907">
+<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="/cour-mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<link rel="manifest" href="/manifest.webmanifest">`],
   // route fee label: v8's simulated dynamic fee → the token's real creator fee (bps from the indexer)
   ["tok-fee-real", `function tokFee(t){ var f=t.creatorFee>0?t.creatorFee/100:(t.cat==='new'?0.01:(t.cat==='trending'?0.006:0.003)); return f*(1+dynX(t.tick))+(marketOpen().open?0:CLOSED_EXTRA); }`,
     `function tokFee(t){ return (t.creatorFee>0?t.creatorFee:0)/100; }`],
@@ -253,19 +315,19 @@ const SEAMS = [
     `      var btn0=btn.textContent, fee=parseFloat(document.getElementById('ctFee').value)||1;
       var links=(function(){ var o={},m={web:'ctLinkWeb',x:'ctLinkX',tg:'ctLinkTg',dc:'ctLinkDc'}; for(var k in m){ var v=(document.getElementById(m[k]).value||'').trim(); if(v){ o[k]=/^https?:\\/\\//i.test(v)?v:'https://'+v; } } return o; })();
       steps.classList.add('on'); btn.disabled=true; btn.textContent='Deploying\\u2026';
-      window.__V8BRIDGE__.launch({name:name,tick:tick,pair:pair,buyEth:buy,desc:desc,logo:logo,feePct:fee,links:links},function(i,cls){ stepState(i,cls); }).then(function(r){
+      window.__V8BRIDGE__.launch({name:name,tick:tick,pair:pair,buyEth:buy,desc:desc,logo:logo,feePct:fee,links:links,stepAnchor:btn},function(i,cls){ stepState(i,cls); }).then(function(r){
         var tk=r.tok;
         tokens.unshift(tk); render(); lastTick=tick; if(window.eonSfx) eonSfx('launch');
         if(window.pushToast) window.pushToast({cat:'newtoken',tick:tick,logo:logo,msg:'New launch: <b>$'+tick+'</b>'});
         form.style.display='none'; done.classList.add('on'); btn.disabled=false; btn.textContent=btn0;
         document.getElementById('ctDoneImg').src=logo;
         document.getElementById('ctDoneName').textContent=name+' ($'+tick+') is live';
-        document.getElementById('ctDoneSub').textContent='Paired with '+pair+' \\u00b7 '+tk.addr;
+        document.getElementById('ctDoneSub').textContent='Paired with '+window.__V8BRIDGE__.dispSym(pair)+' \\u00b7 '+tk.addr;
         document.getElementById('ctDoneChips').innerHTML='<span>Creator fee '+tk.creatorFee+'%</span><span>'+Object.keys(tk.links).length+' link'+(Object.keys(tk.links).length===1?'':'s')+'</span>';
       }).catch(function(e){
         if(window.eonSfx) eonSfx('fail');
         steps.classList.remove('on'); [0,1,2,3].forEach(function(i){ stepState(i,null); });
-        btn.textContent=window.__V8BRIDGE__.friendly(e,'Launch'); setTimeout(function(){ btn.disabled=false; btn.textContent=btn0; },3200);
+        window.__V8BRIDGE__.showErr(btn,e,'Launch'); btn.disabled=false; btn.textContent=btn0;
       });
     };
     document.getElementById('ctView').onclick`],
@@ -296,6 +358,10 @@ const SEAMS = [
 .cf-note{margin:14px 0 0;font-size:11.5px;opacity:.8;max-width:760px}
 body.theme-light .cf a:hover{color:var(--text);text-decoration:underline}
 body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
+#vfCard,.cw-opt[data-w="Smart wallet"]{display:none!important}
+.pl-apy,.pl-stats,.pl-earn,#plHours{display:none!important}
+#plGrid:empty::after{content:"No pools yet. A token gets its Uniswap v4 pool when it graduates from its bonding curve; it will be listed here.";grid-column:1/-1;display:block;padding:18px;border:1px dashed var(--border);border-radius:14px;color:var(--muted);font:500 14px/1.5 var(--sans)}
+.cour-step{font:700 12px var(--mono);color:var(--lime);margin:8px 0 6px;text-align:center;letter-spacing:.02em}.cour-err{color:#f87171;font:600 12.5px/1.4 var(--sans);margin-top:8px;text-align:center}
 .mv-logo,.sx-logo,.wl-logo,.pl-stock,.pl-mini,.ocoin,.card-top .ava[style*="#fff"]{background:#0a0d0b!important;box-shadow:0 0 0 1px rgba(255,255,255,.14)}
 @media(min-width:1024px){.cf{max-width:none;margin:36px 22px 0;padding:30px 30px 96px;font-size:15px}.cf-cols{gap:32px}.cf-col{gap:12px}.cf-col b{font-size:13.5px;margin-bottom:6px}.cf-bar{font-size:13px;margin-top:32px}.cf-note{font-size:12.5px;max-width:980px}}
 @media(max-width:820px){.cf{padding:24px 18px calc(120px + env(safe-area-inset-bottom))}.cf-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 16px}}

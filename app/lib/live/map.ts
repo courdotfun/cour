@@ -70,9 +70,11 @@ function changeAndSpark(candles: CandleRow[] | null, lastUsd: number | null): { 
   if (candles && candles.length > 1) {
     const closes = candles.map((c) => c.closeUsd ?? c.closeStock).filter((x) => isFinite(x) && x > 0);
     if (closes.length > 1) {
-      const first = closes[0];
-      const last = closes[closes.length - 1];
-      const chg = first > 0 ? Math.round(((last - first) / first) * 1000) / 10 : 0;
+      // reference = the window's opening price (first candle's open), live price when known
+      const o0 = candles[0].openUsd ?? candles[0].openStock;
+      const first = o0 && isFinite(o0) && o0 > 0 ? o0 : closes[0];
+      const last = lastUsd && lastUsd > 0 && candles[0].openUsd != null ? lastUsd : closes[closes.length - 1];
+      const chg = first > 0 ? Math.round(((last - first) / first) * 10000) / 100 : 0;
       // down-sample to 8 points for the card sparkline
       const n = 8;
       const h: number[] = [];

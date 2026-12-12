@@ -1,0 +1,14 @@
+{
+  "name": "COUR",
+  "short_name": "COUR",
+  "description": "Launch and trade tokens paired with stock tokens, on-chain.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060907",
+  "theme_color": "#060907",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/cour-mark.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

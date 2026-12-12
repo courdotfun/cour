@@ -7,8 +7,16 @@
 <script src="/v8/ux.js" defer></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>COUR Launchpad</title>
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<title>COUR</title>
+<meta name="application-name" content="COUR">
+<meta name="apple-mobile-web-app-title" content="COUR">
+<meta name="description" content="Launch and trade tokens paired with stock tokens, on-chain.">
+<meta property="og:site_name" content="COUR"><meta property="og:title" content="COUR"><meta property="og:image" content="/icon-512.png">
+<meta name="theme-color" content="#060907">
+<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="/cour-mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fredoka:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -2322,7 +2330,7 @@
         <div>
           <div class="pf-name">jxmes09a <span class="pf-conn">Connected</span></div>
           <div class="pf-addr"><span id="pfAddrTxt">0x7Af3&#8230;24b0</span> <button class="pf-copy" onclick="wCopyAddr(this)">Copy</button> <button class="pf-edit" onclick="openEditProfile()">Edit profile</button> <button class="pf-edit" onclick="okShareProfile()">Share</button></div>
-          <div class="pf-fl" id="pfFl"><span><b id="pfFlr">128</b> followers</span><span><b id="pfFlg">0</b> following</span></div>
+          <div class="pf-fl" id="pfFl"><span><b id="pfFlr">0</b> followers</span><span><b id="pfFlg">0</b> following</span></div>
           <div class="pf-bio" id="pfBio">Building in Web3 &middot; trading tokenized stocks 24/7</div>
         </div>
       </div>
@@ -2534,6 +2542,10 @@
 .cf-note{margin:14px 0 0;font-size:11.5px;opacity:.8;max-width:760px}
 body.theme-light .cf a:hover{color:var(--text);text-decoration:underline}
 body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
+#vfCard,.cw-opt[data-w="Smart wallet"]{display:none!important}
+.pl-apy,.pl-stats,.pl-earn,#plHours{display:none!important}
+#plGrid:empty::after{content:"No pools yet. A token gets its Uniswap v4 pool when it graduates from its bonding curve; it will be listed here.";grid-column:1/-1;display:block;padding:18px;border:1px dashed var(--border);border-radius:14px;color:var(--muted);font:500 14px/1.5 var(--sans)}
+.cour-step{font:700 12px var(--mono);color:var(--lime);margin:8px 0 6px;text-align:center;letter-spacing:.02em}.cour-err{color:#f87171;font:600 12.5px/1.4 var(--sans);margin-top:8px;text-align:center}
 .mv-logo,.sx-logo,.wl-logo,.pl-stock,.pl-mini,.ocoin,.card-top .ava[style*="#fff"]{background:#0a0d0b!important;box-shadow:0 0 0 1px rgba(255,255,255,.14)}
 @media(min-width:1024px){.cf{max-width:none;margin:36px 22px 0;padding:30px 30px 96px;font-size:15px}.cf-cols{gap:32px}.cf-col{gap:12px}.cf-col b{font-size:13.5px;margin-bottom:6px}.cf-bar{font-size:13px;margin-top:32px}.cf-note{font-size:12.5px;max-width:980px}}
 @media(max-width:820px){.cf{padding:24px 18px calc(120px + env(safe-area-inset-bottom))}.cf-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 16px}}
@@ -2900,7 +2912,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   function pfHoldings(){
     var keys=Object.keys(_holdings);
     if(!keys.length)return '<div class="pf-empty">No holdings yet \u2014 buy a token to start your portfolio.</div>';
-    return keys.map(function(tk){var h=_holdings[tk],t=h.tok,pos=t.chg>=0;var val=h.eth*3200;return '<div class="pf-row" style="cursor:pointer" onclick="openToken(\''+t.tick+'\')">'+ava(t)+'<div><div class="pf-rname">'+t.name+'</div><div class="pf-rtick">'+ordQtyFmt(h.qty)+' $'+t.tick+'</div></div><div class="pf-rval"><div class="v">$'+(val>=1000?(val/1000).toFixed(2)+'K':val.toFixed(2))+'</div><div class="c '+(pos?'up':'down')+'">'+(pos?'+':'')+t.chg+'%</div></div></div>';}).join('');
+    return keys.map(function(tk){var h=_holdings[tk],t=h.tok,pos=t.chg>=0;var val=h.eth*window.__V8BRIDGE__.nativeUsd();return '<div class="pf-row" style="cursor:pointer" onclick="openToken(\''+t.tick+'\')">'+ava(t)+'<div><div class="pf-rname">'+t.name+'</div><div class="pf-rtick">'+ordQtyFmt(h.qty)+' $'+t.tick+'</div></div><div class="pf-rval"><div class="v">$'+(val>=1000?(val/1000).toFixed(2)+'K':val.toFixed(2))+'</div><div class="c '+(pos?'up':'down')+'">'+(pos?'+':'')+t.chg+'%</div></div></div>';}).join('');
   }
   function pfCreated(){
     var bc={Graduated:'b-grad',New:'b-new',Trending:'b-trend'};
@@ -2914,12 +2926,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
         +'<div class="cf-bar"><div class="cf-i"><span>Creator fee '+fee+'% \u00B7 you get 80%</span><b data-cf="'+t.tick+'">'+(v/eth).toLocaleString('en-US',{maximumFractionDigits:5})+' ETH \u00B7 $'+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+'</b></div><button class="wl-mini lime" onclick="event.stopPropagation();cfClaim(\''+t.tick+'\')"'+(v<0.005?' disabled':'')+'>Claim</button></div></div>';
     }).join('');
   }
-  function pfActivity(){
-    if(!_activityLog.length)return '<div class="tk-card" style="padding:20px 16px"><div class="pf-empty">No transactions yet.</div></div>';
-    var out='';
-    _activityLog.forEach(function(a){out+='<div class="pf-act"><div class="pf-actic '+a.side+'">'+(a.side==='buy'?'\u2197':'\u2198')+'</div><div class="pf-act-main"><b>'+(a.side==='buy'?'Bought':'Sold')+' '+a.qtyK+'K $'+a.tick+'</b><span>'+a.eth+' ETH</span></div><div class="pf-act-r">'+a.when+'</div></div>';});
-    return '<div class="tk-card" style="padding:6px 16px">'+out+'</div>';
-  }
+  function pfActivity(){ return window.__V8BRIDGE__.activityHTML(); }
   function pfTab(which,btn){
     if(btn){var ts=btn.parentNode.querySelectorAll('.pf-tab');for(var i=0;i<ts.length;i++)ts[i].classList.remove('on');btn.classList.add('on');}
     var host=document.getElementById('pfContent');if(!host)return;
@@ -2930,25 +2937,17 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   function _tokBy(tk){for(var i=0;i<tokens.length;i++)if(tokens[i].tick===tk)return tokens[i];return null;}
   function seedProfile(){
     if(_pfSeeded)return; _pfSeeded=true;
-    [['buy','NOVA',1.8,'2h ago'],['buy','FLARE',1.1,'5h ago'],['sell','QCAT',0.7,'9h ago'],['buy','AUR',0.9,'1d ago'],['sell','VOX',1.2,'1d ago'],['buy','DEEP',0.6,'2d ago']].forEach(function(a){var t=_tokBy(a[1]);var qty=t?a[2]*3200/_pxOf(t):a[2]*1000;_activityLog.push({side:a[0],tick:a[1],qtyK:(qty/1000).toFixed(2),eth:a[2].toFixed(4),when:a[3]});});
-  }
-  function pfStatData(){
-    var keys=Object.keys(_holdings),holds=keys.length,up=0,vol=0;
-    keys.forEach(function(tk){if(_holdings[tk].tok.chg>=0)up++;});
-    _activityLog.forEach(function(a){vol+=parseFloat(a.eth)*3200;});
-    var wr=holds?Math.round(up/holds*100):0;
-    var volTxt=vol>=1000?'$'+(vol/1000).toFixed(1)+'K':'$'+vol.toFixed(0);
-    return [['Holdings',holds+''],['Created',String(window.cfList?cfList().length:2)],['Total volume',volTxt],['Win rate',(holds?wr+'%':'\u2014')]];
-  }
+      }
+  function pfStatData(){ return window.__V8BRIDGE__.profileStats(Object.keys(_holdings).length); }
   function pfRefresh(){
     var st=document.getElementById('pfStats');if(st)st.innerHTML=pfStatData().map(function(a){return '<div class="pf-stat2"><div class="l">'+a[0]+'</div><div class="n">'+a[1]+'</div></div>';}).join('');
     var pv=document.querySelector('#profile .pf-port-v');
-    if(pv){var total=0,pw=0;Object.keys(_holdings).forEach(function(tk){var h=_holdings[tk],v=h.eth*3200;total+=v;pw+=v*h.tok.chg;});var pnl=total>0?pw/total:0,up=pnl>=0;var dl=Math.floor(total),ct=Math.round((total-dl)*100);pv.innerHTML='$'+dl.toLocaleString()+'<span class="pf-cents">.'+(ct<10?'0':'')+ct+'</span> <span class="pf-pnl '+(up?'up':'down')+'">'+(up?'&#9650;':'&#9660;')+' '+(up?'+':'')+pnl.toFixed(1)+'%</span>';}
+    if(pv){var total=0,pw=0;Object.keys(_holdings).forEach(function(tk){var h=_holdings[tk],v=h.eth*window.__V8BRIDGE__.nativeUsd();total+=v;pw+=v*h.tok.chg;});var pnl=total>0?pw/total:0,up=pnl>=0;var dl=Math.floor(total),ct=Math.round((total-dl)*100);pv.innerHTML='$'+dl.toLocaleString()+'<span class="pf-cents">.'+(ct<10?'0':'')+ct+'</span> <span class="pf-pnl '+(up?'up':'down')+'">'+(up?'&#9650;':'&#9660;')+' '+(up?'+':'')+pnl.toFixed(1)+'%</span>';}
     var host=document.getElementById('pfContent');if(host){var on=document.querySelector('.pf-tab.on');var lbl=on?on.textContent.toLowerCase():'holdings';host.innerHTML=lbl.indexOf('created')>=0?pfCreated():lbl.indexOf('activit')>=0?pfActivity():pfHoldings();}
   }
   function pfInit(){
     seedProfile();
-    var sp=document.getElementById('pfSpark');if(sp)sp.innerHTML=pfSparkSVG();
+    var sp=document.getElementById('pfSpark');if(sp)sp.innerHTML=''; // no portfolio history yet: no invented line
     pfRefresh();
   }
   var _pfAvatar=null;
@@ -3517,7 +3516,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
       var n=['ctLinkWeb','ctLinkX','ctLinkTg','ctLinkDc'].filter(function(i){return (g(i).value||'').trim();}).length;
       g('ctFeeV').textContent=g('ctFee').value+'%'; g('ctFee').style.setProperty('--p',((g('ctFee').value-1)/9*100)+'%');
       g('ctSum').innerHTML='<h4>Launch summary</h4>'
-        +'<div class="pm-row">Paired with<b>'+g('ctPair').value+'</b></div>'
+        +'<div class="pm-row">Paired with<b>'+window.__V8BRIDGE__.dispSym(g('ctPair').value)+'</b></div>'
         +'<div class="pm-row">Creator fee<b>'+g('ctFee').value+'%</b></div>'
         +'<div class="pm-row">Links added<b>'+(n?n+' of 4':'None')+'</b></div>';
     }
@@ -3543,19 +3542,19 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
       var btn0=btn.textContent, fee=parseFloat(document.getElementById('ctFee').value)||1;
       var links=(function(){ var o={},m={web:'ctLinkWeb',x:'ctLinkX',tg:'ctLinkTg',dc:'ctLinkDc'}; for(var k in m){ var v=(document.getElementById(m[k]).value||'').trim(); if(v){ o[k]=/^https?:\/\//i.test(v)?v:'https://'+v; } } return o; })();
       steps.classList.add('on'); btn.disabled=true; btn.textContent='Deploying\u2026';
-      window.__V8BRIDGE__.launch({name:name,tick:tick,pair:pair,buyEth:buy,desc:desc,logo:logo,feePct:fee,links:links},function(i,cls){ stepState(i,cls); }).then(function(r){
+      window.__V8BRIDGE__.launch({name:name,tick:tick,pair:pair,buyEth:buy,desc:desc,logo:logo,feePct:fee,links:links,stepAnchor:btn},function(i,cls){ stepState(i,cls); }).then(function(r){
         var tk=r.tok;
         tokens.unshift(tk); render(); lastTick=tick; if(window.eonSfx) eonSfx('launch');
         if(window.pushToast) window.pushToast({cat:'newtoken',tick:tick,logo:logo,msg:'New launch: <b>$'+tick+'</b>'});
         form.style.display='none'; done.classList.add('on'); btn.disabled=false; btn.textContent=btn0;
         document.getElementById('ctDoneImg').src=logo;
         document.getElementById('ctDoneName').textContent=name+' ($'+tick+') is live';
-        document.getElementById('ctDoneSub').textContent='Paired with '+pair+' \u00b7 '+tk.addr;
+        document.getElementById('ctDoneSub').textContent='Paired with '+window.__V8BRIDGE__.dispSym(pair)+' \u00b7 '+tk.addr;
         document.getElementById('ctDoneChips').innerHTML='<span>Creator fee '+tk.creatorFee+'%</span><span>'+Object.keys(tk.links).length+' link'+(Object.keys(tk.links).length===1?'':'s')+'</span>';
       }).catch(function(e){
         if(window.eonSfx) eonSfx('fail');
         steps.classList.remove('on'); [0,1,2,3].forEach(function(i){ stepState(i,null); });
-        btn.textContent=window.__V8BRIDGE__.friendly(e,'Launch'); setTimeout(function(){ btn.disabled=false; btn.textContent=btn0; },3200);
+        window.__V8BRIDGE__.showErr(btn,e,'Launch'); btn.disabled=false; btn.textContent=btn0;
       });
     };
     document.getElementById('ctView').onclick=function(){ if(lastTick) openToken(lastTick); };
@@ -3792,7 +3791,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   function feeLabel(p){ var cl=mktOpenNow()?0:0.002, dy=Math.max(0,p.fee-p.baseFee-cl);
     return (p.baseFee*100).toFixed(2)+'% fee'+(dy>=0.0001?' <span class="pl-closed">+'+(dy*100).toFixed(2)+'% volatile</span>':'')+(cl?' <span class="pl-closed">+'+(cl*100).toFixed(2)+'% closed</span>':''); }
   function buildPools(){
-    _pools=tokens.map(function(t,i){
+    _pools=tokens.filter(function(t){ return !!(t.graduated||t.cat==='graduated'); }).map(function(t,i){
       var pair=t.pair||PAIRS_FALLBACK[i%PAIRS_FALLBACK.length];
       var sp=STOCK_PX[pair]||150;
       var mc=mcNum(t.mc);
@@ -4820,7 +4819,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   };
   var _tkTok=null, _tkPts=null, _tkUp=true, _tkCandles=null, _tkMode="candle", _tkTf="1H", _tkPrice=1, _tkW=800, _tkVs=0, _tkVc=60, _tkDrag=null, _tkYlock=null, _tkTool="cursor", _tkDraws=[], _tkPend=null, _tkGeo={}, _tkTradeTab="trades", _tkInd={ma:true,rsi:false,vol:true};
   function tkHex(n){var s='';for(var i=0;i<n;i++)s+='0123456789abcdef'[Math.floor(Math.random()*16)];return s;}
-  function tkFmtP(p){return p>=1?p.toFixed(2):p>=0.01?p.toFixed(4):p.toFixed(6);}
+  function tkFmtP(p){p=+p||0;if(p>=1)return p.toFixed(2);if(p>=0.01)return p.toFixed(4);if(!(p>0))return '0.00';var z=Math.max(0,-Math.floor(Math.log10(p))-1);return p.toFixed(Math.min(20,z+4));}
   function tkPoints(n,up,vol){var pts=[],v=50,drift=(up?1:-1)*vol*0.05;for(var i=0;i<n;i++){v+=(Math.random()-0.5)*vol+drift;pts.push(v);}return pts;}
   function tkChartSVG(pts,up,burst){
     var w=((document.getElementById("tkChart")||{}).clientWidth)||800,h=window.tkPriceH()+104,pad=18,xw=w-40,max=Math.max.apply(null,pts),min=Math.min.apply(null,pts),rng=(max-min)||1;
@@ -4889,7 +4888,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     if(_tkInd.ma){[[ma7f,"#c3f53c"],[ma25f,"#8fb6ff"]].forEach(function(pr){var arr=pr[0],cc=pr[1],pp="";for(var g=visStart;g<visEnd;g++){if(arr[g]==null)continue;pp+=(pp?" ":"")+Xg(g).toFixed(1)+","+Yp(arr[g]).toFixed(1);}if(pp)body+='<polyline points="'+pp+'" fill="none" stroke="'+cc+'" stroke-width="1.4" vector-effect="non-scaling-stroke" opacity=".9"/>';});}
     var lastTag="";
     if(atRight){var lg=full.length-1;var lyc=Yp(full[lg].c);var lu=full[lg].c>=full[lg].o;var lcol=lu?"#4ade80":"#f87171";body+='<line x1="0" y1="'+lyc.toFixed(1)+'" x2="'+(w-pR)+'" y2="'+lyc.toFixed(1)+'" stroke="'+lcol+'" stroke-width="1" stroke-dasharray="3 3" opacity=".7"/><circle cx="'+Xg(lg).toFixed(1)+'" cy="'+lyc.toFixed(1)+'" r="3" fill="'+lcol+'"><animate attributeName="opacity" values="1;.3;1" dur="1.4s" repeatCount="indefinite"/></circle>';lastTag='<rect x="'+(w-pR).toFixed(1)+'" y="'+(lyc-8).toFixed(1)+'" width="'+pR+'" height="16" fill="'+lcol+'"/><text x="'+(w-pR+5)+'" y="'+(lyc+3.2).toFixed(1)+'" fill="#05130a" font-family="ui-monospace,monospace" font-size="9.5" font-weight="700">$'+tkFmtP(_tkPrice)+'</text>';}
-    if(volH){var vTop=priceH+gap;var vmax=0;for(g=vsInt;g<Math.min(full.length,vsInt+vc+1);g++)if(full[g].v>vmax)vmax=full[g].v;for(g=visStart;g<visEnd;g++){var x=Xg(g);if(x<-iw||x>w-pR+iw)continue;var vh=Math.max(1,full[g].v/vmax*(volH-4));var vcol=full[g].c>=full[g].o?"rgba(74,222,128,.5)":"rgba(248,113,113,.45)";body+='<rect x="'+(x-bw/2).toFixed(1)+'" y="'+(vTop+volH-vh).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+vh.toFixed(1)+'" rx="'+Math.min(2,bw*0.2).toFixed(1)+'" fill="'+vcol+'"/>';}axis+='<text x="2" y="'+(vTop+9)+'" fill="#5c665f" font-family="ui-monospace,monospace" font-size="9">Vol</text>';}
+    if(volH){var vTop=priceH+gap;var vmax=0;for(g=vsInt;g<Math.min(full.length,vsInt+vc+1);g++)if(full[g].v>vmax)vmax=full[g].v;for(g=visStart;g<visEnd;g++){var x=Xg(g);if(x<-iw||x>w-pR+iw)continue;var vh=Math.max(1,(full[g].v||0)/(vmax||1)*(volH-4));var vcol=full[g].c>=full[g].o?"rgba(74,222,128,.5)":"rgba(248,113,113,.45)";body+='<rect x="'+(x-bw/2).toFixed(1)+'" y="'+(vTop+volH-vh).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+vh.toFixed(1)+'" rx="'+Math.min(2,bw*0.2).toFixed(1)+'" fill="'+vcol+'"/>';}axis+='<text x="2" y="'+(vTop+9)+'" fill="#5c665f" font-family="ui-monospace,monospace" font-size="9">Vol</text>';}
     if(rsiH){var rTop=priceH+(volH?volH+gap:0)+gap;var Yr=function(v){return rTop+(100-v)/100*rsiH;};axis+='<line x1="0" y1="'+Yr(70).toFixed(1)+'" x2="'+(w-pR)+'" y2="'+Yr(70).toFixed(1)+'" stroke="rgba(248,113,113,.25)" stroke-dasharray="2 4"/><line x1="0" y1="'+Yr(30).toFixed(1)+'" x2="'+(w-pR)+'" y2="'+Yr(30).toFixed(1)+'" stroke="rgba(74,222,128,.25)" stroke-dasharray="2 4"/>';var rp="";for(g=visStart;g<visEnd;g++){if(rsif[g]==null)continue;rp+=(rp?" ":"")+Xg(g).toFixed(1)+","+Yr(rsif[g]).toFixed(1);}if(rp)body+='<polyline points="'+rp+'" fill="none" stroke="#c084fc" stroke-width="1.4" vector-effect="non-scaling-stroke"/>';axis+='<text x="2" y="'+(rTop+9)+'" fill="#5c665f" font-family="ui-monospace,monospace" font-size="9">RSI 14</text>';}
     _tkGeo={H:H,priceH:priceH,hi:hi,lo:lo,vsF:vsF,pL:pL,iw:iw,scale:scale,len:full.length};
     var _dl=(full.length-1)||1;
@@ -4958,7 +4957,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     tkTab('trades',null);
     document.getElementById('tkDesc').textContent=(_D&&_D.desc)||'';
     if(window.tkUpdRender) tkUpdRender(t);
-    document.getElementById('tkAbout').innerHTML=[['Creator',_D?_D.creator.slice(0,6)+'\u2026'+_D.creator.slice(-4):'\u2014'],['Contract',t.addr],['Total supply','1,000,000,000'],['Pair',(_D?_D.pair:t.pair)+' / '+t.tick],['Launched',t.age==='now'?'just now':t.age+' ago'],['Creator fee',_D?(_D.feeBps/100).toFixed(2)+'%':'\u2014']].map(function(a){return '<div><div class="tk-ab-l">'+a[0]+'</div><div class="tk-ab-v">'+a[1]+'</div></div>';}).join('');
+    document.getElementById('tkAbout').innerHTML=[['Creator',_D?_D.creator.slice(0,6)+'\u2026'+_D.creator.slice(-4):'\u2014'],['Contract',t.addr],['Total supply','1,000,000,000'],['Pair',window.__V8BRIDGE__.dispSym(_D?_D.pair:t.pair)+' / '+t.tick],['Launched',t.age==='now'?'just now':t.age+' ago'],['Creator fee',_D?(_D.feeBps/100).toFixed(2)+'%':'\u2014']].map(function(a){return '<div><div class="tk-ab-l">'+a[0]+'</div><div class="tk-ab-v">'+a[1]+'</div></div>';}).join('');
     var _ordSide='buy';_ob=document.getElementById('ordBtn');if(_ob){_ob.className='ord-submit buy';_ob.textContent='Buy $'+t.tick;}var _oc=document.getElementById('ordCost');if(_oc)_oc.textContent='$0.00';
     showView('token');
     setTimeout(function(){renderChart(null);},40);
@@ -5270,7 +5269,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   function ordConfirm(){
     if(!_tkTok)return;
     var amt=parseFloat(document.getElementById('ordAmt').value)||0;var total=amt*3200,qty=_tkPrice>0?total/_tkPrice:0;
-    _activityLog.unshift({side:_ordSide,tick:_tkTok.tick,qtyK:(qty/1000).toFixed(2),eth:amt.toFixed(4),when:'just now'});var _t=_tkTok;if(!_holdings[_t.tick])_holdings[_t.tick]={tok:_t,qty:0,eth:0};var _h=_holdings[_t.tick];if(_ordSide==='buy'){_h.qty+=qty;_h.eth+=amt;}else{_h.qty-=qty;_h.eth-=amt;if(_h.qty<=0.0001)delete _holdings[_t.tick];}
+    var _t=_tkTok;if(!_holdings[_t.tick])_holdings[_t.tick]={tok:_t,qty:0,eth:0};var _h=_holdings[_t.tick];if(_ordSide==='buy'){_h.qty+=qty;_h.eth+=amt;}else{_h.qty-=qty;_h.eth-=amt;if(_h.qty<=0.0001)delete _holdings[_t.tick];}
     if(_activityLog.length>30)_activityLog.pop();
     document.getElementById('ocBody').style.display='none';
     if(window.eonSfx) eonSfx('ok'); document.getElementById('ocSmsg').textContent=(_ordSide==='buy'?'Bought':'Sold')+' '+ordQtyFmt(qty)+' $'+_tkTok.tick;
@@ -5365,7 +5364,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   // every asset in one list: S:stock, T:COUR token, C:cash
   function assets(){
     var out=[];
-    Object.keys(W.stocks).forEach(function(s){ if(W.stocks[s]>0||(window._tkTok&&!window._tkTok.stock&&window._tkTok.pair===s)) out.push({key:'S:'+s,sym:s,name:STOCK_NAME[s]||s,kind:'stock',bal:W.stocks[s],px:STOCK_PX[s]||100,chg:STOCK_CHG[s]||0,logo:stockLogo(s)}); });
+    Object.keys(W.stocks).forEach(function(s){ if(W.stocks[s]>0||(window._tkTok&&!window._tkTok.stock&&window._tkTok.pair===s)) out.push({key:'S:'+s,sym:s,name:STOCK_NAME[s]||s,kind:'stock',bal:W.stocks[s],px:STOCK_PX[s]||0,chg:STOCK_CHG[s]||0,logo:stockLogo(s)}); });
     Object.keys(_holdings).forEach(function(tk){ var h=_holdings[tk]; out.push({key:'T:'+tk,sym:tk,name:h.tok.name,kind:'token',bal:h.qty,px:tokPx(h.tok),chg:h.tok.chg,logo:ava(h.tok),tok:h.tok}); });
     if(!(window.courCur&&window.courCur()==='elysium')) out.push({key:'C:ETH',sym:'ETH',name:'Ether',kind:'cash',bal:W.cash.ETH,px:window.__V8BRIDGE__.nativeUsd(),chg:null,logo:CASH_LOGO.ETH});
     if(window.courCur&&window.courCur()==='elysium') out.push({key:'C:HYPE',sym:'HYPE',name:'Hype',kind:'cash',bal:W.cash.HYPE||0,px:window.__V8BRIDGE__.hypeUsd(),chg:null,logo:CASH_LOGO.HYPE});
@@ -5374,7 +5373,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   // tradeable universe for swaps (includes stocks/tokens you do not hold yet)
   function universe(){
     var list=assets(), have={}; list.forEach(function(a){have[a.key]=1;});
-    Object.keys(STOCK_NAME).forEach(function(s){ if(!have['S:'+s]) list.push({key:'S:'+s,sym:s,name:STOCK_NAME[s],kind:'stock',bal:0,px:STOCK_PX[s]||100,chg:STOCK_CHG[s]||0}); });
+    Object.keys(STOCK_NAME).forEach(function(s){ if(!have['S:'+s]) list.push({key:'S:'+s,sym:s,name:STOCK_NAME[s],kind:'stock',bal:0,px:STOCK_PX[s]||0,chg:STOCK_CHG[s]||0}); });
     tokens.slice(0,12).forEach(function(t){ if(!have['T:'+t.tick]) list.push({key:'T:'+t.tick,sym:t.tick,name:t.name,kind:'token',bal:0,px:tokPx(t),chg:t.chg,tok:t}); });
     return list;
   }
@@ -5463,7 +5462,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   // ================= WALLET PAGE =================
   function totals(){
     var a=assets(), t={stock:0,token:0,cash:0,total:0,chgW:0};
-    a.forEach(function(x){ var v=x.bal*x.px; t[x.kind]+=v; t.total+=v; t.chgW+=v*x.chg; });
+    a.forEach(function(x){ var v=x.bal*x.px; t[(x.kind==='stock'&&window.__V8BRIDGE__.isCrypto(x.sym))?'cash':x.kind]+=v; t.total+=v; t.chgW+=v*(x.chg||0); });
     t.chg=t.total?t.chgW/t.total:0;
     return t;
   }
@@ -5471,14 +5470,14 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   function rowHead(){ return '<div class="wl-head"><span>Asset</span><span>Price</span><span>24h</span><span>Value</span><span></span></div>'; }
   function row(a,btns,badge){
     var up=a.chg>=0, v=a.bal*a.px;
-    return '<div class="wl-row"><div class="wl-asset">'+a.logo+'<div style="min-width:0"><div class="wl-nm">'+esc(a.sym)+(badge||'')+'</div><div class="wl-sub">'+qty(a.bal,a.kind==='cash'?4:3)+' '+(a.kind==='stock'?'shares':esc(a.sym))+' · '+esc(a.name)+'</div></div></div>'
+    return '<div class="wl-row"><div class="wl-asset">'+a.logo+'<div style="min-width:0"><div class="wl-nm">'+esc(a.sym)+(badge||'')+'</div><div class="wl-sub">'+qty(a.bal,a.kind==='cash'?4:3)+' '+(a.kind==='stock'&&!window.__V8BRIDGE__.isCrypto(a.sym)?'shares':esc(a.sym))+' · '+esc(a.name)+'</div></div></div>'
       +'<div class="wl-num hide-m">$'+tkFmtP(a.px)+'</div>'
       +(a.chg==null?'<div class="wl-num hide-m">\u2014</div>':'<div class="wl-num hide-m '+(up?'up':'down')+'">'+(up?'+':'')+a.chg.toFixed(1)+'%</div>')
       +'<div class="wl-num">'+usd(v)+'</div><div class="wl-btns">'+btns+'</div></div>';
   }
   function renderList(){
     var host=document.getElementById('wlList'), a=assets(), mo=marketOpen().open, h='';
-    var S=a.filter(function(x){return x.kind==='stock';}), T=a.filter(function(x){return x.kind==='token';}), C=a.filter(function(x){return x.kind==='cash';});
+    var _cr=function(x){return x.kind==='stock'&&window.__V8BRIDGE__.isCrypto(x.sym);}, S=a.filter(function(x){return x.kind==='stock'&&!_cr(x);}), T=a.filter(function(x){return x.kind==='token';}), C=a.filter(function(x){return x.kind==='cash'||_cr(x);});
     document.getElementById('wlCntS').textContent=S.length;
     document.getElementById('wlCntT').textContent=T.length;
     document.getElementById('wlCntC').textContent=C.length;
@@ -5500,13 +5499,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     } else if(wlTab==='created'){
       h=(typeof pfCreated==='function')?pfCreated():'';
     } else {
-      var ic={in:'↓',out:'↑',swap:'⇄',lp:'●'};
-      var orders=_activityLog.map(function(o){ return {type:o.side==='buy'?'in':'out',title:(o.side==='buy'?'Bought ':'Sold ')+o.qtyK+'K $'+o.tick,sub:o.eth+' ETH',amt:(o.side==='buy'?'+':'-')+o.qtyK+'K '+o.tick,when:o.when}; });
-      var nowF=function(e){return e.when==='just now';}, oldF=function(e){return e.when!=='just now';};
-      var all=W.log.filter(nowF).concat(orders.filter(nowF),W.log.filter(oldF),orders.filter(oldF));
-      h=all.length?all.map(function(e){
-        return '<div class="wl-act-row"><div class="wl-act-ic '+e.type+'">'+ic[e.type]+'</div><div><b>'+esc(e.title)+'</b><span>'+esc(e.sub)+'</span></div><div class="wl-act-r">'+esc(e.amt)+'<small>'+e.when+'</small></div></div>';
-      }).join(''):'<div class="wl-none">No activity yet.</div>';
+      h=window.__V8BRIDGE__.walletActHTML();
     }
     host.innerHTML=h;
   }
@@ -5554,9 +5547,9 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     var body=document.getElementById('wlEarnBody'); if(!body) return;
     {
       body.innerHTML='<p>Shares sitting in your wallet earn nothing. Pair them with an COUR token in a pool and collect a cut of every swap.</p>'
-        +'<div class="wl-earn-n"><div><span>Idle stock value</span><b>'+usd(t.stock)+'</b></div><div><span>Est. yearly fees</span><b class="up">~'+usd(t.stock*0.18)+'</b></div></div>'
+        +'<div class="wl-earn-n"><div><span>Idle stock value</span><b>'+usd(t.stock)+'</b></div></div>'
         +'<button class="launch" onclick="showView(\'pools\')">Browse pools</button>'
-        +'<div class="wl-earn-note">Fee estimate is based on recent pool volume and changes with it. Pool positions can lose value if prices move apart.</div>';
+        +'<div class="wl-earn-note">Pool positions can lose value if prices move apart.</div>';
     }
   }
   document.querySelectorAll('#wlEarnSeg button').forEach(function(b){
@@ -5869,13 +5862,18 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   },1000);
 
   // ---------- token page: "Pay with" any wallet asset ----------
-  var ordPayKey='C:ETH';
+  var ordPayKey=(window.courCur&&window.courCur()==='elysium')?'C:HYPE':'C:ETH';
   function isStk(t){ t=t||_tkTok; return !!(t&&t.stock); }
   function TL(t){ t=t||_tkTok; return t.stock?t.tick:'$'+t.tick; }
   function heldQ(t){ t=t||_tkTok; return t.stock?(W.stocks[t.tick]||0):((_holdings[t.tick]||{}).qty||0); }
   function payList(){
     var tick=_tkTok&&_tkTok.tick, own=(_tkTok&&_tkTok.stock?'S:':'T:')+tick;
-    return assets().filter(function(a){ return a.key!==own; });
+    var l=assets().filter(function(a){ return a.key!==own; });
+    if(window.courCur&&window.courCur()==='elysium'){
+      ['KNTQ',_tkTok&&!_tkTok.stock?_tkTok.pair:null].forEach(function(s){ if(s&&('S:'+s)!==own&&!l.some(function(a){return a.key==='S:'+s;})){ var u=findAsset('S:'+s); if(u) l.push(u); } });
+      l=window.__V8BRIDGE__.orderPay(l,_tkTok);
+    }
+    return l;
   }
   function payAsset(){ var l=payList(); return findAsset(ordPayKey,l)||l[0]; }
   function tokenAsset(){ if(_tkTok.stock) return {key:'S:'+_tkTok.tick,sym:_tkTok.tick,kind:'stock',name:_tkTok.name,px:_tkPrice,bal:W.stocks[_tkTok.tick]||0}; return {key:'T:'+_tkTok.tick,sym:_tkTok.tick,kind:'token',tok:_tkTok,px:_tkPrice,bal:(_holdings[_tkTok.tick]||{}).qty||0}; }
@@ -5892,7 +5890,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     ensurePayUI();
     var l=payList(), sel=document.getElementById('ordPay');
     if(!findAsset(ordPayKey,l)) ordPayKey=(findAsset('C:ETH',l)||l[0]).key;
-    sel.innerHTML=l.map(function(a){ return '<option value="'+a.key+'"'+(a.key===ordPayKey?' selected':'')+'>'+a.sym+(a.kind==='cash'?'':' · '+(a.kind==='stock'?'stock token':'COUR token'))+(W.connected?'  ('+qty(a.bal,3)+')':'')+'</option>'; }).join('');
+    sel.innerHTML=l.map(function(a){ return '<option value="'+a.key+'"'+(a.key===ordPayKey?' selected':'')+'>'+a.sym+(a.kind==='cash'?'':' · '+(a.kind==='stock'?(window.__V8BRIDGE__.isCrypto(a.sym)?'crypto':'stock token'):'COUR token'))+(W.connected?'  ('+qty(a.bal,3)+')':'')+'</option>'; }).join('');
   }
   window.ordCalc=function(){
     if(!_tkTok) return;
@@ -5981,9 +5979,9 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   // every asset climbs a short chain to ETH; the route meets at the first shared node
   function chainOf(a){
     if(a.kind==='cash') return [{s:'ETH'}];
-    if(a.kind==='stock') return [{s:a.sym,f:stockFee()},{s:'ETH'}];
+    if(a.kind==='stock') return [{s:a.sym,f:window.__V8BRIDGE__.hopFee(a.sym,stockFee())},{s:'ETH'}];
     var t=a.tok||tokByTick(a.sym), P=pairOf(t);
-    return [{s:a.sym,f:tokFee(t),tok:a.sym},{s:P,f:stockFee()},{s:'ETH'}];
+    return [{s:a.sym,f:tokFee(t),tok:a.sym},{s:P,f:window.__V8BRIDGE__.hopFee(P,stockFee())},{s:'ETH'}];
   }
   function routeOf(from,to){
     if(!from||!to||from.key===to.key) return {path:[from?from.sym:''],fee:0,hops:0,resUsdShare:{}};
@@ -6163,7 +6161,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
       document.getElementById('ocSmsg').textContent=msg; document.getElementById('ocSsub').textContent=sub;
       document.getElementById('ocSuccess').classList.add('on');
       clearTimeout(window._ordCloseT); window._ordCloseT=setTimeout(function(){ closeOrdModal(); document.getElementById('ordAmt').value=''; refreshAll(); ordCalc(); renderTokOrders(); },1400);
-    }).catch(function(e){ go.textContent=window.__V8BRIDGE__.friendly(e,s.sell?'Sell':'Buy'); setTimeout(function(){ go.disabled=false; go.textContent=go0; },2600); });
+    }).catch(function(e){ window.__V8BRIDGE__.showErr(go,e,s.sell?'Sell':'Buy'); go.disabled=false; go.textContent=go0; });
   };
 
   // ---------- orders: fills, range math, cancel ----------
@@ -6511,7 +6509,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
       W.orders=(w.orders||[]).map(function(o,i){ o.tok=o.stock?{tick:o.tick,name:o.tick,logo:'',hue:200,stock:true,cat:'stock',pair:o.tick,creatorFee:0}:tokOf(o.tick); o.id=100000+i; return o; }).filter(function(o){ return o.tok; }); }
     Object.keys(_holdings).forEach(function(k){ delete _holdings[k]; });
     if(d.holdings) for(k in d.holdings){ var t=tokOf(k); if(t) _holdings[k]={tok:t,qty:d.holdings[k].qty,eth:d.holdings[k].eth}; }
-    if(d.activity){ _activityLog.length=0; d.activity.forEach(function(a){ _activityLog.push(a); }); }
+    
     Object.keys(_myLp).forEach(function(k){ delete _myLp[k]; });
     if(d.lp) for(k in d.lp){ _myLp[k]=d.lp[k]; if(_myLp[k]&&!_myLp[k].tick) _myLp[k].tick=String(k).split('#')[0]; }
     if(window.EON_SIM) EON_SIM.dt=1;
@@ -8603,10 +8601,11 @@ body.mr-going .ox-sfx{display:none}
     function vchk(u){ return u&&u.ver?VCHK:''; }
     var FKEY='cour-follow-v1', FOL={};
     try{ FOL=JSON.parse(localStorage.getItem(FKEY)||'{}')||{}; }catch(e){ FOL={}; }
-    function isFol(a){ return !!FOL[a]; }
-    function setFol(a,on){ if(on) FOL[a]=1; else delete FOL[a]; try{ localStorage.setItem(FKEY,JSON.stringify(FOL)); }catch(e){} }
-    function fCount(u,i){ return Math.round(u.v/55+30+(100-i)*3)+(isFol(u.full)?1:0); }
-    function gCount(u,i){ return 14+(i*7)%83; }
+    function isFol(a){ var c=window.__V8BRIDGE__.folGet(a); return !!(c&&c.isFollowing); }
+    function setFol(a,on){ window.__V8BRIDGE__.folSet(a,on); }
+    function fCount(u,i){ window.__V8BRIDGE__.folLoad(u.full); var c=window.__V8BRIDGE__.folGet(u.full); return c?c.followers:0; }
+    window.addEventListener('cour-fol',function(){ try{ draw(); }catch(e){} });
+    function gCount(u,i){ var c=window.__V8BRIDGE__.folGet(u.full); return c?c.following:0; }
     function fmtN(n){ return n>=1000?(n/1000).toFixed(1).replace(/\.0$/,'')+'K':String(n); }
     window.courFollowing=function(){ return Object.keys(FOL); };
     var CROWN='<svg class="tu-crown" viewBox="0 0 26 20" fill="currentColor" aria-hidden="true"><path d="M2 6l5.5 4.5L13 2l5.5 8.5L24 6l-2 12H4L2 6Z"/><rect x="4" y="17" width="18" height="2.4" rx="1.2"/></svg>';
@@ -8662,18 +8661,17 @@ body.mr-going .ox-sfx{display:none}
     window.openUserProfile=function(a){
       a=(a||'').toLowerCase();
       var W=window.EON_W; if(W&&W.addr&&W.addr.toLowerCase()===a){ close(); closeList(); try{ showView('profile'); }catch(e){} return; }
-      var i=find(a); if(i<0) return; var u=U[i], ti=tierI(u.port), t=TI[ti];
-      var hold=(typeof tokens!=='undefined'&&tokens.length)?[0,1,2].map(function(k){ return tokens[(i*3+k)%tokens.length]; }):[], shares=[46,32,22];
+      var i=find(a); if(i<0) return; var u=U[i]; var _UP=window.__V8BRIDGE__.userPage(u.full,function(){ try{ var pg=document.getElementById('user'); if(pg&&pg.classList.contains('active')) window.showUserPage(a); else if(document.querySelector('.show .up-card')) window.openUserProfile(a); }catch(e){} }); u.port=_UP.port; var ti=tierI(u.port), t=TI[ti];
+      var hold=_UP.hold.slice(0,3), shares=_UP.shares;
       var h='<button class="up-x" aria-label="Close">×</button><div class="up-hd"><div class="up-ava">'+headSvg(NAMES[i%NAMES.length])+'</div>'
         +'<div class="up-nm">'+esc(u.n)+vchk(u)+'</div><div class="up-ad"><span>'+esc(u.a)+'</span><button class="up-cp" data-cp>Copy</button></div>'
         +'<div class="up-chips"><span class="up-chip"><i></i>'+t[1]+' tier</span><span class="up-chip">Rank #'+(i+1)+' · 24h</span></div>'
         +'<div class="up-fl"><span><b data-fc>'+fmtN(fCount(u,i))+'</b> followers</span><span><b>'+gCount(u,i)+'</b> following</span></div>'
         +'<div class="up-act"><button class="up-follow'+(isFol(u.full)?' on':'')+'" data-fl>'+(isFol(u.full)?'Following':'Follow')+'</button><button class="up-view" data-view>View full profile</button></div></div>'
         +'<div class="up-st"><div><small>Portfolio</small><b>'+money(u.port)+'</b></div><div><small>24h volume</small><b>'+money(u.v)+'</b></div>'
-        +'<div><small>Trades 24h</small><b>'+u.t+'</b></div><div><small>30d PnL</small><b class="'+(u.pnl>=0?'pos':'neg')+'">'+(u.pnl>=0?'+':'')+u.pnl+'%</b></div></div>';
+        +'<div><small>Trades 24h</small><b>'+u.t+'</b></div><div><small>Launches</small><b>'+_UP.launches+'</b></div></div>';
       if(hold.length){ h+='<div class="up-h">Top holdings</div>'+hold.map(function(k,j){ return '<div class="up-hold">'+(typeof ava==='function'?ava(k):'')+'<span>$'+esc(k.tick)+'</span><div class="up-bar"><i style="width:'+shares[j]*2+'%"></i></div><em>'+shares[j]+'%</em></div>'; }).join(''); }
-      h+='<div class="up-h">Badges</div><div class="up-bd">'+TI.map(function(x,j){ var svg=(window.okPigSvg?okPigSvg(x[0]).replace('viewBox="0 0 120 120"','viewBox="8 2 104 100"').replace(/<ellipse class="ok-shadow"[^>]*><\/ellipse>/,''):''); return '<div class="'+(j<=ti?'':'lk')+'"><div class="m" style="background:'+x[2]+'">'+svg+'</div>'+x[1]+'</div>'; }).join('')+'</div>'
-        +'<div class="up-note">Joined '+esc(u.joined)+'</div>';
+      h+='<div class="up-h">Badges</div><div class="up-bd">'+TI.map(function(x,j){ var svg=(window.okPigSvg?okPigSvg(x[0]).replace('viewBox="0 0 120 120"','viewBox="8 2 104 100"').replace(/<ellipse class="ok-shadow"[^>]*><\/ellipse>/,''):''); return '<div class="'+(j<=ti?'':'lk')+'"><div class="m" style="background:'+x[2]+'">'+svg+'</div>'+x[1]+'</div>'; }).join('')+'</div>';
       back.innerHTML='<div class="up-card" style="--uc:'+t[2]+';--ug:'+t[2]+'66">'+h+'</div>';
       back.classList.add('show'); document.documentElement.style.overflow='hidden';
       var cp=back.querySelector('[data-cp]'); if(cp) cp.onclick=function(){ try{ navigator.clipboard.writeText(u.full); }catch(e){} if(window.eonSfx) eonSfx('copy'); cp.textContent='Copied'; setTimeout(function(){ cp.textContent='Copy'; },1400); };
@@ -8684,19 +8682,18 @@ body.mr-going .ox-sfx{display:none}
     // ---- full profile page (opened from the card with "View full profile") ----
     window.showUserPage=function(a){
       a=(a||'').toLowerCase(); var W=window.EON_W; if(W&&W.addr&&W.addr.toLowerCase()===a){ try{ showView('profile'); }catch(e){} return; }
-      var i=find(a); if(i<0) return; var u=U[i], ti=tierI(u.port), t=TI[ti];
+      var i=find(a); if(i<0) return; var u=U[i]; var _UP=window.__V8BRIDGE__.userPage(u.full,function(){ try{ var pg=document.getElementById('user'); if(pg&&pg.classList.contains('active')) window.showUserPage(a); else if(document.querySelector('.show .up-card')) window.openUserProfile(a); }catch(e){} }); u.port=_UP.port; var ti=tierI(u.port), t=TI[ti];
       var sec=document.getElementById('user');
       if(!sec){ sec=document.createElement('section'); sec.className='view'; sec.id='user'; var pv=document.getElementById('profile'); pv.parentNode.insertBefore(sec,pv.nextSibling); }
-      var hold=(typeof tokens!=='undefined'&&tokens.length)?[0,1,2,3].map(function(k){ return tokens[(i*3+k)%tokens.length]; }):[], shares=[38,27,21,14];
-      var act=[0,1,2,3,4].map(function(k){ var tk=tokens.length?tokens[(i*5+k*2)%tokens.length]:null; if(!tk) return ''; var buy=((i+k)%3)!==0, q=Math.max(1,Math.round(u.v/(9+k*4)/Math.max(1,(parseFloat(tk.mc)||1))*10)/10);
-        return '<div class="ug-act"><span class="ug-ic '+(buy?'in':'out')+'">'+(buy?'\u2193':'\u2191')+'</span><div><b>'+(buy?'Bought ':'Sold ')+'$'+esc(tk.tick)+'</b><small>'+['2h ago','5h ago','9h ago','1d ago','2d ago'][k]+'</small></div><em>'+money(Math.round(u.v/(5+k*3)))+'</em></div>'; }).join('');
+      var hold=_UP.hold, shares=_UP.shares;
+      var act=_UP.actHTML;
       sec.innerHTML='<div class="ug" style="--uc:'+t[2]+';--ug:'+t[2]+'66">'
         +'<button class="ug-back" data-back>\u2039 Back</button>'
         +'<div class="ug-hd"><div class="up-ava">'+headSvg(NAMES[i%NAMES.length])+'</div><div class="ug-id"><div class="up-nm">'+esc(u.n)+vchk(u)+'</div><div class="up-ad"><span>'+esc(u.a)+'</span><button class="up-cp" data-cp>Copy</button></div>'
         +'<div class="up-chips"><span class="up-chip"><i></i>'+t[1]+' tier</span><span class="up-chip">Rank #'+(i+1)+' \u00b7 24h</span>'+(u.ver?'<span class="up-chip ver">'+VCHK+'Verified</span>':'')+'</div>'
-        +'<div class="up-fl"><span><b data-fc>'+fmtN(fCount(u,i))+'</b> followers</span><span><b>'+gCount(u,i)+'</b> following</span><span>Joined '+esc(u.joined)+'</span></div></div>'
+        +'<div class="up-fl"><span><b data-fc>'+fmtN(fCount(u,i))+'</b> followers</span><span><b>'+gCount(u,i)+'</b> following</span></div></div>'
         +'<button class="up-follow'+(isFol(u.full)?' on':'')+'" data-fl>'+(isFol(u.full)?'Following':'Follow')+'</button></div>'
-        +'<div class="up-st"><div><small>Portfolio</small><b>'+money(u.port)+'</b></div><div><small>24h volume</small><b>'+money(u.v)+'</b></div><div><small>Trades 24h</small><b>'+u.t+'</b></div><div><small>30d PnL</small><b class="'+(u.pnl>=0?'pos':'neg')+'">'+(u.pnl>=0?'+':'')+u.pnl+'%</b></div></div>'
+        +'<div class="up-st"><div><small>Portfolio</small><b>'+money(u.port)+'</b></div><div><small>24h volume</small><b>'+money(u.v)+'</b></div><div><small>Trades 24h</small><b>'+u.t+'</b></div><div><small>Launches</small><b>'+_UP.launches+'</b></div></div>'
         +'<div class="ug-cols"><div class="ug-card"><div class="up-h">Top holdings</div>'+hold.map(function(k,j){ return '<div class="up-hold" style="cursor:pointer" onclick="openToken(\''+esc(k.tick)+'\')">'+(typeof ava==='function'?ava(k):'')+'<span>$'+esc(k.tick)+'</span><div class="up-bar"><i style="width:'+shares[j]*2+'%"></i></div><em>'+shares[j]+'%</em></div>'; }).join('')+'</div>'
         +'<div class="ug-card"><div class="up-h">Recent activity</div>'+act+'</div></div>'
         +'<div class="ug-card"><div class="up-h">Badges</div><div class="up-bd">'+TI.map(function(x,j){ var svg=(window.okPigSvg?okPigSvg(x[0]).replace('viewBox="0 0 120 120"','viewBox="8 2 104 100"').replace(/<ellipse class="ok-shadow"[^>]*><\/ellipse>/,''):''); return '<div class="'+(j<=ti?'':'lk')+'"><div class="m" style="background:'+x[2]+'">'+svg+'</div>'+x[1]+'</div>'; }).join('')+'</div></div></div>';

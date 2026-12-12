@@ -8,21 +8,25 @@
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { createPublicClient, createWalletClient, http, parseAbi, hexToString, isHex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
 import deployment from "../../lib/chain/deployment-99901.json" with { type: "json" };
 
 const require = createRequire(import.meta.url);
 const { chromium, webkit, devices } = require("@playwright/test");
 const APP = process.env.APP_URL ?? "http://127.0.0.1:3102";
 const RPC = process.env.FORK_RPC ?? "http://127.0.0.1:8546";
-const KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"; // anvil #0, fork only
+// a FRESH wallet per run, funded on the fork: anvil's well-known #0 account has an EIP-7702
+// sweeper delegation on Elysium mainnet that forwards every HYPE it receives (seen in a trace)
+const KEY = process.env.E2E_KEY || generatePrivateKey();
 const EQNVDA = "0x5ceff5c7316067b81b537a9ae011d6882f0a558a";
 const chain = { id: 99901, name: "ely-fork", nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } };
 const pc = createPublicClient({ chain, transport: http(RPC) });
 const me = privateKeyToAccount(KEY);
+await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "anvil_setBalance", params: [me.address, "0x" + (100n * 10n ** 18n).toString(16)] }) });
 const wc = createWalletClient({ chain, account: me, transport: http(RPC) });
 const erc20 = parseAbi(["function balanceOf(address) view returns (uint256)"]);
 const vault = parseAbi(["function creatorOwed(address) view returns (uint256)"]);
+const KNTQ = "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0";
 const bal = (t) => pc.readContract({ address: t, abi: erc20, functionName: "balanceOf", args: [me.address] });
 const results = [], errors = [];
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -53,6 +57,15 @@ async function step(name, fn) {
   try { await fn(); results.push({ name, ok: true, s: ((Date.now() - t0) / 1000).toFixed(1) }); log("PASS", name); }
   catch (e) { results.push({ name, ok: false, err: String(e?.message ?? e).slice(0, 400) }); log("FAIL", name, String(e?.message ?? e).slice(0, 400)); await page.screenshot({ path: `test/e2e-wallet/out/ely-fail-${results.length}.png` }).catch(() => {}); }
 }
+async function dismissNice() {
+  const nice = page.locator('button:has-text("Nice!")');
+  if (await nice.isVisible().catch(() => false)) { await nice.click().catch(() => {}); await page.waitForTimeout(300); }
+  // a leftover "… is live" celebration (v9 can stack two): close every visible one
+  for (let i = 0; i < 3; i++) {
+    const c = await page.evaluate(() => { const b = [...document.querySelectorAll("button")].filter((x) => /^Close$/.test(x.textContent.trim()) && x.offsetParent !== null && x.getBoundingClientRect().width > 0); if (b[0]) { b[0].click(); return true; } return false; });
+    if (!c) break; await page.waitForTimeout(250);
+  }
+}
 async function order({ side, pay, amount }) {
   const nice = page.locator('button:has-text("Nice!")');
   if (await nice.isVisible().catch(() => false)) { await nice.click(); await page.waitForTimeout(300); }
@@ -63,11 +76,14 @@ async function order({ side, pay, amount }) {
   await page.dispatchEvent("#ordAmt", "input");
   await page.click("#ordBtn");
   await page.waitForSelector("#ordModal.show", { timeout: 10_000 });
+  await page.evaluate(() => { window.__steps = []; const seen = new Set(); window.__stepObs && window.__stepObs.disconnect(); window.__stepObs = new MutationObserver(() => { const e = document.getElementById("courStep"); const t = e && e.style.display !== "none" ? e.textContent : ""; if (t && !seen.has(t)) { seen.add(t); window.__steps.push(t); } }); window.__stepObs.observe(document.body, { subtree: true, childList: true, characterData: true }); });
   await page.click("#ocGo");
   const r = await Promise.race([
-    page.waitForSelector("#ocSuccess.on", { timeout: 180_000 }).then(() => "ok"),
-    page.waitForFunction(() => { const g = document.getElementById("ocGo"); return g && g.disabled && !/^Confirm |wallet|Approv|pending|Working|Done|Swap|Wrap/i.test(g.textContent); }, null, { timeout: 180_000 }).then(async () => "err: " + (await page.textContent("#ocGo"))),
+    page.waitForSelector("#ocSuccess.on", { timeout: 240_000 }).then(() => "ok"),
+    page.waitForSelector("#courOrdErr:not([style*='none'])", { timeout: 240_000 }).then(async () => "err: " + (await page.textContent("#courOrdErr"))),
   ]);
+  const steps = await page.evaluate(() => window.__steps || []);
+  if (steps.length) log("steps", JSON.stringify(steps));
   assert(r === "ok", r);
   await page.waitForTimeout(1500);
 }
@@ -82,7 +98,8 @@ async function order({ side, pay, amount }) {
   let cid = 0; await ctx.route("**/api/upload", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ cid: `bafyelytest${++cid}` }) }));
   page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message.slice(0, 200)));
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 200)));
+  page.on("response", (r) => { if (r.status() === 404) log("404 " + r.url().slice(0, 140)); });
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 400)); else if (m.text().indexOf("[cour] leg") === 0) log(m.text()); });
 
   async function chartCheck(label, shot) {
     const tfs = await page.$$eval("#tkTfs .tk-tf", (b) => b.map((x) => x.textContent));
@@ -115,6 +132,7 @@ async function order({ side, pay, amount }) {
   await page.screenshot({ path: "test/e2e-wallet/out/home-elysium.png" });
   await step("connect (signature on chain 99901)", async () => {
     const lg = page.locator("#lgOv.show"); if (await lg.isVisible().catch(() => false)) { for (const b of await page.$$("#lgOv .lg-chk input")) await b.check(); await page.click("#lgOv .lg-btn:not(.ghost)"); }
+    await dismissNice();
     await page.click("header .btn-connect");
     await page.click('#cwList .cw-opt[data-w="MetaMask"]');
     await page.waitForSelector("header .w-chip", { timeout: 20_000 });
@@ -125,22 +143,26 @@ async function order({ side, pay, amount }) {
     await page.goto(`${APP}/create`, { waitUntil: "load" });
     await page.waitForFunction(() => document.body.dataset.view === "create" && window.EON_W && window.EON_W.connected, null, { timeout: 30_000 });
     const pairs = await page.$$eval("#ctPair option", (o) => o.map((x) => x.textContent));
-    assert(pairs.length === 17 && pairs.includes("EQNVDA") && pairs.includes("WHYPE"), "pairs " + pairs);
+    const vals = await page.$$eval("#ctPair option", (o) => o.map((x) => x.value));
+    assert(pairs.length === 17 && pairs[0] === "HYPE" && vals[0] === "WHYPE" && pairs[1] === "KNTQ" && pairs.includes("EQNVDA") && !pairs.includes("WHYPE"), "pairs " + pairs);
+    assert((await page.$eval("#ctPair", (s) => s.value)) === "WHYPE", "default pair should be HYPE (WHYPE)");
     await page.$eval("#ctPair", (s) => { s.value = "EQNVDA"; s.dispatchEvent(new Event("change", { bubbles: true })); });
     const tick = "ELY" + Math.floor(Math.random() * 900 + 100);
     await page.fill("#ctName", "Elysium E2E"); await page.fill("#ctTick", tick); await page.fill("#ctDesc", "Fork test");
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
     await page.setInputFiles("#ctFile", { name: "logo.png", mimeType: "image/png", buffer: png });
     await page.waitForSelector("#ctDrop.has", { timeout: 10_000 });
-    await page.click("#ctNext");
+    await dismissNice(); await page.click("#ctNext");
     await page.fill("#ctBuy", "0,01");
-    await page.click("#ctLaunch");
+    await dismissNice(); await page.click("#ctLaunch");
+    await page.evaluate(() => { window.__steps = []; const seen = new Set(); window.__stepObs = new MutationObserver(() => { const e = document.getElementById("courStep"); const t = e && e.style.display !== "none" ? e.textContent : ""; if (t && !seen.has(t)) { seen.add(t); window.__steps.push(t); } }); window.__stepObs.observe(document.body, { subtree: true, childList: true, characterData: true }); });
     await page.check("#lgOv .lg-chk input");
     await page.click('#lgOv .lg-btn:not(.ghost):has-text("Launch token")');
     const r = await Promise.race([
       page.waitForSelector("#ctDone.on", { timeout: 180_000 }).then(() => "ok"),
-      page.waitForFunction(() => { const b = document.getElementById("ctLaunch"); return b && !/Deploying|Launch token/.test(b.textContent); }, null, { timeout: 180_000, polling: 200 }).then(async () => "err: " + (await page.textContent("#ctLaunch"))),
+      page.waitForSelector("#courCtErr:not([style*='none'])", { timeout: 180_000 }).then(async () => "err: " + (await page.textContent("#courCtErr"))),
     ]);
+    log("steps", JSON.stringify(await page.evaluate(() => window.__steps || [])));
     assert(r === "ok", r);
     launched = await page.evaluate((t) => (window.__V8BRIDGE__.data.tokens || []).find((x) => x.tick === t), tick);
     assert(launched && launched.address, "no launched token");
@@ -150,25 +172,51 @@ async function order({ side, pay, amount }) {
   await step("token page: buy with HYPE (v4 swap HYPE→EQNVDA, then router.buy)", async () => {
     // same session as the launch (a fork token never reaches the mainnet indexer, so /token/<addr> can't deep-link)
     // tap the visible "View token" in v9's "is live" popup (another one sits hidden behind it)
-    const clicked = await page.evaluate(() => { const b = [...document.querySelectorAll("button")].filter((x) => /View token/.test(x.textContent) && x.offsetParent !== null).pop(); if (b) { b.click(); return true; } return false; });
+    // what a user taps: the celebration's own "View token" (it sits on top of the create screen)
+    await page.waitForSelector("#oxCel.show [data-v]", { timeout: 8_000 }).catch(() => {});
+    const clicked = await page.evaluate(() => { const c = document.querySelector("#oxCel.show [data-v]"); if (c) { c.click(); return true; } const b = [...document.querySelectorAll("button")].filter((x) => /View token/.test(x.textContent) && x.offsetParent !== null).pop(); if (b) { b.click(); return true; } return false; });
     if (!clicked) await page.evaluate((t) => window.openToken(t), launched.tick);
     await page.waitForFunction(() => document.body.dataset.view === "token" && window.EON_W && window.EON_W.connected, null, { timeout: 40_000 });
+    await dismissNice();
     const lg = page.locator("#lgOv.show"); if (await lg.isVisible().catch(() => false)) { for (const b of await page.$$("#lgOv .lg-chk input")) await b.check(); await page.click("#lgOv .lg-btn:not(.ghost)"); }
     await page.waitForTimeout(6000); // past the 5 s anti-snipe window
     const b0 = await bal(launched.address);
     await order({ side: "buy", pay: "C:HYPE", amount: "0.02" });
     assert((await bal(launched.address)) > b0, "token balance did not increase");
   });
-  await step("sell 50% (receive EQNVDA)", async () => {
-    const t0 = await bal(launched.address), n0 = await bal(EQNVDA);
-    await page.click(`#token .ord-side button:nth-child(2)`); await page.waitForTimeout(300);
-    const recv = await page.$eval("#ordPay", (s) => s.value);
-    assert(recv === "S:EQNVDA", "sell should auto-select the pair asset, got " + recv);
+  async function sellPct(pctBtn, recvKey) {
+    await dismissNice();
+    await page.click(`#token .ord-side button:nth-child(2)`); await page.waitForTimeout(400);
+    if (recvKey) await page.$eval("#ordPay", (s, v) => { s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); }, recvKey);
     await page.waitForFunction(() => [...document.querySelectorAll("#token .ord-pct button")].every((b) => !b.disabled), null, { timeout: 20_000 });
-    await page.click("#token .ord-pct button:nth-child(2)");
+    await page.click(`#token .ord-pct button:nth-child(${pctBtn})`);
     await page.waitForFunction(() => document.getElementById("ordAmt").value !== "", null, { timeout: 20_000 });
+    await page.evaluate(() => { window.__steps = []; const seen = new Set(); window.__stepObs && window.__stepObs.disconnect(); window.__stepObs = new MutationObserver(() => { const e = document.getElementById("courStep"); const t = e && e.style.display !== "none" ? e.textContent : ""; if (t && !seen.has(t)) { seen.add(t); window.__steps.push(t); } }); window.__stepObs.observe(document.body, { subtree: true, childList: true, characterData: true }); });
     await page.click("#ordBtn"); await page.waitForSelector("#ordModal.show"); await page.click("#ocGo");
-    await page.waitForSelector("#ocSuccess.on", { timeout: 120_000 });
+    const r = await Promise.race([
+      page.waitForSelector("#ocSuccess.on", { timeout: 240_000 }).then(() => "ok"),
+      page.waitForSelector("#courOrdErr:not([style*='none'])", { timeout: 240_000 }).then(async () => "err: " + (await page.textContent("#courOrdErr"))),
+    ]);
+    log("steps", JSON.stringify(await page.evaluate(() => window.__steps || [])));
+    assert(r === "ok", r);
+    await page.waitForTimeout(1500);
+  }
+  await step("sell 25% → HYPE (Receive in defaults to HYPE; sell → EQNVDA → v4 swap → HYPE)", async () => {
+    await page.click(`#token .ord-side button:nth-child(2)`); await page.waitForTimeout(400);
+    const recv = await page.$eval("#ordPay", (s) => s.value);
+    assert(recv === "C:HYPE", "Receive in should default to HYPE, got " + recv);
+    const opts = await page.$$eval("#ordPay option", (o) => o.map((x) => x.value));
+    assert(opts[0] === "C:HYPE" && opts[1] === "S:KNTQ" && opts[2] === "S:EQNVDA", "order HYPE, KNTQ, pair: " + opts.slice(0, 4));
+    const t0 = await bal(launched.address), n0 = await bal(EQNVDA), h0 = await pc.getBalance({ address: me.address });
+    await sellPct(1, null);
+    const h1 = await pc.getBalance({ address: me.address });
+    assert((await bal(launched.address)) < t0, "token balance did not drop");
+    assert((await bal(EQNVDA)) <= n0, "EQNVDA should not be left over");
+    assert(h1 > h0, "HYPE did not arrive");
+  });
+  await step("sell 25% → EQNVDA (pair asset chosen)", async () => {
+    const t0 = await bal(launched.address), n0 = await bal(EQNVDA);
+    await sellPct(1, "S:EQNVDA");
     assert((await bal(launched.address)) < t0 && (await bal(EQNVDA)) > n0, "sell not reflected");
   });
   await step("token chart: v9 chart, 1S…1D, live each second", async () => { await chartCheck("token", "chart-token"); });
@@ -195,6 +243,42 @@ async function order({ side, pay, amount }) {
     assert((await bal(EQNVDA)) > n0, "EQNVDA not received");
   });
   await step("stock chart: v9 chart, 1S…1D, live each second", async () => { await chartCheck("stock", "chart-stock"); });
+  await step("stock page: sell EQNVDA → HYPE (Permit2 + Universal Router)", async () => {
+    await dismissNice();
+    const n0 = await bal(EQNVDA), h0 = await pc.getBalance({ address: me.address });
+    await page.click(`#token .ord-side button:nth-child(2)`); await page.waitForTimeout(400);
+    const recv = await page.$eval("#ordPay", (s) => s.value);
+    assert(recv === "C:HYPE", "stock sell should receive HYPE, got " + recv);
+    await page.click(`#token .ord-side button:nth-child(1)`); await page.waitForTimeout(200);
+    await page.click(`#token .ord-side button:nth-child(2)`); await page.waitForTimeout(400);
+    const dis = await page.$$eval("#token .ord-pct button", (b) => b.map((x) => x.textContent + ":" + x.disabled));
+    log("pct", JSON.stringify(dis));
+    await page.waitForFunction(() => { const b = document.querySelector("#token .ord-pct button:nth-child(2)"); return b && !b.disabled; }, null, { timeout: 20_000 });
+    await page.click("#token .ord-pct button:nth-child(2)");
+    await page.waitForFunction(() => document.getElementById("ordAmt").value !== "", null, { timeout: 20_000 });
+    await page.evaluate(() => { window.__steps = []; const seen = new Set(); window.__stepObs = new MutationObserver(() => { const e = document.getElementById("courStep"); const t = e && e.style.display !== "none" ? e.textContent : ""; if (t && !seen.has(t)) { seen.add(t); window.__steps.push(t); } }); window.__stepObs.observe(document.body, { subtree: true, childList: true, characterData: true }); });
+    await page.click("#ordBtn"); await page.waitForSelector("#ordModal.show"); await page.click("#ocGo");
+    const r = await Promise.race([
+      page.waitForSelector("#ocSuccess.on", { timeout: 240_000 }).then(() => "ok"),
+      page.waitForSelector("#courOrdErr:not([style*='none'])", { timeout: 240_000 }).then(async () => "err: " + (await page.textContent("#courOrdErr"))),
+    ]);
+    log("steps", JSON.stringify(await page.evaluate(() => window.__steps || [])));
+    assert(r === "ok", r);
+    assert((await bal(EQNVDA)) < n0 && (await pc.getBalance({ address: me.address })) > h0, "EQNVDA → HYPE not reflected");
+  });
+  await step("stock page: buy KNTQ with HYPE, then buy EQNVDA paying KNTQ (KNTQ → HYPE → EQNVDA)", async () => {
+    await page.goto(`${APP}/stock/KNTQ`, { waitUntil: "load" });
+    await page.waitForFunction(() => document.getElementById("token")?.classList.contains("tk-stock") && window.EON_W && window.EON_W.connected, null, { timeout: 40_000 });
+    const k0 = await bal(KNTQ);
+    await order({ side: "buy", pay: "C:HYPE", amount: "0.02" });
+    const k1 = await bal(KNTQ); assert(k1 > k0, "KNTQ not received");
+    await page.goto(`${APP}/stock/EQNVDA`, { waitUntil: "load" });
+    await page.waitForFunction(() => document.getElementById("token")?.classList.contains("tk-stock") && window.EON_W && window.EON_W.connected, null, { timeout: 40_000 });
+    await page.waitForTimeout(3000);
+    const n0 = await bal(EQNVDA);
+    await order({ side: "buy", pay: "S:KNTQ", amount: "1" });
+    assert((await bal(EQNVDA)) > n0 && (await bal(KNTQ)) < k1, "pay with KNTQ not reflected");
+  });
   await step("live trades panel shows the fork trades", async () => {
     await page.goto(`${APP}/`, { waitUntil: "load" });
     await page.waitForFunction(() => document.querySelectorAll("#newsList .news-card").length > 0, null, { timeout: 30_000 }).catch(() => {});
@@ -203,6 +287,6 @@ async function order({ side, pay, amount }) {
   });
   await page.screenshot({ path: "test/e2e-wallet/out/ely-final.png" }).catch(() => {});
   await browser.close();
-  console.log(JSON.stringify({ results, consoleErrors: errors.filter((e) => !/Expected length/.test(e)).slice(0, 12) }, null, 2));
+  console.log(JSON.stringify({ results, consoleErrors: errors.filter((e) => !/Expected length|Failed to load resource/.test(e)).slice(0, 12), notFound: errors.filter((e) => /Failed to load resource/.test(e)).length }, null, 2));
   process.exit(results.every((r) => r.ok) ? 0 : 1);
 })();

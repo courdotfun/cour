@@ -42,6 +42,8 @@
         return P + btoa(svg);
       } catch (e) { return uri; }
     },
+    /** real fee of the hop pair asset → native coin; v9's own fee where the chain has none */
+    hopFee: function (sym, dflt) { var h = D.hopFees || {}; return h[sym] != null ? h[sym] : dflt; },
     /** pair assets that are crypto, not equity exposure (labels/copy only) */
     isCrypto: function (s) { return s === "WHYPE" || s === "HYPE" || s === "KNTQ"; },
     /** logo per pair asset: "/assets/logos/…" or "@KEY" = reuse v9's own LOGOS[KEY] (company logos) */
@@ -188,6 +190,8 @@
     ]);
     var b = r[0], pf = r[1];
     if (b && b.native) w.cash.ETH = b.native.balance || 0;
+    if (pf) { PFS[a] = pf; PFS_AT[a] = Date.now(); }
+    ACT_AT[a] = 0; // a trade just happened (or a fresh connect): activity re-reads
     // Elysium: native HYPE balance, read on Elysium itself (COUR contracts not needed for this)
     if (netKey() === "elysium") {
       try { var hb = await rpcOn(netChainId("elysium"), "eth_getBalance", [a, "latest"]); w.cash.HYPE = Number(BigInt(hb)) / 1e18; } catch (x) {}
@@ -326,7 +330,14 @@
     var base = n ? (alt ? n.explorerAlt : n.explorer) : "";
     return base && id ? String(base).replace(/\/$/, "") + "/" + kind + "/" + id : "";
   };
-  B.tokenPx = function (t) { if (t && t.stock) return PX[t.tick] || 0; var d = DET[addrOf(t)]; return (d && d.priceUsd) || t.lastPriceUsd || 0; };
+  /** market cap = live price × 1,000,000,000 supply (fixed supply, so FDV = market cap) */
+  function mcFmt(v) { return !(v > 0) ? "0" : v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? (v / 1e3).toFixed(2) + "K" : v.toFixed(2); }
+  B.tokenPx = function (t) {
+    if (t && t.stock) return PX[t.tick] || 0;
+    var d = DET[addrOf(t)], p = (d && d.priceUsd) || (t && t.lastPriceUsd) || 0;
+    if (t && p > 0) { t.mc = mcFmt(p * 1e9); t.fdv = t.mc; t._mc = p * 1e9; } // every card / page reads the live value
+    return p;
+  };
   B.tokenDetail = function (t) {
     if (t && t.stock) return null; // stock page: stockFill() renders real price stats
     var a = addrOf(t), d = DET[a];
@@ -442,6 +453,15 @@
     if (arr.length < 2 || !window.tkLiveCandles) return;
     window.tkLiveCandles(arr);
     var pr = document.getElementById("tkPrice"), px = B.tokenPx(t);
+    // 24h change from the same real points (token younger than 24h: since its first trade)
+    if (!t.stock) {
+      var P = PTS[keyOf(t)] || [], cut = Date.now() / 1000 - 86400, ref = null;
+      for (var i = 0; i < P.length; i++) { if (P[i].t <= cut) ref = P[i].p; else { if (ref == null) ref = P[i].p; break; } }
+      if (ref > 0 && px > 0) {
+        t.chg = Math.round((px / ref - 1) * 10000) / 100;
+        var ce = document.getElementById("tkChg"); if (ce) { var up = t.chg >= 0; ce.textContent = (up ? "▲ +" : "▼ ") + Math.abs(t.chg).toFixed(2) + "%  ·  24h"; ce.className = "tk-chg " + (up ? "up" : "down"); }
+      }
+    }
     if (pr && px > 0 && window.tkFmtP) pr.textContent = "$" + window.tkFmtP(px);
   }, 1000);
   B.tradesHTML = function (t) {
@@ -583,18 +603,191 @@
   // =====================================================================
   var SLIPPAGE_BPS = 100;
   function decStr(n, d) { var x = Number(n); if (!(x > 0)) return "0"; return x.toFixed(Math.min(d, 12)).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, ""); }
+  // ---- multi-tx flows: "Step i of n · what" above the button; errors on their own line (#13, #5) ----
+  function lineEl(anchor, id, cls) {
+    if (!anchor || !anchor.parentNode) return null;
+    var el = document.getElementById(id);
+    if (!el) { el = document.createElement("div"); el.id = id; el.className = cls; }
+    var want = id.indexOf("Err") >= 0 ? anchor.nextSibling : anchor;
+    if (el.parentNode !== anchor.parentNode || (id.indexOf("Err") >= 0 ? el.previousSibling !== anchor : el.nextSibling !== anchor)) anchor.parentNode.insertBefore(el, want);
+    return el;
+  }
+  function mkSteps(onPhase, plan, anchor) {
+    var S = { L: plan.slice(), i: 0, appr: false };
+    function show() { var el = lineEl(anchor || document.getElementById("ocGo"), "courStep", "cour-step"); if (el) { el.textContent = S.i ? "Step " + S.i + " of " + S.L.length + " · " + S.L[S.i - 1] : ""; el.style.display = S.i ? "" : "none"; } }
+    S.go = function (label) { S.i++; if (S.L[S.i - 1] !== label) S.L.splice(S.i - 1, 0, label); S.appr = false; show(); };
+    // an approval the contract helper sends on its own becomes its own visible step
+    S.ph = function (p, x) {
+      if (p === "approve" && !S.appr) { S.L.splice(S.i - 1, 0, "Approve " + (S.asset || "token")); S.appr = true; show(); }
+      else if (p === "confirm" && S.appr) { S.appr = false; S.i++; show(); }
+      if (onPhase) onPhase(p, x);
+    };
+    S.raw = function (p, x) { if (onPhase) onPhase(p, x); };
+    S.end = function () { S.i = 0; show(); };
+    return S;
+  }
+  /** show an error under the button (never as the button's label) */
+  B.showErr = function (anchor, e, action) {
+    var el = lineEl(anchor, anchor && anchor.id === "ocGo" ? "courOrdErr" : "courCtErr", "cour-err");
+    var st = document.getElementById("courStep"); if (st) st.style.display = "none";
+    if (!el) return;
+    el.textContent = B.friendly(e, action); el.style.display = "";
+    clearTimeout(el._t); el._t = setTimeout(function () { el.style.display = "none"; }, 9000);
+  };
+  B.clearErr = function () { ["courOrdErr", "courCtErr"].forEach(function (id) { var e = document.getElementById(id); if (e) e.style.display = "none"; }); };
+  async function tokBal(token, who) { return balanceOf(token, who); }
+
+  // =====================================================================
+  // ELYSIUM TRADING (Uniswap v4 chains) — every "Pay with" / "Receive in" asset works:
+  //   HYPE (native), KNTQ, the token's pair asset, any other pair asset. Each leg is one
+  //   wallet tx, shown as "Step i of n · …": wrap/unwrap (no fee), v4 swap, router buy/sell.
+  // =====================================================================
+  function v4Asset(chainId, sym) {
+    var st = null; (D.stocks || []).forEach(function (x) { if (x.sym === sym && (x.chainId || CHAIN) === chainId) st = x; });
+    if (!st) return null;
+    var pa = window.COURChain.findPairAsset(chainId, st.token);
+    return { sym: sym, token: String(st.token).toLowerCase(), dec: (pa && pa.decimals) || 18 };
+  }
+  function slip(x) { return (x * BigInt(10000 - SLIPPAGE_BPS)) / 10000n; }
+  function isWr(C, chainId, a) { return String(a).toLowerCase() === String(C.wrappedNative(chainId) || "").toLowerCase(); }
+  function legNative(C, chainId, asset, sym) { return isWr(C, chainId, asset) ? "Unwrap WHYPE → HYPE" : "Swap " + sym + " → HYPE"; }
+  function legFromNative(C, chainId, asset, sym) { return isWr(C, chainId, asset) ? "Wrap HYPE → WHYPE" : "Swap HYPE → " + sym; }
+  async function toNative(C, chainId, X, amt, S) {
+    var out = await C.quoteAssetToNative(chainId, X.token, amt);
+    var leg = legNative(C, chainId, X.token, X.sym);
+    // Permit2 approvals (first time only) become their own steps, then the swap/unwrap itself
+    return (await C.assetToNative({ chainId: chainId, asset: X.token, amountIn: amt, minOut: slip(out), onPhase: S.raw, onStep: function (l) { S.go(/^(Unwrap|Swap)/.test(l) ? leg : l); } })).received;
+  }
+  async function fromNative(C, chainId, X, wei, S) {
+    if (!(wei > 0n)) throw err("The previous step returned no HYPE. Please try again.");
+    try { console.info("[cour] leg HYPE → " + X.sym + " with " + String(wei) + " wei"); } catch (x) {}
+    var exp = await C.quoteNativeToAsset(chainId, X.token, wei);
+    S.go(legFromNative(C, chainId, X.token, X.sym));
+    return (await C.nativeToAsset({ chainId: chainId, asset: X.token, amountIn: wei, minOut: slip(exp), onPhase: S.raw })).received;
+  }
+  /** phases of one contract call → steps: an approval lands on its own (planned) step, then the main one */
+  function phaseTo(S, apprLabel, mainLabel, onPhase) {
+    return function (p, x) {
+      if (p === "approve") { if (S.L[S.i - 1] !== apprLabel) S.go(apprLabel); S.appr = true; }
+      else if (p === "confirm") { S.appr = false; if (S.L[S.i - 1] !== mainLabel) S.go(mainLabel); }
+      if (onPhase) onPhase(p, x);
+    };
+  }
+  async function allowanceTo(token, me, spenderKey) {
+    var n = chainNet(), sp = n && n[spenderKey]; if (!sp) return null;
+    try { return BigInt(await rpc("eth_call", [{ to: token, data: "0xdd62ed3e" + pad64(me) + pad64(sp) }, "latest"])); } catch (x) { return null; }
+  }
+  /** does selling need a token approval to the router first? (so the step list is right from the start) */
+  async function sellApprovalNeeded(token, me, o) {
+    var n = chainNet(), r = n && n.router; if (!r) return false;
+    try {
+      var al = BigInt(await rpc("eth_call", [{ to: token, data: "0xdd62ed3e" + pad64(me) + pad64(r) }, "latest"]));
+      var ex = B.takeExact && B.takeExact("sell", o.payKey, o.tok);
+      var need = ex != null ? ex : window.COURChain.toRaw(decStr(o.tokens, 18), 18);
+      return al < need;
+    } catch (x) { return false; }
+  }
+  async function tradeV4(o, C, chainId) {
+    var NATIVE = o.payKey === "C:HYPE" || o.payKey === "C:ETH";
+    var other = NATIVE ? null : v4Asset(chainId, o.payKey.slice(2));
+    if (!NATIVE && !other) throw err("Choose HYPE, KNTQ or a listed asset.");
+    var ex = B.takeExact && B.takeExact(o.side, o.payKey, o.tok), hash, S;
+    var me = C.getWallet().address;
+    if (o.tok.stock) {
+      // the token IS a pair asset (stock token / KNTQ / WHYPE page)
+      var A = v4Asset(chainId, o.tok.tick); if (!A) throw err("This asset isn't tradable here yet.");
+      if (other && other.token === A.token) throw err("Choose a different asset to pay with.");
+      var permA = o.side === "buy" ? (NATIVE ? [] : await C.permitStepsNeeded(chainId, other.token, me, 1n)) : await C.permitStepsNeeded(chainId, A.token, me, 1n);
+      S = mkSteps(o.onPhase, o.side === "buy"
+        ? (NATIVE ? [] : permA.concat([legNative(C, chainId, other.token, other.sym)])).concat([legFromNative(C, chainId, A.token, A.sym)])
+        : permA.concat([legNative(C, chainId, A.token, A.sym)]).concat(other ? [legFromNative(C, chainId, other.token, other.sym)] : []));
+      try {
+        if (o.side === "buy") {
+          var wei = NATIVE ? (ex != null ? ex : C.toRaw(decStr(o.amount, 18), 18)) : await toNative(C, chainId, other, ex != null ? ex : C.toRaw(decStr(o.amount, other.dec), other.dec), S);
+          var expB = await C.quoteNativeToAsset(chainId, A.token, wei);
+          S.go(legFromNative(C, chainId, A.token, A.sym));
+          var r1 = await C.nativeToAsset({ chainId: chainId, asset: A.token, amountIn: wei, minOut: slip(expB), onPhase: S.raw }); hash = r1.hash;
+        } else {
+          var aIn = ex != null ? ex : C.toRaw(decStr(o.tokens, A.dec), A.dec);
+          var weiS = await toNative(C, chainId, A, aIn, S);
+          if (other) await fromNative(C, chainId, other, weiS, S);
+        }
+      } finally { S.end(); }
+      hash = hash || "";
+      try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: A.token, chainId: chainId, hash: hash } })); } catch (x) {}
+      return { hash: hash, url: hash ? C.explorerTxUrl(chainId, hash) : "" };
+    }
+    // COUR token: its curve / pool trades against its pair asset P
+    var token = o.tok.address, m = await C.loadMarket(chainId, token);
+    var pa = C.findPairAsset(chainId, m.stock), P = { sym: pa ? pa.symbol : "pair", token: String(m.stock).toLowerCase(), dec: m.stockDecimals };
+    var payIsP = other && other.token === P.token;
+    var permP = o.side === "buy" ? (payIsP || NATIVE ? [] : await C.permitStepsNeeded(chainId, other.token, me, 1n)) : (payIsP ? [] : await C.permitStepsNeeded(chainId, P.token, me, 1n));
+    S = mkSteps(o.onPhase, o.side === "buy"
+      ? (payIsP ? [] : (NATIVE ? [] : permP.concat([legNative(C, chainId, other.token, other.sym)])).concat([legFromNative(C, chainId, P.token, P.sym)])).concat((await allowanceTo(P.token, me, "router")) === 0n ? ["Approve " + B.dispSym(P.sym)] : []).concat(["Buy $" + o.tok.tick])
+      : (await sellApprovalNeeded(token, me, o) ? ["Approve $" + o.tok.tick] : []).concat(["Sell $" + o.tok.tick]).concat(payIsP ? [] : permP.concat([legNative(C, chainId, P.token, P.sym)]).concat(other ? [legFromNative(C, chainId, other.token, other.sym)] : [])));
+    S.asset = B.dispSym(P.sym);
+    try {
+      if (o.side === "buy") {
+        var pIn;
+        if (payIsP) pIn = ex != null ? ex : C.toRaw(decStr(o.amount, P.dec), P.dec);
+        else {
+          var w2 = NATIVE ? (ex != null ? ex : C.toRaw(decStr(o.amount, 18), 18)) : await toNative(C, chainId, other, ex != null ? ex : C.toRaw(decStr(o.amount, other.dec), other.dec), S);
+          pIn = await fromNative(C, chainId, P, w2, S);
+        }
+        var qB = await C.quoteTrade({ market: m, side: "buy", pay: "pair", amountIn: pIn, slippageBps: SLIPPAGE_BPS, tick: o.tok.tick });
+        hash = await C.buy({ chainId: chainId, token: token, stock: m.stock, stockIn: pIn, minOut: qB.minOut, onPhase: phaseTo(S, "Approve " + B.dispSym(P.sym), "Buy $" + o.tok.tick, o.onPhase) });
+      } else {
+        var tIn = ex != null ? ex : C.toRaw(decStr(o.tokens, 18), 18);
+        var qS = await C.quoteTrade({ market: m, side: "sell", pay: "pair", amountIn: tIn, slippageBps: SLIPPAGE_BPS, tick: o.tok.tick });
+        S.asset = "$" + o.tok.tick;
+        hash = await C.sell({ chainId: chainId, token: token, tokensIn: tIn, minOut: qS.minOut, onPhase: phaseTo(S, "Approve $" + o.tok.tick, "Sell $" + o.tok.tick, o.onPhase) });
+        if (!payIsP) {
+          var rc = await rpc("eth_getTransactionReceipt", [hash]);
+          var bn = rc && rc.blockNumber ? BigInt(rc.blockNumber) : null;
+          var gotP = bn ? (await balanceOf(m.stock, me, "0x" + bn.toString(16))) - (await balanceOf(m.stock, me, "0x" + (bn - 1n).toString(16))) : 0n;
+          if (gotP > 0n) {
+            var weiP = await toNative(C, chainId, P, gotP, S);
+            if (other) await fromNative(C, chainId, other, weiP, S);
+          }
+        }
+      }
+    } finally { S.end(); }
+    try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: token, chainId: chainId, hash: hash } })); } catch (x) {}
+    DET_AT[addrOf(o.tok)] = 0; CND[addrOf(o.tok)] = {};
+    return { hash: hash, url: C.explorerTxUrl(chainId, hash) };
+  }
+  /** Elysium pay/receive order: HYPE, KNTQ, the token's pair asset, then the rest */
+  B.orderPay = function (l, t) {
+    var pair = t && !t.stock ? t.pair : null;
+    function rank(a) { return a.key === "C:HYPE" ? 0 : a.key === "S:KNTQ" ? 1 : pair && a.key === "S:" + pair ? 2 : 3; }
+    return l.map(function (a, i) { return { a: a, i: i }; }).sort(function (x, y) { return rank(x.a) - rank(y.a) || x.i - y.i; }).map(function (x) { return x.a; });
+  };
+
   B.trade = async function (o) {
+    B.clearErr();
     var C = window.COURChain;
     if (!C) throw err("Still loading — try again in a second.");
     if (!C.getWallet().address && cur) await C.connect(cur);
     var chainId = o.tok.chainId || CHAIN, token = o.tok.address;
+    if (C.isV4Chain(chainId)) return tradeV4(o, C, chainId);
     var NATIVE_KEYS = { "C:ETH": 1, "C:HYPE": 1 };
     if (o.tok.stock && C.isV4Chain(chainId)) {
       // Elysium: buy the stock token (pair asset) with HYPE through Uniswap v4 (lib/features/v4swap.ts)
       var st4 = null; (D.stocks || []).forEach(function (x) { if (x.sym === o.tok.tick) st4 = x; });
       if (!st4) throw err("This stock token isn't tradable here yet.");
-      if (o.side !== "buy") throw err("Selling stock tokens back to HYPE is coming soon. Use a Uniswap v4 app for now.");
-      if (!NATIVE_KEYS[o.payKey]) throw err("Stock tokens are bought with HYPE here. Choose HYPE.");
+      if (!NATIVE_KEYS[o.payKey]) throw err(o.side === "buy" ? "Stock tokens are bought with HYPE here. Choose HYPE." : "Stock tokens are sold for HYPE here. Choose HYPE to receive.");
+      if (o.side !== "buy") {
+        var pa4 = C.findPairAsset(chainId, st4.token), dec4 = (pa4 && pa4.decimals) || 18;
+        var exS4 = B.takeExact && B.takeExact("sell", o.payKey, o.tok);
+        var sIn = exS4 != null ? exS4 : C.toRaw(decStr(o.tokens, dec4), dec4);
+        var S4 = mkSteps(o.onPhase, ["Swap " + o.tok.tick + " → HYPE"]);
+        try {
+          var outH = await C.quoteAssetToNative(chainId, st4.token, sIn);
+          var sold = await C.assetToNative({ chainId: chainId, asset: st4.token, amountIn: sIn, minOut: (outH * BigInt(10000 - SLIPPAGE_BPS)) / 10000n, onPhase: S4.raw, onStep: S4.go });
+        } finally { S4.end(); }
+        try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: st4.token, chainId: chainId, hash: sold.hash } })); } catch (x) {}
+        return { hash: sold.hash, url: C.explorerTxUrl(chainId, sold.hash) };
+      }
       var inH = C.toRaw(decStr(o.amount, 18), 18);
       var exp = await C.quoteNativeToAsset(chainId, st4.token, inH);
       var sw = await C.nativeToAsset({ chainId: chainId, asset: st4.token, amountIn: inH, minOut: (exp * BigInt(10000 - SLIPPAGE_BPS)) / 10000n, onPhase: o.onPhase });
@@ -624,10 +817,16 @@
         var hIn = C.toRaw(decStr(o.amount, 18), 18);
         var exA = B.takeExact && B.takeExact("buy", o.payKey, o.tok);
         if (exA != null) hIn = exA;
-        var expA = await C.quoteNativeToAsset(chainId, m.stock, hIn);
-        var got = await C.nativeToAsset({ chainId: chainId, asset: m.stock, amountIn: hIn, minOut: (expA * BigInt(10000 - SLIPPAGE_BPS)) / 10000n, onPhase: o.onPhase });
-        q = await C.quoteTrade({ market: m, side: "buy", pay: "pair", amountIn: got.received, slippageBps: SLIPPAGE_BPS, tick: o.tok.tick });
-        hash = await C.buy({ chainId: chainId, token: token, stock: m.stock, stockIn: got.received, minOut: q.minOut, onPhase: o.onPhase });
+        var isW = String(m.stock).toLowerCase() === String(C.wrappedNative(chainId) || "").toLowerCase();
+        var SB = mkSteps(o.onPhase, [isW ? "Wrap HYPE → WHYPE" : "Swap HYPE → " + pair, "Buy $" + o.tok.tick]); SB.asset = isW ? "WHYPE" : pair;
+        try {
+          SB.go(isW ? "Wrap HYPE → WHYPE" : "Swap HYPE → " + pair);
+          var expA = await C.quoteNativeToAsset(chainId, m.stock, hIn);
+          var got = await C.nativeToAsset({ chainId: chainId, asset: m.stock, amountIn: hIn, minOut: (expA * BigInt(10000 - SLIPPAGE_BPS)) / 10000n, onPhase: SB.raw });
+          q = await C.quoteTrade({ market: m, side: "buy", pay: "pair", amountIn: got.received, slippageBps: SLIPPAGE_BPS, tick: o.tok.tick });
+          SB.go("Buy $" + o.tok.tick);
+          hash = await C.buy({ chainId: chainId, token: token, stock: m.stock, stockIn: got.received, minOut: q.minOut, onPhase: SB.ph });
+        } finally { SB.end(); }
         try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: token, chainId: chainId, hash: hash } })); } catch (x) {}
         DET_AT[addrOf(o.tok)] = 0; CND[addrOf(o.tok)] = {};
         return { hash: hash, url: C.explorerTxUrl(chainId, hash) };
@@ -639,11 +838,29 @@
         ? await C.buyWithETH({ chainId: chainId, token: token, ethIn: amountIn, minOut: q.minOut, onPhase: o.onPhase })
         : await C.buy({ chainId: chainId, token: token, stock: m.stock, stockIn: amountIn, minOut: q.minOut, onPhase: o.onPhase });
     } else {
-      if (o.payKey !== "S:" + pair) throw err("Sales pay out in " + pair + ". Choose " + pair + " to receive.");
+      var toNative = !!NATIVE_KEYS[o.payKey] && C.isV4Chain(chainId);
+      if (o.payKey !== "S:" + pair && !toNative) throw err("Choose HYPE or " + B.dispSym(pair) + " to receive.");
       var exS = B.takeExact && B.takeExact("sell", o.payKey, o.tok);
       var tokensIn = exS != null ? exS : C.toRaw(decStr(o.tokens, 18), 18);
       q = await C.quoteTrade({ market: m, side: "sell", pay: "pair", amountIn: tokensIn, slippageBps: SLIPPAGE_BPS, tick: o.tok.tick });
-      hash = await C.sell({ chainId: chainId, token: token, tokensIn: tokensIn, minOut: q.minOut, onPhase: o.onPhase });
+      if (!toNative) hash = await C.sell({ chainId: chainId, token: token, tokensIn: tokensIn, minOut: q.minOut, onPhase: o.onPhase });
+      else {
+        // Elysium: sell for the pair asset, then turn exactly what arrived into HYPE (unwrap or v4 swap)
+        var isWs = String(m.stock).toLowerCase() === String(C.wrappedNative(chainId) || "").toLowerCase();
+        var SS = mkSteps(o.onPhase, ["Sell $" + o.tok.tick, isWs ? "Unwrap WHYPE → HYPE" : "Swap " + pair + " → HYPE"]); SS.asset = "$" + o.tok.tick;
+        try {
+          var me2 = C.getWallet().address, b0 = await tokBal(m.stock, me2);
+          SS.go("Sell $" + o.tok.tick);
+          hash = await C.sell({ chainId: chainId, token: token, tokensIn: tokensIn, minOut: q.minOut, onPhase: SS.ph });
+          var rcS = await rpc("eth_getTransactionReceipt", [hash]);
+          var gotP = (await balanceOf(m.stock, me2, rcS && rcS.blockNumber ? rcS.blockNumber : "latest")) - b0;
+          if (gotP > 0n) {
+            var outN = await C.quoteAssetToNative(chainId, m.stock, gotP);
+            var fin = await C.assetToNative({ chainId: chainId, asset: m.stock, amountIn: gotP, minOut: (outN * BigInt(10000 - SLIPPAGE_BPS)) / 10000n, onPhase: SS.raw, onStep: SS.go });
+            hash = fin.hash;
+          }
+        } finally { SS.end(); }
+      }
     }
     try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: token, chainId: chainId, hash: hash } })); } catch (x) {}
     DET_AT[addrOf(o.tok)] = 0; CND[addrOf(o.tok)] = {};
@@ -657,8 +874,12 @@
   // v8's 4 progress steps follow the real phases.
   // =====================================================================
   B.fillPairs = function (sel) {
-    var ps = D.pairs || []; if (!sel || !ps.length) return;
-    sel.innerHTML = ps.map(function (p) { return "<option>" + p.symbol + "</option>"; }).join("");
+    var ps = (D.pairs || []).slice(); if (!sel || !ps.length) return;
+    // owner decision: HYPE (WHYPE behind the scenes) first, KNTQ second, then stock tokens; default = first
+    var rank = function (x) { return x.symbol === "WHYPE" ? 0 : x.symbol === "KNTQ" ? 1 : 2; };
+    ps = ps.map(function (p, i) { return { p: p, i: i }; }).sort(function (a, b) { return rank(a.p) - rank(b.p) || a.i - b.i; }).map(function (x) { return x.p; });
+    sel.innerHTML = ps.map(function (p) { return '<option value="' + p.symbol + '">' + B.dispSym(p.symbol) + "</option>"; }).join("");
+    sel.selectedIndex = 0;
   };
   function rpc(method, params) { return rpcOn(CHAIN, method, params); }
   B.rpcOn = function (chain, method, params) { return rpcOn(chain, method, params); };
@@ -674,6 +895,7 @@
     return new File([arr], name || "logo.png", { type: m[1] });
   }
   B.launch = async function (o, step) {
+    B.clearErr();
     var C = window.COURChain;
     if (!C) throw err("Still loading — try again in a second.");
     var w = W(); if (!w || !w.connected) throw err("Connect your wallet first.");
@@ -688,8 +910,19 @@
     var meta = await C.uploadMetadata({ name: o.name, symbol: o.tick, description: o.desc || undefined, image: image, links: o.links });
     step(0, "done"); step(1, "run");
     var initialBuy = 0n;
+    var isWL = String(pa.address).toLowerCase() === String(C.wrappedNative(CHAIN) || "").toLowerCase();
+    // the factory pulls the initial buy in the pair asset: an approval is needed unless one is still open
+    var needAppr = false;
+    if (o.buyEth > 0) {
+      var nf = chainNet(), fac = nf && nf.factory;
+      if (fac) { try { needAppr = BigInt(await rpc("eth_call", [{ to: pa.address, data: "0xdd62ed3e" + pad64(me) + pad64(fac) }, "latest"])) === 0n; } catch (x) { needAppr = true; } }
+    }
+    var apprL = "Approve " + B.dispSym(o.pair);
+    var SL = mkSteps(null, (o.buyEth > 0 && C.isV4Chain(CHAIN) ? [isWL ? "Wrap HYPE → WHYPE" : "Swap HYPE → " + o.pair] : []).concat(needAppr ? [apprL] : []).concat(["Create $" + o.tick]), o.stepAnchor);
+    SL.asset = isWL ? "WHYPE" : B.dispSym(o.pair);
     if (o.buyEth > 0 && C.isV4Chain(CHAIN)) {
       // Elysium: the initial buy is paid in the pair asset — HYPE → pair (wrap or v4 swap) first
+      SL.go(isWL ? "Wrap HYPE → WHYPE" : "Swap HYPE → " + o.pair);
       var hRaw = C.toRaw(decStr(o.buyEth, 18), 18);
       var expP = await C.quoteNativeToAsset(CHAIN, pa.address, hRaw);
       initialBuy = (await C.nativeToAsset({ chainId: CHAIN, asset: pa.address, amountIn: hRaw, minOut: (expP * BigInt(10000 - SLIPPAGE_BPS)) / 10000n })).received;
@@ -704,7 +937,11 @@
       initialBuy = (await balanceOf(pa.address, me, rc && rc.blockNumber ? rc.blockNumber : "latest")) - before;
       if (initialBuy < 0n) initialBuy = 0n;
     }
-    var r = await C.createToken({ name: o.name, symbol: o.tick, metadataURI: meta, stock: pa.address, creatorFeeBps: Math.round(o.feePct * 100), creatorMode: 0, feeRecipient: me, initialBuyStock: initialBuy, minInitialTokens: 0n, salt: C.randomSalt() }, CHAIN);
+    var r;
+    // createToken reports "approve" (only when it really sends one) and "confirm" for the launch tx
+    var phL = function (p) { if (p === "approve") SL.go(apprL); else if (p === "confirm") SL.go("Create $" + o.tick); };
+    try { r = await C.createToken({ name: o.name, symbol: o.tick, metadataURI: meta, stock: pa.address, creatorFeeBps: Math.round(o.feePct * 100), creatorMode: 0, feeRecipient: me, initialBuyStock: initialBuy, minInitialTokens: 0n, salt: C.randomSalt() }, CHAIN, phL); }
+    finally { SL.end(); }
     step(1, "done"); step(2, "run");
     var token = String(r.token).toLowerCase();
     step(2, "done"); step(3, "run");
@@ -894,6 +1131,142 @@
   // Robinhood hidden (E2): drop its footer/doc links
   function hideRh() { if (!B.netVisible("robinhood")) document.querySelectorAll("[data-rh]").forEach(function (e) { e.remove(); }); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hideRh); else hideRh();
+
+  // =====================================================================
+  // REAL PROFILE DATA — activity, stats, followers, other users' pages. Nothing demo:
+  // activity = this wallet's on-chain trades (indexer), volume/trades = indexer portfolio stats,
+  // followers = /api/follow (DB; 0 when none). v9's seeded NOVA/FLARE/… history is removed.
+  // =====================================================================
+  var ACT = {}, ACT_AT = {}, PFS = {}, PFS_AT = {}, FOLC = {}, FOL_AT = {};
+  function meAddr() { var w = W(); return w && w.connected && w.addr ? String(w.addr).toLowerCase() : ""; }
+  B.dispSym = function (s) { return s === "WHYPE" ? "HYPE" : s; }; // HYPE is wrapped behind the scenes
+  function tokByAddr(a) { a = String(a || "").toLowerCase(); var hit = null; (D.tokens || []).forEach(function (t) { if (String(t.address).toLowerCase() === a) hit = t; }); return hit; }
+  function loadAct(addr, cb) {
+    if (!addr || (ACT_AT[addr] && Date.now() - ACT_AT[addr] < 15000)) return;
+    ACT_AT[addr] = Date.now();
+    ix("/trades?trader=" + addr + "&limit=40").then(function (j) {
+      ACT[addr] = ((j && j.trades) || []).filter(function (x) { return String(x.trader).toLowerCase() === addr; }); // server filter + client guard
+      if (cb) cb();
+    });
+  }
+  function loadPf(addr, cb) {
+    if (!addr || (PFS_AT[addr] && Date.now() - PFS_AT[addr] < 15000)) return;
+    PFS_AT[addr] = Date.now();
+    ix("/portfolio/" + addr).then(function (j) { if (j) PFS[addr] = j; if (cb) cb(); });
+  }
+  function actRow(x, mode) {
+    var t = tokByAddr(x.token), tick = t ? t.tick : short(String(x.token)), buy = x.side === "buy";
+    var amt = Number(x.tokenAmount) / 1e18, sd = (t && t.stockDecimals) || 18, pay = Number(x.stockAmount) / Math.pow(10, sd);
+    var pair = B.dispSym((t && t.pair) || ""), usd = x.priceUsd != null ? amt * x.priceUsd : null;
+    var tu = x.txHash ? B.explorerUrl((t && t.chainId) || CHAIN, "tx", x.txHash) : "";
+    var when = tu ? '<a class="cour-xl" href="' + tu + '" target="_blank" rel="noopener">' + ago(x.ts) + " ago ↗</a>" : ago(x.ts) + " ago";
+    if (mode === "user") return '<div class="ug-act"><span class="ug-ic ' + (buy ? "in" : "out") + '">' + (buy ? "↓" : "↑") + '</span><div><b>' + (buy ? "Bought " : "Sold ") + fmtK(amt) + " $" + tick + "</b><small>" + when + "</small></div><em>" + (usd != null ? "$" + (usd >= 1 ? usd.toFixed(2) : usd.toFixed(4)) : "") + "</em></div>";
+    return '<div class="pf-act"><div class="pf-actic ' + (buy ? "buy" : "sell") + '">' + (buy ? "↗" : "↘") + '</div><div class="pf-act-main"><b>' + (buy ? "Bought " : "Sold ") + fmtK(amt) + " $" + tick + "</b><span>" + (pay ? (pay < 0.0001 ? pay.toPrecision(3) : +pay.toFixed(4)) + " " + pair : "") + '</span></div><div class="pf-act-r">' + when + "</div></div>";
+  }
+  /** own profile → Activity tab */
+  B.activityHTML = function () {
+    var a = meAddr();
+    if (!a) return '<div class="tk-card" style="padding:20px 16px"><div class="pf-empty">Connect your wallet to see your activity.</div></div>';
+    loadAct(a, function () { if (window.pfRefresh) window.pfRefresh(); });
+    var L = ACT[a];
+    if (!L) return '<div class="tk-card" style="padding:20px 16px"><div class="pf-empty">Loading your activity…</div></div>';
+    if (!L.length) return '<div class="tk-card" style="padding:20px 16px"><div class="pf-empty">No transactions yet.</div></div>';
+    return '<div class="tk-card" style="padding:6px 16px">' + L.map(function (x) { return actRow(x, "own"); }).join("") + "</div>";
+  };
+  /** wallet page → Activity: same rows/source as Profile → Activity */
+  B.walletActHTML = function () {
+    var a = meAddr();
+    if (!a) return '<div class="wl-none">Connect your wallet to see your activity.</div>';
+    loadAct(a, function () { if (window.renderWallet) window.renderWallet(); });
+    var L = ACT[a];
+    if (!L) return '<div class="wl-none">Loading…</div>';
+    if (!L.length) return '<div class="wl-none">No activity yet.</div>';
+    return L.map(function (x) {
+      var t = tokByAddr(x.token), tick = t ? t.tick : short(String(x.token)), buy = x.side === "buy";
+      var amt = Number(x.tokenAmount) / 1e18, sd = (t && t.stockDecimals) || 18, pay = Number(x.stockAmount) / Math.pow(10, sd), pair = B.dispSym((t && t.pair) || "");
+      var tu = x.txHash ? B.explorerUrl((t && t.chainId) || CHAIN, "tx", x.txHash) : "";
+      var payS = (pay < 0.0001 ? pay.toPrecision(3) : +pay.toFixed(4)) + " " + pair;
+      return '<div class="wl-act-row"><div class="wl-act-ic ' + (buy ? "in" : "out") + '">' + (buy ? "↓" : "↑") + '</div><div><b>' + (buy ? "Bought " : "Sold ") + fmtK(amt) + " $" + tick + "</b><span>" + (buy ? "with " : "for ") + payS + '</span></div><div class="wl-act-r">' + (buy ? "+" : "-") + fmtK(amt) + " " + tick + "<small>" + (tu ? '<a class="cour-xl" href="' + tu + '" target="_blank" rel="noopener">' + ago(x.ts) + " ago ↗</a>" : ago(x.ts) + " ago") + "</small></div></div>";
+    }).join("");
+  };
+  /** own profile stat tiles: real holdings / created / volume / trades */
+  B.profileStats = function (holds) {
+    var a = meAddr(), st = a && PFS[a] && PFS[a].stats;
+    if (a) loadPf(a, function () { if (window.pfRefresh) window.pfRefresh(); });
+    var created = a ? (D.tokens || []).filter(function (t) { return t.mine; }).length : 0;
+    var vol = st ? st.volumeUsd || 0 : null;
+    return [["Holdings", String(holds)], ["Created", String(created)], ["Total volume", vol == null ? "—" : vol >= 1000 ? "$" + (vol / 1000).toFixed(1) + "K" : "$" + vol.toFixed(2)], ["Trades", st ? String(st.tradeCount || 0) : "—"]];
+  };
+  /** another wallet's page (Top users): real holdings, activity, portfolio */
+  B.userPage = function (addr, rerender) {
+    addr = String(addr || "").toLowerCase();
+    var again = function () { if (rerender) rerender(); };
+    loadAct(addr, again); loadPf(addr, again); B.folLoad(addr);
+    var pf = PFS[addr], pos = (pf && pf.positions) || [], tot = 0;
+    var hold = pos.map(function (p) { var t = tokByAddr(p.token); var v = t ? (p.balanceWhole || 0) * B.tokenPx(t) : 0; tot += v; return t ? { tok: t, v: v } : null; })
+      .filter(Boolean).sort(function (x, y) { return y.v - x.v; }).slice(0, 4);
+    var L = ACT[addr];
+    return {
+      port: pf ? pf.totalValueUsd || tot : 0,
+      hold: hold.map(function (h) { return h.tok; }),
+      shares: hold.map(function (h) { return tot > 0 ? Math.round((h.v / tot) * 100) : 0; }),
+      launches: pf && pf.stats ? pf.stats.launchCount || 0 : 0,
+      actHTML: !L ? '<div class="pf-empty">Loading…</div>' : !L.length ? '<div class="pf-empty">No trades yet.</div>' : L.slice(0, 6).map(function (x) { return actRow(x, "user"); }).join(""),
+    };
+  };
+  // followers / following: /api/follow (real DB rows; 0 when none)
+  B.folGet = function (a) { return FOLC[String(a || "").toLowerCase()] || null; };
+  B.folLoad = function (a) {
+    a = String(a || "").toLowerCase(); if (!a || (FOL_AT[a] && Date.now() - FOL_AT[a] < 30000)) return;
+    FOL_AT[a] = Date.now();
+    fetch("/api/follow?address=" + a + "&chainId=" + CHAIN, { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (j && j.followers != null) { FOLC[a] = j; try { window.dispatchEvent(new Event("cour-fol")); } catch (e) {} }
+    }).catch(function () {});
+  };
+  B.folSet = function (a, on) {
+    a = String(a || "").toLowerCase(); var c = FOLC[a] || { followers: 0, following: 0, isFollowing: false };
+    if (!!c.isFollowing !== !!on) { c.isFollowing = !!on; c.followers = Math.max(0, c.followers + (on ? 1 : -1)); FOLC[a] = c; }
+    fetch("/api/follow?chainId=" + CHAIN, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ target: a, action: on ? "follow" : "unfollow" }) })
+      .then(function (r) { if (!r.ok && window.pushToast) window.pushToast(r.status === 401 ? "Connect your wallet to follow" : "Couldn't follow right now"); FOL_AT[a] = 0; B.folLoad(a); })
+      .catch(function () { FOL_AT[a] = 0; B.folLoad(a); });
+  };
+  // own profile header: real follower/following counts
+  setInterval(function () {
+    var a = meAddr(), fr = document.getElementById("pfFlr"), fg = document.getElementById("pfFlg");
+    if (!fr) return;
+    if (!a) { fr.textContent = "0"; if (fg) fg.textContent = "0"; return; }
+    B.folLoad(a); var c = FOLC[a];
+    fr.textContent = String(c ? c.followers : 0); if (fg) fg.textContent = String(c ? c.following : 0);
+  }, 2000);
+
+  // DISPLAY LAYER (text nodes only; input values untouched):
+  //  • tiny numbers in subscript notation: 0.000004123 → 0.0₅4123 (so price moves are visible)
+  //  • Elysium: v9's native-coin math is already in HYPE (nativeUsd = HYPE price); its labels say "ETH"
+  (function displayLayer() {
+    var RX = /\bETH\b/g, SUBRX = /0\.(0{4,})(\d{1,6})/g, SUB = "₀₁₂₃₄₅₆₇₈₉";
+    function sub(n) { return String(n).split("").map(function (d) { return SUB[+d]; }).join(""); }
+    function ely() { return netKey() === "elysium"; }
+    function txt(v) {
+      if (!v) return v;
+      var o = v;
+      if (v.indexOf("0.0000") >= 0) v = v.replace(SUBRX, function (_, z, d) { return "0.0" + sub(z.length) + d; });
+      if (v.indexOf("ETH") >= 0 && ely()) v = v.replace(RX, "HYPE");
+      return v === o ? null : v;
+    }
+    function fix(node) {
+      if (!node) return;
+      if (node.nodeType === 3) { var r = txt(node.nodeValue); if (r != null) node.nodeValue = r; return; }
+      if (node.nodeType !== 1 || node.tagName === "SCRIPT" || node.tagName === "STYLE" || node.tagName === "TEXTAREA") return;
+      var w = document.createTreeWalker(node, 4, null), t; while ((t = w.nextNode())) { var x = txt(t.nodeValue); if (x != null) t.nodeValue = x; }
+      if (ely() && node.querySelectorAll) node.querySelectorAll("[placeholder*=ETH]").forEach(function (e) { e.placeholder = e.placeholder.replace(RX, "HYPE"); });
+    }
+    function start() {
+      fix(document.body);
+      new MutationObserver(function (ms) { ms.forEach(function (m) { if (m.type === "characterData") fix(m.target); else m.addedNodes.forEach(fix); }); })
+        .observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+    if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
+  })();
 
   // keep stock prices live: /api/stocks is the same 60 s-cached on-chain read the server used
   setInterval(function () {

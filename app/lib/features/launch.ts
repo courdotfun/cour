@@ -34,7 +34,7 @@ export interface LaunchResult {
   curve: Hex;
 }
 
-export async function createToken(params: CreateParams, chainId: number = DEFAULT_CHAIN_ID): Promise<LaunchResult> {
+export async function createToken(params: CreateParams, chainId: number = DEFAULT_CHAIN_ID, onPhase?: (p: string) => void): Promise<LaunchResult> {
   const { contracts } = requireActiveChain(chainId);
   const publicClient = publicClientFor(chainId);
   // Network guard: wallet on chainId + session signed on chainId (prompts if not).
@@ -45,6 +45,7 @@ export async function createToken(params: CreateParams, chainId: number = DEFAUL
     const current = await erc20Allowance(params.stock, address, contracts.factory, chainId);
     if (current < params.initialBuyStock) {
       await guardAction({ chainId, to: params.stock, label: "Approve pair asset" });
+      onPhase?.("approve");
       const wc0 = requireWalletClient();
       const ah = await wc0.writeContract({
         address: params.stock,
@@ -59,6 +60,7 @@ export async function createToken(params: CreateParams, chainId: number = DEFAUL
   }
 
   await guardAction({ chainId, to: contracts.factory, label: "Launch token" });
+  onPhase?.("confirm");
   const wc = requireWalletClient();
   const tuple = [
     params.name,

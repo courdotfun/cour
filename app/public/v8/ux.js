@@ -97,7 +97,7 @@
     if (k.indexOf("S:") === 0) {
       var a = null;
       (D.pairs || []).forEach(function (p) { if (p.symbol === sym) a = { kind: "erc20", sym: sym, address: p.address, decimals: p.decimals }; });
-      if (!a) (D.stocks || []).forEach(function (s) { if (s.sym === sym && s.token) a = { kind: "erc20", sym: sym, address: s.token, decimals: 18 }; });
+      if (!a) (D.stocks || []).forEach(function (s) { if (s.sym === sym && s.token) a = { kind: "erc20", sym: sym, address: s.token, decimals: s.decimals || 18 }; });
       return a;
     }
     if (k.indexOf("T:") === 0) { var t = tokenByTick(sym); return t && t.address ? { kind: "erc20", sym: sym, address: t.address, decimals: 18, tok: t } : null; }
@@ -141,7 +141,7 @@
   function busy(btns, on) { btns.forEach(function (b) { b.disabled = on; b.setAttribute("aria-busy", on ? "true" : "false"); b.style.opacity = on ? ".45" : ""; b.style.cursor = on ? "wait" : ""; }); }
   function sellAsset() {
     var t = window._tkTok; if (!t) return null;
-    if (t.stock) { var a = null; (D.stocks || []).forEach(function (s) { if (s.sym === t.tick && s.token) a = { kind: "erc20", sym: t.tick, address: s.token, decimals: 18 }; }); return a; }
+    if (t.stock) { var a = null; (D.pairs || []).forEach(function (p) { if (p.symbol === t.tick) a = { kind: "erc20", sym: t.tick, address: p.address, decimals: p.decimals }; }); if (!a) (D.stocks || []).forEach(function (s) { if (s.sym === t.tick && s.token) a = { kind: "erc20", sym: t.tick, address: s.token, decimals: s.decimals || 18 }; }); return a; }
     return t.address ? { kind: "erc20", sym: t.tick, address: t.address, decimals: 18, tok: t } : null;
   }
   function setAmt(el, str, exact) {
@@ -163,9 +163,21 @@
         var bal = await readBalance(ta, true), tokensIn = (bal * BigInt(p)) / 100n;
         if (tokensIn <= 0n) { setAmt(el, "", null); return; }
         // v9's sell input is "amount to receive": fill it from a real quote of selling tokensIn
-        var pa = assetOf(payKey), out = 0n, outDec = pa ? pa.decimals : 18;
-        if (C && t.stock) out = await C.quoteStock(chainOf(), ta.address, "sell", tokensIn);
-        else if (C) { var m = await C.loadMarket(chainOf(), t.address); outDec = m.stockDecimals || outDec; out = (await C.quoteTrade({ market: m, side: "sell", pay: "pair", amountIn: tokensIn, slippageBps: 100, tick: t.tick })).amountOut; }
+        var pa = assetOf(payKey), out = 0n, outDec = pa ? pa.decimals : 18, cid = chainOf();
+        if (C && C.isV4Chain && C.isV4Chain(cid)) {
+          // Elysium: what actually arrives in the chosen asset — sell → pair → HYPE → (other asset)
+          var pairTok, pairOut;
+          if (t.stock) { pairTok = ta.address; pairOut = tokensIn; }
+          else { var m4 = await C.loadMarket(cid, t.address); pairTok = m4.stock; pairOut = (await C.quoteTrade({ market: m4, side: "sell", pay: "pair", amountIn: tokensIn, slippageBps: 100, tick: t.tick })).amountOut; }
+          if (pa && pa.kind === "erc20" && String(pa.address).toLowerCase() === String(pairTok).toLowerCase()) { out = pairOut; }
+          else {
+            var wei = await C.quoteAssetToNative(cid, pairTok, pairOut);
+            if (!pa || pa.kind === "native") { out = wei; outDec = 18; }
+            else { out = await C.quoteNativeToAsset(cid, pa.address, wei); outDec = pa.decimals; }
+          }
+        }
+        else if (C && t.stock) out = await C.quoteStock(cid, ta.address, "sell", tokensIn);
+        else if (C) { var m = await C.loadMarket(cid, t.address); outDec = m.stockDecimals || outDec; out = (await C.quoteTrade({ market: m, side: "sell", pay: "pair", amountIn: tokensIn, slippageBps: 100, tick: t.tick })).amountOut; }
         var s = fmtUnits(out, outDec, Math.min(outDec, 8));
         setAmt(el, s, { side: "sell", payKey: payKey, tick: t.tick, raw: tokensIn });
         // v9 estimates the tokens sold from USD prices; if that estimate says "Not enough",
@@ -352,10 +364,12 @@
     wrap("ordCalc", function () { prefetch(); });
     wrap("ordSide", function (side) {
       var el = $("ordAmt"); if (el) el.__courExact = null;
-      // a COUR token sale pays out in its pair asset: pre-select it in "Receive in"
+      // "Receive in": Elysium defaults to HYPE (sell → pair → HYPE is automatic); elsewhere a
+      // COUR token sale pays out in its pair asset
       var t = window._tkTok, sel = $("ordPay");
-      if (side === "sell" && t && !t.stock && t.pair && sel && sel.value !== "S:" + t.pair && [].some.call(sel.options, function (o) { return o.value === "S:" + t.pair; })) {
-        sel.value = "S:" + t.pair; sel.dispatchEvent(new Event("change", { bubbles: true }));
+      var want = window.courCur && window.courCur() === "elysium" ? "C:HYPE" : t && !t.stock && t.pair ? "S:" + t.pair : null;
+      if (side === "sell" && t && want && sel && sel.value !== want && [].some.call(sel.options, function (o) { return o.value === want; })) {
+        sel.value = want; sel.dispatchEvent(new Event("change", { bubbles: true }));
       }
       prefetch();
     });
@@ -364,4 +378,50 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
   window.addEventListener("cour:tx-done", function () { CACHE = {}; });
+})();
+
+// ---------------------------------------------------------------------------------------------
+// Phone header = ONE row like v9 mobile: logo · search · Connect · "⋯". Network, theme and sound
+// move into the "⋯" menu (each item just presses the real control, so behaviour is unchanged).
+// ---------------------------------------------------------------------------------------------
+(function () {
+  var css = document.createElement("style");
+  css.textContent =
+    "@media (max-width:820px){" +
+    "header{display:flex!important;align-items:center;gap:8px;padding:10px 12px!important}" +
+    "header .brand{padding:0!important;flex:none}" +
+    "header .brand b.wm{font-size:24px!important}" +
+    "header .bar{flex:1 1 auto;min-width:0;flex-wrap:nowrap!important;gap:8px!important;padding:0!important}" +
+    "header .search-top{flex:1 1 auto!important;min-width:0;height:40px}" +
+    "header .search-top .kbd{display:none}" +
+    "header #netChip,header #themeBtn,header #sndBtn{display:none!important}" +
+    "header .btn-connect{flex:none;padding:0 12px;height:40px;font-size:13px}" +
+    "#courMore{display:inline-grid!important;order:3}" +
+    "}" +
+    "#courMore{display:none;place-items:center;flex:none;width:40px;height:40px;border-radius:12px;border:1px solid var(--border,rgba(255,255,255,.14));background:var(--panel,#0e1310);color:var(--text,#eef2ee);font:800 18px/1 var(--sans);cursor:pointer}" +
+    "#courMoreMenu{position:fixed;z-index:9999;right:10px;top:58px;min-width:210px;background:var(--panel,#0e1310);border:1px solid var(--border,rgba(255,255,255,.14));border-radius:14px;padding:6px;box-shadow:0 12px 40px rgba(0,0,0,.45);display:none}" +
+    "#courMoreMenu.on{display:block}" +
+    "#courMoreMenu button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;background:none;border:0;color:var(--text,#eef2ee);font:600 14px var(--sans);padding:12px;border-radius:10px;cursor:pointer;text-align:left}" +
+    "#courMoreMenu button:active,#courMoreMenu button:hover{background:rgba(255,255,255,.06)}" +
+    "#courMoreMenu small{color:var(--muted,#8b968e);font:600 12px var(--sans)}";
+  document.head.appendChild(css);
+  function txt(el) { return el ? (el.getAttribute("aria-label") || el.title || el.textContent || "").trim() : ""; }
+  function init() {
+    var bar = document.querySelector("header .bar"), con = bar && bar.querySelector(".btn-connect");
+    if (!bar || !con || document.getElementById("courMore")) return;
+    var b = document.createElement("button"); b.id = "courMore"; b.type = "button"; b.setAttribute("aria-label", "More"); b.textContent = "⋯";
+    bar.appendChild(b);
+    var m = document.createElement("div"); m.id = "courMoreMenu"; m.setAttribute("role", "menu"); document.body.appendChild(m);
+    function item(label, value, fn) { var x = document.createElement("button"); x.type = "button"; x.innerHTML = "<span></span><small></small>"; x.firstChild.textContent = label; x.lastChild.textContent = value; x.onclick = function (e) { e.stopPropagation(); m.classList.remove("on"); fn(); }; return x; }
+    function fill() {
+      var net = document.getElementById("netChip"), th = document.getElementById("themeBtn"), sn = document.getElementById("sndBtn");
+      m.innerHTML = "";
+      if (net) m.appendChild(item("Network", (net.textContent || "").replace(/[▾▼]/g, "").trim(), function () { net.click(); }));
+      if (th) m.appendChild(item("Theme", (document.getElementById("themeLbl") || th).textContent.trim() ? "Switch to " + (document.getElementById("themeLbl") || th).textContent.trim() : "Switch", function () { th.click(); }));
+      if (sn) m.appendChild(item("Sound", /off/i.test(txt(sn)) ? "Off" : "On", function () { sn.click(); }));
+    }
+    b.onclick = function (e) { e.stopPropagation(); if (m.classList.contains("on")) { m.classList.remove("on"); return; } fill(); var r = b.getBoundingClientRect(); m.style.top = Math.round(r.bottom + 8) + "px"; m.classList.add("on"); };
+    document.addEventListener("click", function (e) { if (!m.contains(e.target)) m.classList.remove("on"); });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();
