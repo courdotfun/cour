@@ -1400,6 +1400,25 @@
       if (navigator.clipboard) navigator.clipboard.writeText(v).then(ok, function () {}); 
     });
   })();
+  // ---- Home sections: a token can be in several (server ranks); order = the server's order per section ----
+  B.secList = function (list, key) {
+    var out = (list || []).filter(function (t) { return t.ranks ? t.ranks[key] != null : t.cat === key; });
+    return out.sort(function (a, b) { return ((a.ranks || {})[key] || 0) - ((b.ranks || {})[key] || 0); });
+  };
+  // Graduation progress (real bonding-curve progressBps; graduation at $60K market cap) — shown in the
+  // Graduation section and its "Show more" page only
+  B.gradBar = function (t) {
+    if (!t || t.graduated || t.progressBps == null) return "";
+    var pct = Math.max(0, Math.min(100, Number(t.progressBps) / 100));
+    return '<div class="gbar"><div class="gbar-l"><span>Graduation</span><b>' + (pct < 1 && pct > 0 ? pct.toFixed(2) : pct.toFixed(1)) + '%</b></div><div class="gbar-t"><i style="width:' + Math.max(pct, 1.5) + '%"></i></div></div>';
+  };
+  (function () {
+    var c = document.createElement("style");
+    c.textContent = ".card .gbar{display:none;margin:10px 0 2px}.hscroll[data-sec=graduating] .card .gbar,#category[data-sec=graduating] .card .gbar{display:block}"
+      + ".gbar-l{display:flex;justify-content:space-between;font:600 11.5px var(--sans);color:var(--muted);margin-bottom:5px}.gbar-l b{color:var(--text);font-family:var(--mono)}"
+      + ".gbar-t{height:7px;border-radius:99px;background:var(--surface-2);border:1px solid var(--border);overflow:hidden}.gbar-t i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--lime,#c3f53c),#f5c451)}";
+    document.head.appendChild(c);
+  })();
   // ---- Create: pair chips grouped "Crypto" | "Stock tokens" ----
   (function () {
     var css = document.createElement("style");

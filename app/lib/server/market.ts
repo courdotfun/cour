@@ -69,6 +69,10 @@ export type MarketData = {
   trending: UiToken[];
   fresh: UiToken[];
   graduated: UiToken[];
+  /** not graduated yet, closest to graduation first (bonding-curve progress) */
+  graduating: UiToken[];
+  /** every launched token, largest market cap first */
+  mcap: UiToken[];
   topUsers: (UserStats & { name?: string | null })[];
   /** what the indexer actually ranked by: rolling 24h volume, or lifetime (older indexer) */
   topWindow: "24h" | "all";
@@ -89,6 +93,8 @@ export async function loadMarket(): Promise<MarketData> {
       trending: by("trending"),
       fresh: by("new"),
       graduated: by("graduated"),
+      graduating: [],
+      mcap: [],
       topUsers: [],
       topWindow: "24h",
       totalTokens: FIXTURE_TOKENS.length,
@@ -98,10 +104,14 @@ export async function loadMarket(): Promise<MarketData> {
   }
   // Trending = largest REAL 24h volume (≥1 trade in the last 24h; owner 12 Dec). New launch / Graduated
   // keep their own rows; a token can't be "trending" just from curve progress any more.
-  const [trendRaw, freshRaw, gradRaw, top, stats, allowlistEnabled, stocks] = await Promise.all([
+  // New launch = newest by launch time (owner 12 Dec: a token may be in New launch AND Trending).
+  // Market cap = all tokens by market cap; Graduation = not graduated, closest to $60K first.
+  const [trendRaw, freshRaw, gradRaw, gradingRaw, allRaw, top, stats, allowlistEnabled, stocks] = await Promise.all([
     rowFor("trending24h"),
     rowFor("new"),
     rowFor("graduated"),
+    rowFor("graduating"),
+    rowFor("new", 50),
     indexerJson<TopResp>("/top-users?window=24h&limit=100"),
     indexerJson<StatsResp>("/stats"),
     launchAllowlistEnabledOnChain(),
@@ -110,12 +120,16 @@ export async function loadMarket(): Promise<MarketData> {
   const trending = trendRaw.map((t) => ({ ...t, cat: "trending" as const, badge: "Trending" as const }));
   const notTrend = (t: UiToken): UiToken => (t.cat === "trending" ? { ...t, cat: "new", badge: "New" } : t);
   const fresh = freshRaw.map(notTrend), graduated = gradRaw.map(notTrend);
+  const graduating = gradingRaw.map(notTrend).filter((t) => !t.graduated);
+  const mcap = allRaw.map(notTrend).filter((t) => (t._mc ?? 0) > 0).sort((a, b) => (b._mc ?? 0) - (a._mc ?? 0)).slice(0, 12);
   const users = (top?.users ?? []).filter((u) => u.volumeUsd > 0 || u.tradeCount > 0);
   const names = await profileNames(users.map((u) => u.address));
   return {
     trending,
     fresh,
     graduated,
+    graduating,
+    mcap,
     topUsers: users.map((u) => ({ ...u, name: names.get(u.address.toLowerCase()) ?? null })),
     topWindow: top?.window === "24h" ? "24h" : "all",
     totalTokens: stats?.totalTokens ?? trending.length + fresh.length + graduated.length,

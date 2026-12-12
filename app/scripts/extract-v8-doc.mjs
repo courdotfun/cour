@@ -237,10 +237,18 @@ const SEAMS = [
   // Top Movers: more rows (the right column fills the screen height; the list scrolls if space runs out)
   ["movers-more", `var list=EX_SYMS.slice().sort(function(a,b){return Math.abs(chg(b))-Math.abs(chg(a));}).slice(0,6);`, `var list=EX_SYMS.slice().sort(function(a,b){return Math.abs(chg(b))-Math.abs(chg(a));}).slice(0,12);`],
   // Official $COUR pinned first in every token list and in search (bridge.pinOfficial; no-op until the CA is set)
-  ["pin-official-lists", `      const list=tokens.filter(t=>t.cat===sec.key && (t.name+t.tick).toLowerCase().includes(q));`, `      const list=window.__V8BRIDGE__.pinOfficial(tokens.filter(t=>t.cat===sec.key && (t.name+t.tick).toLowerCase().includes(q)));`],
+  ["pin-official-lists", `      const list=tokens.filter(t=>t.cat===sec.key && (t.name+t.tick).toLowerCase().includes(q));`, `      const list=window.__V8BRIDGE__.pinOfficial(window.__V8BRIDGE__.secList(tokens,sec.key).filter(t=>(t.name+t.tick).toLowerCase().includes(q)));`],
   ["pin-official-search", `      var res=ranked.slice(0,4).map(function(x){return x.t;});`, `      var res=window.__V8BRIDGE__.pinOfficial(ranked.map(function(x){return x.t;})).slice(0,4);`],
   // Crypto cards were never refreshed after the 7-day history loaded (flat sparkline, 0.00%): tick both rows
   ["crypto-cards-tick", `    document.querySelectorAll('#stkRow .stk-card').forEach(function(c){`, `    document.querySelectorAll('#stkRow .stk-card, #cryRow .stk-card').forEach(function(c){`],
+  // Home sections (owner 12 Dec): a token may sit in several sections (bridge.secList uses server ranks);
+  // + Market cap (largest first) and Graduation (closest to $60K first, with a real progress bar)
+  ["sections-more", `    {key:"graduated",title:"Graduated"}`, `    {key:"mcap",title:"Market cap"},
+    {key:"graduating",title:"Graduation"},
+    {key:"graduated",title:"Graduated"}`],
+  ["sections-hscroll-key", 'html+=`<div class="hscroll">${list.map(card).join("")}</div>`;', 'html+=`<div class="hscroll" data-sec="${sec.key}">${list.map(card).join("")}</div>`;'],
+  ["category-seclist", `    const list=tokens.filter(t=>t.cat===key);`, `    const list=window.__V8BRIDGE__.pinOfficial(window.__V8BRIDGE__.secList(tokens,key)); document.getElementById("category").dataset.sec=key;`],
+  ["card-grad-bar", '      ${spark(t.h,pos)}', '      ${spark(t.h,pos)}${window.__V8BRIDGE__.gradBar(t)}'],
   ["logos-merge", `  // ---------- promo: 3D orbiting stock tokens ----------`,
     `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } for(var q in LOGOS){ LOGOS[q]=window.__V8BRIDGE__.onDark(LOGOS[q]); } })();
   // ---------- promo: 3D orbiting stock tokens ----------`],

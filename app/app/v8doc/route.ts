@@ -110,9 +110,14 @@ async function buildPublic(origin: string): Promise<PublicData> {
   // Official $COUR (owner 12 Dec): only the hard-coded CA gets the badge and is pinned first; any
   // other token calling itself COUR gets a distinct tick ($COUR·abcd) and a "Not the official COUR" flag
   const OFFICIAL = /^0x[0-9a-fA-F]{40}$/.test(process.env.OFFICIAL_COUR_ADDRESS ?? "") ? process.env.OFFICIAL_COUR_ADDRESS!.toLowerCase() : null;
-  const tokens = [...market.trending, ...market.fresh, ...market.graduated]
+  // one entry per token; `ranks` = its position in every Home section it belongs to (a token can be in
+  // Trending, New launch, Market cap and Graduation at once). `cat` stays the primary badge category.
+  const ranks = new Map<string, Record<string, number>>();
+  const rowsBy: [string, typeof market.fresh][] = [["trending", market.trending], ["new", market.fresh], ["mcap", market.mcap], ["graduating", market.graduating], ["graduated", market.graduated]];
+  rowsBy.forEach(([k, row]) => row.forEach((t, i) => { const a = t.address.toLowerCase(); const r = ranks.get(a) ?? {}; if (r[k] == null) r[k] = i; ranks.set(a, r); }));
+  const tokens = [...market.trending, ...market.fresh, ...market.graduated, ...market.graduating, ...market.mcap]
     .filter((t) => (seen.has(t.address) ? false : (seen.add(t.address), true)))
-    .map(v8Token)
+    .map((t) => ({ ...v8Token(t), ranks: ranks.get(t.address.toLowerCase()) ?? {} }))
     .map((t) => {
       const addr = String(t.address).toLowerCase();
       if (OFFICIAL && addr === OFFICIAL) return { ...t, official: true };
