@@ -5721,7 +5721,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   };
 
   // ================= stock price engine =================
-  var EX={sym:'NVDA',side:'long',lev:3,hist:{}};
+  var EX={sym:'NVDA',side:'long',lev:3,hist:{}}; window.EX=EX;
   var EX_SYMS=window.__V8BRIDGE__.stockSyms();
   EX_SYMS.forEach(function(s){
     var p=1, h=[];

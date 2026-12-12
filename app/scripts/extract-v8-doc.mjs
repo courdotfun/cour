@@ -106,6 +106,7 @@ const SEAMS = [
   ["chart-h-candle", `pL=4,pR=56,priceH=196`, `pL=4,pR=56,priceH=window.tkPriceH()`],
   ["chart-h-line", `w=((document.getElementById("tkChart")||{}).clientWidth)||800,h=300`, `w=((document.getElementById("tkChart")||{}).clientWidth)||800,h=window.tkPriceH()+104`],
   ["chart-h-line-css", `style="width:100%;height:300px;display:block;overflow:visible">`, `style="width:100%;height:'+(window.tkPriceH()+104)+'px;display:block;overflow:visible">`],
+  ["ex-global", `var EX={sym:'NVDA',side:'long',lev:3,hist:{}};`, `var EX={sym:'NVDA',side:'long',lev:3,hist:{}}; window.EX=EX;`],
   ["logos-merge", `  // ---------- promo: 3D orbiting stock tokens ----------`,
     `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } })();
   // ---------- promo: 3D orbiting stock tokens ----------`],

@@ -3,7 +3,6 @@ import { loadMarket } from "@/lib/server/market";
 import { loadStocks } from "@/lib/server/stocks";
 import type { UiToken } from "@/lib/live/map";
 import { snapshotCandles } from "@/lib/server/stock";
-import { v4HistoryUsdCached } from "@/lib/server/v4history";
 import { STOCK_REGISTRY } from "@/lib/data/stockRegistry";
 import { nativeUsd } from "@/lib/server/nativePrice";
 import { DEFAULT_CHAIN_ID, VISIBLE_CHAIN_IDS, launchablePairAssets, getChain } from "@/lib/chains/registry";
@@ -78,7 +77,7 @@ export async function GET(req: NextRequest) {
   // Elysium (v4) pair assets: hourly closes rebuilt from the pool's Swap events (lib/server/v4history.ts)
   const hist = await Promise.all(stocks.map(async (s) => {
     const e = STOCK_REGISTRY.find((x) => x.token.toLowerCase() === String(s.token).toLowerCase() && x.chainId === s.chainId);
-    if (e?.v4) return v4HistoryUsdCached(e, STOCK_REGISTRY).slice(-140);
+    if (e?.v4) return [] as number[]; // pair assets: loaded by the browser from /api/v8/stock-hist (CDN-cached)
     return (await snapshotCandles(s.token)).map((c) => c.c).slice(-140);
   }));
   // 24h change from the same real series when no other source has it

@@ -859,6 +859,20 @@
     setInterval(poll, 2500); setInterval(function () { ago(); moving(); }, 5000); poll();
   };
 
+  // stock history (7 d hourly) is loaded after the page renders (CDN-cached endpoint), one at a time
+  (function loadHist() {
+    var need = (D.stocks || []).filter(function (x) { return x.chainId === 99901 && !(x.hist && x.hist.length >= 2); }).map(function (x) { return x.sym; });
+    (function next() {
+      var s = need.shift(); if (!s) return;
+      fetch("/api/v8/stock-hist?sym=" + encodeURIComponent(s) + "&chainId=99901").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        if (j && j.hist && j.hist.length >= 2) {
+          HIST[s] = j.hist.slice(); if (CHG[s] == null && j.chg24h != null) CHG[s] = j.chg24h;
+          if (window.EX && window.EX.hist) window.EX.hist[s] = B.stockHist(s);
+        }
+      }).catch(function () {}).then(next);
+    })();
+  })();
+
   // Robinhood hidden (E2): drop its footer/doc links
   function hideRh() { if (!B.netVisible("robinhood")) document.querySelectorAll("[data-rh]").forEach(function (e) { e.remove(); }); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hideRh); else hideRh();
