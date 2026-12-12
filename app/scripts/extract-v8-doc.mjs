@@ -92,7 +92,7 @@ const SEAMS = [
     if(ol&&nl&&ol.t===nl.t&&_tkMode==='candle'){ var oc=(ol.tgt!==undefined?ol.c:ol.c); if(oc!==nl.c){ nl.tgt=nl.c; nl.th=nl.h; nl.tl=nl.l; nl.c=oc; nl.h=Math.max(nl.o,oc,Math.min(nl.h,Math.max(ol.h,oc))); nl.l=Math.min(nl.o,oc,Math.max(nl.l,Math.min(ol.l,oc))); } }
     var grew=old.length&&arr.length>old.length, newBar=ol&&nl&&ol.t!==nl.t;
     _tkCandles=arr; _tkPts=arr.map(function(k){return k.tgt!==undefined?k.tgt:k.c;});
-    if(_tkVc<2||_tkVc>arr.length) _tkVc=Math.min(54,arr.length);
+    if(_tkVc<2||_tkVc>arr.length||(old.length<=_tkVc+0.01&&arr.length>old.length)) _tkVc=Math.min(54,arr.length); // the whole series was on screen: let it grow to v9's 54
     if(atR) _tkVs=Math.max(0,arr.length-_tkVc); else if(newBar&&!grew) _tkVs=Math.max(0,_tkVs-1);
     _tkAth=0; for(var i=0;i<arr.length;i++){ if(arr[i].h>_tkAth)_tkAth=arr[i].h; }
     _tkYlock=null; tkComputeCache(); renderChart(null);
@@ -107,6 +107,8 @@ const SEAMS = [
   ["chart-h-line", `w=((document.getElementById("tkChart")||{}).clientWidth)||800,h=300`, `w=((document.getElementById("tkChart")||{}).clientWidth)||800,h=window.tkPriceH()+104`],
   ["chart-h-line-css", `style="width:100%;height:300px;display:block;overflow:visible">`, `style="width:100%;height:'+(window.tkPriceH()+104)+'px;display:block;overflow:visible">`],
   ["ex-global", `var EX={sym:'NVDA',side:'long',lev:3,hist:{}};`, `var EX={sym:'NVDA',side:'long',lev:3,hist:{}}; window.EX=EX;`],
+  // HYPE / KNTQ are crypto pair assets, not stocks
+  ["crypto-badge", `badge:'Stock',addr:'Tokenized stock'`, `badge:(window.__V8BRIDGE__.isCrypto(s)?'Token':'Stock'),addr:(window.__V8BRIDGE__.isCrypto(s)?'Crypto token':'Tokenized stock')`],
   ["logos-merge", `  // ---------- promo: 3D orbiting stock tokens ----------`,
     `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } })();
   // ---------- promo: 3D orbiting stock tokens ----------`],
@@ -315,9 +317,9 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
       docs:{label:'Docs',url:''},`, `x:{label:'X (Twitter)',url:((window.__V8DATA__||{}).social||{}).x||''}, telegram:{label:'Telegram',url:''}, discord:{label:'Discord',url:((window.__V8DATA__||{}).social||{}).discord||''},
       docs:{label:'Docs',url:'/docs'},`],
   // forbidden claims (docs/V8_PORT_MAP.md "Copy changes")
-  ["stock-backing-stat", `['Type','Stock token'],['Backing','1:1 share'],`, `['Type','Stock token'],`],
+  ["stock-backing-stat", `['Type','Stock token'],['Backing','1:1 share'],`, `['Type',window.__V8BRIDGE__.isCrypto(s)?'Crypto token':'Stock token'],`],
   ["stock-desc", `is a tokenized debt security on '+courNet()+'. It tracks the price of the stock 1:1. It is not a share: no ownership`,
-    `is a stock token on '+courNet()+'. It is not a share: price exposure only, no ownership`],
+    `is a '+(window.__V8BRIDGE__.isCrypto(s)?'crypto token on '+courNet()+', traded on Uniswap v4. Prices move fast and you can lose what you put in. It gives no ownership':'stock token on '+courNet()+'. It is not a share: price exposure only, no ownership')+'`],
   ["stock-backing-about", `['Pair','ETH / '+s],['Backing','1:1 share'],`, `['Pair',((window.courCur&&window.courCur()==='elysium')?'HYPE':'ETH')+' / '+s],`],
   ["profile-licensed", `<li>Stock tokens are issued by licensed partners and track the real share price.</li>`,
     `<li>Stock tokens are not shares: price exposure only, no ownership or voting rights.</li>`],

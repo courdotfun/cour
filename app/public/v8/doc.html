@@ -4972,7 +4972,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     if(ol&&nl&&ol.t===nl.t&&_tkMode==='candle'){ var oc=(ol.tgt!==undefined?ol.c:ol.c); if(oc!==nl.c){ nl.tgt=nl.c; nl.th=nl.h; nl.tl=nl.l; nl.c=oc; nl.h=Math.max(nl.o,oc,Math.min(nl.h,Math.max(ol.h,oc))); nl.l=Math.min(nl.o,oc,Math.max(nl.l,Math.min(ol.l,oc))); } }
     var grew=old.length&&arr.length>old.length, newBar=ol&&nl&&ol.t!==nl.t;
     _tkCandles=arr; _tkPts=arr.map(function(k){return k.tgt!==undefined?k.tgt:k.c;});
-    if(_tkVc<2||_tkVc>arr.length) _tkVc=Math.min(54,arr.length);
+    if(_tkVc<2||_tkVc>arr.length||(old.length<=_tkVc+0.01&&arr.length>old.length)) _tkVc=Math.min(54,arr.length); // the whole series was on screen: let it grow to v9's 54
     if(atR) _tkVs=Math.max(0,arr.length-_tkVc); else if(newBar&&!grew) _tkVs=Math.max(0,_tkVs-1);
     _tkAth=0; for(var i=0;i<arr.length;i++){ if(arr[i].h>_tkAth)_tkAth=arr[i].h; }
     _tkYlock=null; tkComputeCache(); renderChart(null);
@@ -5827,7 +5827,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   })();
   window.openStock=function(s){
     var px=mark(s), c=+chg(s).toFixed(2);
-    var t={tick:s,name:(STOCK_NAME[s]||s),mc:(px*1000).toFixed(2)+'M',fdv:'\u2014',chg:c,badge:'Stock',addr:'Tokenized stock',hue:200,logo:LOGOS[s]||'',age:'\u2014',creatorFee:0,cat:'stock',stock:true,pair:s};
+    var t={tick:s,name:(STOCK_NAME[s]||s),mc:(px*1000).toFixed(2)+'M',fdv:'\u2014',chg:c,badge:(window.__V8BRIDGE__.isCrypto(s)?'Token':'Stock'),addr:(window.__V8BRIDGE__.isCrypto(s)?'Crypto token':'Tokenized stock'),hue:200,logo:LOGOS[s]||'',age:'\u2014',creatorFee:0,cat:'stock',stock:true,pair:s};
     EON_PX[s]=px; tokens.push(t);
     try{ window.openToken(s); } finally { var i=tokens.indexOf(t); if(i>=0) tokens.splice(i,1); }
     stockFill(t);
@@ -5836,8 +5836,8 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     var s=t.tick, mo=marketOpen().open, $=function(id){ return document.getElementById(id); };
     $('token').classList.add('tk-stock');
     var _av=$('tkAva'); if(_av&&LOGOS[s]){ _av.style.background='#fff url('+LOGOS[s]+') center/66% no-repeat'; _av.textContent=''; }
-    if($('tkStats')) $('tkStats').innerHTML=[['Price','$'+mark(s).toFixed(2)],['24h change',(chg(s)>=0?'+':'')+chg(s).toFixed(2)+'%'],['Market',mo?'Open':'24/7 token'],['Type','Stock token'],['Network',courNet()]].map(function(a){return '<div class="tk-stat"><div class="tk-stat-l">'+a[0]+'</div><div class="tk-stat-v">'+a[1]+'</div></div>';}).join('');
-    if($('tkDesc')) $('tkDesc').textContent=t.name+' ('+s+') is a stock token on '+courNet()+'. It is not a share: price exposure only, no ownership or voting rights, and it may not be available in every country.';
+    if($('tkStats')) $('tkStats').innerHTML=[['Price','$'+mark(s).toFixed(2)],['24h change',(chg(s)>=0?'+':'')+chg(s).toFixed(2)+'%'],['Market',mo?'Open':'24/7 token'],['Type',window.__V8BRIDGE__.isCrypto(s)?'Crypto token':'Stock token'],['Network',courNet()]].map(function(a){return '<div class="tk-stat"><div class="tk-stat-l">'+a[0]+'</div><div class="tk-stat-v">'+a[1]+'</div></div>';}).join('');
+    if($('tkDesc')) $('tkDesc').textContent=t.name+' ('+s+') is a '+(window.__V8BRIDGE__.isCrypto(s)?'crypto token on '+courNet()+', traded on Uniswap v4. Prices move fast and you can lose what you put in. It gives no ownership':'stock token on '+courNet()+'. It is not a share: price exposure only, no ownership')+' or voting rights, and it may not be available in every country.';
     if($('tkAbout')) $('tkAbout').innerHTML=[['Asset',t.name],['Ticker',s],['Pair',((window.courCur&&window.courCur()==='elysium')?'HYPE':'ETH')+' / '+s],['Trading',mo?'Market open':'24/7 token']].map(function(a){return '<div class="tk-ab"><span>'+a[0]+'</span><b>'+a[1]+'</b></div>';}).join('');
     var bd=$('tkBadge'); if(bd){ bd.textContent='Stock'; bd.className='tk-badge b-grad'; }
     var addr=$('tkAddr'); if(addr) addr.textContent='Tokenized stock';

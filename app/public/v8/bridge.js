@@ -31,6 +31,8 @@
     stockPx: function () { return PX; },
     stockChg: function () { return CHG; },
     stockNames: function () { return NAMES; },
+    /** pair assets that are crypto, not equity exposure (labels/copy only) */
+    isCrypto: function (s) { return s === "WHYPE" || s === "HYPE" || s === "KNTQ"; },
     /** logo per pair asset: "/assets/logos/…" or "@KEY" = reuse v9's own LOGOS[KEY] (company logos) */
     logoMap: function () {
       var L = "/assets/logos/";
@@ -862,12 +864,17 @@
   // stock history (7 d hourly) is loaded after the page renders (CDN-cached endpoint), one at a time
   (function loadHist() {
     var need = (D.stocks || []).filter(function (x) { return x.chainId === 99901 && !(x.hist && x.hist.length >= 2); }).map(function (x) { return x.sym; });
+    var here = decodeURIComponent((location.pathname.match(/\/stock\/([^/?#]+)/) || [])[1] || "");
+    if (here && need.indexOf(here) > 0) { need.splice(need.indexOf(here), 1); need.unshift(here); } // the open stock first
     (function next() {
       var s = need.shift(); if (!s) return;
       fetch("/api/v8/stock-hist?sym=" + encodeURIComponent(s) + "&chainId=99901").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
         if (j && j.hist && j.hist.length >= 2) {
           HIST[s] = j.hist.slice(); if (CHG[s] == null && j.chg24h != null) CHG[s] = j.chg24h;
           if (window.EX && window.EX.hist) window.EX.hist[s] = B.stockHist(s);
+          // the open stock page shows its 24h change right away
+          var t = window._tkTok; if (t && t.stock && t.tick === s && CHG[s] != null) { var c = document.getElementById("tkChg"); if (c) { var up = CHG[s] >= 0; c.textContent = (up ? "▲ +" : "▼ ") + Math.abs(CHG[s]).toFixed(2) + "%  ·  24h"; c.className = "tk-chg " + (up ? "up" : "down"); }
+            document.querySelectorAll("#tkStats div, #tkStats > *").forEach(function (el) { if (/^24h change/.test(el.textContent || "") && el.lastElementChild) el.lastElementChild.textContent = (CHG[s] >= 0 ? "+" : "") + CHG[s].toFixed(2) + "%"; }); }
         }
       }).catch(function () {}).then(next);
     })();
