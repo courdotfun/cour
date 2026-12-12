@@ -1460,7 +1460,7 @@
     function crypto() {
       var row = document.getElementById("cryRow"), t = offTok(); if (!row || !t || row.querySelector("[data-cour-official]")) return;
       var src = null; document.querySelectorAll("#sections .card").forEach(function (c) { if (!src && (c.textContent || "").indexOf("$" + t.tick) >= 0) src = c; });
-      if (!src) return; var cp = src.cloneNode(true); cp.setAttribute("data-cour-official", "1"); row.insertBefore(cp, row.firstChild);
+      if (!src) return; var cp = src.cloneNode(true); cp.setAttribute("data-cour-official", "1"); row.insertBefore(cp, row.firstChild); row.scrollLeft = 0; requestAnimationFrame(function () { row.scrollLeft = 0; });
       var cnt = row.previousElementSibling && row.previousElementSibling.querySelector(".rh-count"); if (cnt) cnt.textContent = String(row.querySelectorAll(".card").length);
     }
     var busy = false;
