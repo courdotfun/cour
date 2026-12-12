@@ -563,7 +563,7 @@
     if (sp.nextElementSibling !== f) f.parentNode.insertBefore(sp, f);
     if (window.innerWidth <= 820 || getComputedStyle(p).display === "none") { if (sp.style.height !== "0px") { sp.style.height = "0px"; last = -1; } return; }
     // footer must start below the column: grow the spacer by exactly the missing distance
-    var cur = sp.offsetHeight, footTop = f.offsetTop - cur, need = Math.max(0, Math.ceil(p.offsetTop + p.offsetHeight + 28 - footTop));
+    var cur = sp.offsetHeight, footTop = f.offsetTop - cur, need = Math.max(0, Math.ceil(p.offsetTop + p.offsetHeight + 12 - footTop));
     if (Math.abs(need - last) < 4) return;
     last = need; sp.style.height = need + "px";
     window.dispatchEvent(new Event("resize")); // v9 fitStage recomputes the page height
