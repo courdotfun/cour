@@ -534,8 +534,9 @@
     ".tu-pc .tu-nm{display:block;width:100%;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tu-pc .tu-nm .vchk{display:inline-block;vertical-align:middle}" +
     // empty places: grey Oink silhouette + "—" (never invented users)
     ".tu-empty{cursor:default;pointer-events:none}.tu-empty .tu-ghost svg{filter:grayscale(1) brightness(.45);opacity:.55}.tu-pc.tu-empty{opacity:.7}.tu-pc.tu-empty .tu-v,.tu-row.tu-empty .tu-v,.tu-empty .tu-nm,.tu-empty .tu-sb{color:var(--muted)!important}.tu-pc.p1.tu-empty::after{display:none}.tu-pc.p1.tu-empty .tu-ava{animation:none}" +
-    ".news-panel .news-box{flex:1 1 0;min-height:170px}" +
-    ".news-panel .movers{flex:0 1 auto;min-height:120px;overflow:auto;margin-top:16px!important}" +
+    // desktop: the column is part of the page — natural height, no inner scrolling, moves with the page
+    // (no scroll JS). Live trades: latest 8; Top Movers: 10 rows.
+    "@media(min-width:821px){.news-panel{height:auto!important}.news-panel .news-box{flex:none!important;min-height:0}.news-panel .news-list{flex:none!important;overflow:visible!important;max-height:none!important}.news-panel .news-list>:nth-child(n+9){display:none!important}.news-panel .movers{flex:none!important;overflow:visible!important;margin-top:16px!important}.news-panel .movers-list>:nth-child(n+11){display:none!important}}" +
     // thin theme scrollbars on every scrolling panel (Chrome/Edge/Safari + Firefox)
     ".news-panel *,.news-panel,.news-list,.movers,.movers-list,.hscroll,.dv-side,.dv-toc{scrollbar-width:thin;scrollbar-color:var(--border-strong) transparent}" +
     ".news-panel ::-webkit-scrollbar,.news-panel::-webkit-scrollbar,.movers::-webkit-scrollbar,.news-list::-webkit-scrollbar,.dv-side::-webkit-scrollbar,.dv-toc::-webkit-scrollbar{width:6px;height:6px;background:transparent}" +
@@ -549,28 +550,28 @@
     var p = document.querySelector(".news-panel"), tu = document.getElementById("topUsers");
     if (p && tu && tu.parentNode !== p) p.insertBefore(tu, p.firstChild);
   }
-  // sticky: keep the panel in the viewport (the stage is a scaled 1920 px canvas → stage units)
-  function stick() {
-    var p = document.querySelector(".news-panel"), stage = document.getElementById("stage");
-    if (!p || !stage || window.innerWidth <= 820 || getComputedStyle(p).display === "none") return;
-    var s = stage.getBoundingClientRect().width / 1920 || 1;
-    var pr = document.querySelector("#home.active .promos"), top0 = 90;
-    if (pr) top0 = Math.round((pr.getBoundingClientRect().top - stage.getBoundingClientRect().top) / s);
-    else { var tg = document.querySelector("#token.active .tk-grid"); if (tg) top0 = Math.round((tg.getBoundingClientRect().top - stage.getBoundingClientRect().top) / s); }
-    var vTop = window.scrollY / s, vh = window.innerHeight / s;
-    var top = Math.max(top0, vTop + 24), h = Math.max(520, Math.round(vh - (top - vTop) - 22));
-    var maxTop = stage.offsetHeight - h - 40; if (top > maxTop) top = Math.max(top0, maxTop);
-    p.style.top = top + "px"; p.style.height = h + "px";
+  // The stage is absolutely positioned and the column is absolute inside it, so the page height comes
+  // from <main>. When the column is taller than the left content, <main> gets a min-height so the page
+  // (and the footer) end below it. Runs on load/resize/content change only — never on scroll.
+  var last = -1, pend = 0;
+  function fit() {
+    pend = 0;
+    var p = document.querySelector(".news-panel"), m = document.querySelector("main"), st = document.getElementById("stage");
+    if (!p || !m || !st) return;
+    if (window.innerWidth <= 820 || getComputedStyle(p).display === "none") { if (m.style.minHeight) { m.style.minHeight = ""; last = -1; } return; }
+    var need = Math.ceil(p.offsetTop + p.offsetHeight - m.offsetTop + 40);
+    if (Math.abs(need - last) < 4) return;
+    last = need; m.style.minHeight = need + "px";
+    if (window.fitStage) window.fitStage(); else window.dispatchEvent(new Event("resize"));
   }
-  var raf = 0;
-  function onScroll() { if (raf) return; raf = requestAnimationFrame(function () { raf = 0; stick(); }); }
-  function init() { place(); stick(); setTimeout(stick, 300); setTimeout(stick, 1200); }
-  window.addEventListener("scroll", onScroll, { passive: true });
-  window.addEventListener("resize", function () { setTimeout(stick, 60); });
+  function sched() { if (!pend) pend = setTimeout(fit, 120); } // debounced: live-trade updates never cause a burst of re-layouts
+  function init() { place(); sched(); }
+  if (window.ResizeObserver) { var ro = new ResizeObserver(sched); var obs = function () { var p = document.querySelector(".news-panel"); if (p && !p.__ro) { p.__ro = 1; ro.observe(p); } }; obs(); document.addEventListener("DOMContentLoaded", obs); }
+  window.addEventListener("resize", sched);
   new MutationObserver(function () { place(); }).observe(document.documentElement, { childList: true, subtree: false });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
   window.addEventListener("load", init);
-  document.addEventListener("click", function () { setTimeout(stick, 380); }, true); // view changes re-run fitStage
+  document.addEventListener("click", function () { setTimeout(sched, 400); }, true); // a view change re-runs fitStage
 })();
 
 // ---------------------------------------------------------------------------------------------
