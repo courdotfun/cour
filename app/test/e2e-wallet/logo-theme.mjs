@@ -23,6 +23,7 @@ async function shots(b, opts, w, theme) {
   if (w > 800) { await p.evaluate(() => { const r = document.getElementById("stkRow"); if (r) window.scrollTo(0, r.getBoundingClientRect().top + scrollY - 300); }); await p.waitForTimeout(600); await p.screenshot({ path: `${OUT}${w}-${theme}-home-stocks.png` }); }
   await p.evaluate(() => window.openStock && window.openStock("EQAAPL")); await p.waitForTimeout(2500); await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(400);
   await p.screenshot({ path: `${OUT}${w}-${theme}-token-EQAAPL.png` });
+  console.log(w, theme, "token avatar:", JSON.stringify(await p.evaluate(() => { const a = document.getElementById("tkAva"); const st = a.getAttribute("style") || ""; const m = /base64,([^"')]+)/.exec(st); return { plate: getComputedStyle(a).backgroundColor, logoFill: m ? ((atob(m[1]).match(/<svg[^>]*>/) || [""])[0].match(/fill="[^"]*"/) || ["original"])[0] : null }; })));
   await p.evaluate(() => window.showView && window.showView("create")); await p.waitForTimeout(1500);
   await p.evaluate(() => { const g = document.querySelector('.pairgrid[data-for="ctPair"]'); if (g) window.scrollTo(0, g.getBoundingClientRect().top + scrollY - 200); }); await p.waitForTimeout(500);
   await p.screenshot({ path: `${OUT}${w}-${theme}-create-chips.png` });

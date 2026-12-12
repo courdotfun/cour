@@ -1442,7 +1442,7 @@
     im.onerror = function () { var q = LUM[u]; LUM[u] = -1; q.forEach(function (f) { f(null); }); };
     im.src = u;
   }
-  function classify(el) { var u = urlOf(el); lum(u, function (v) { el.classList.toggle("lg-light", v != null && v > 0.72); el.classList.toggle("lg-dark", v != null && v >= 0 && v < 0.14); }); }
+  function classify(el) { var u = urlOf(el); el.__lu = u; lum(u, function (v) { el.classList.toggle("lg-light", v != null && v > 0.72); el.classList.toggle("lg-dark", v != null && v >= 0 && v < 0.14); }); }
   function markPlates() {
     document.querySelectorAll(LOGO_IMG).forEach(function (im) {
       if (im.__lp || im.closest("#topUsers,.tu-ava,.mascot,#courFoot,.dv-body")) return; im.__lp = 1;
@@ -1459,11 +1459,12 @@
       + "body.theme-light .lg-plate.lg-light{background-color:#17211d!important}body:not(.theme-light) .lg-plate.lg-dark{background-color:#eef2ef!important}";
     document.head.appendChild(c);
     var lastDark = null, t = 0;
-    function pass() { t = 0; markPlates(); swapDom(themeDark()); }
+    // re-measure a plate whenever its logo changes (e.g. the token page avatar is reused for every token)
+    function pass() { t = 0; markPlates(); swapDom(themeDark()); document.querySelectorAll(".lg-plate").forEach(function (el) { if (urlOf(el) !== el.__lu) classify(el); }); }
     function start() {
       lastDark = themeDark();
       new MutationObserver(function () { var d = themeDark(); if (d !== lastDark) { lastDark = d; setLogos(d); swapDom(d); document.querySelectorAll(".lg-plate").forEach(classify); } }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-      new MutationObserver(function () { if (!t) t = setTimeout(pass, 120); }).observe(document.body, { childList: true, subtree: true });
+      new MutationObserver(function () { if (!t) t = setTimeout(pass, 120); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "style"] });
       pass();
     }
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
