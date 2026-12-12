@@ -31,6 +31,17 @@
     stockPx: function () { return PX; },
     stockChg: function () { return CHG; },
     stockNames: function () { return NAMES; },
+    /** logos sit on black plates: an SVG drawn in black (Apple, Amazon) is redrawn in white */
+    onDark: function (uri) {
+      var P = "data:image/svg+xml;base64,";
+      if (typeof uri !== "string" || uri.indexOf(P) !== 0) return uri;
+      try {
+        var svg = atob(uri.slice(P.length));
+        svg = svg.replace(/fill="#(000|000000|050606|111|111111|1e1f24)"/gi, 'fill="#fff"');
+        if (!/<svg[^>]*\sfill=/.test(svg)) svg = svg.replace(/<svg/, '<svg fill="#fff"');
+        return P + btoa(svg);
+      } catch (e) { return uri; }
+    },
     /** pair assets that are crypto, not equity exposure (labels/copy only) */
     isCrypto: function (s) { return s === "WHYPE" || s === "HYPE" || s === "KNTQ"; },
     /** logo per pair asset: "/assets/logos/…" or "@KEY" = reuse v9's own LOGOS[KEY] (company logos) */

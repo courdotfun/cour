@@ -112,7 +112,7 @@ const SEAMS = [
   ["crypto-badge2", `var bd=$('tkBadge'); if(bd){ bd.textContent='Stock'; bd.className='tk-badge b-grad'; }`, `var bd=$('tkBadge'); if(bd){ bd.textContent=window.__V8BRIDGE__.isCrypto(s)?'Token':'Stock'; bd.className='tk-badge b-grad'; }`],
   ["crypto-addr", `$('tkAddr'); if(addr) addr.textContent='Tokenized stock';`, `$('tkAddr'); if(addr) addr.textContent=window.__V8BRIDGE__.isCrypto(s)?'Crypto token':'Tokenized stock';`],
   ["logos-merge", `  // ---------- promo: 3D orbiting stock tokens ----------`,
-    `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } })();
+    `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } for(var q in LOGOS){ LOGOS[q]=window.__V8BRIDGE__.onDark(LOGOS[q]); } })();
   // ---------- promo: 3D orbiting stock tokens ----------`],
   // ---- live toasts: v8's random POOL ticker → real indexer events (bridge.onLiveEvent) ----
   ["toast-random", `setTimeout(function tick(){ if(live) show(); setTimeout(tick, 2600+Math.random()*1800); }, 1400);`,
@@ -296,6 +296,7 @@ const SEAMS = [
 .cf-note{margin:14px 0 0;font-size:11.5px;opacity:.8;max-width:760px}
 body.theme-light .cf a:hover{color:var(--text);text-decoration:underline}
 body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
+.mv-logo,.sx-logo,.wl-logo,.pl-stock,.pl-mini,.ocoin,.card-top .ava[style*="#fff"]{background:#0a0d0b!important;box-shadow:0 0 0 1px rgba(255,255,255,.14)}
 @media(min-width:1024px){.cf{max-width:none;margin:36px 22px 0;padding:30px 30px 96px;font-size:15px}.cf-cols{gap:32px}.cf-col{gap:12px}.cf-col b{font-size:13.5px;margin-bottom:6px}.cf-bar{font-size:13px;margin-top:32px}.cf-note{font-size:12.5px;max-width:980px}}
 @media(max-width:820px){.cf{padding:24px 18px calc(120px + env(safe-area-inset-bottom))}.cf-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 16px}}
 </style>
