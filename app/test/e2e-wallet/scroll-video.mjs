@@ -39,6 +39,8 @@ for (const r of runs) {
     await p.waitForTimeout(600);
     console.log(r.name, r.w, label, "done");
   }
+  await p.evaluate(() => { const f = document.getElementById("courFoot"); window.scrollTo(0, f.getBoundingClientRect().top + scrollY - innerHeight * 0.55); }); await p.waitForTimeout(700);
+  await p.screenshot({ path: OUT + r.name + "-" + r.w + "-footer.png" });
   const res = await p.evaluate(() => {
     const ds = window.__S.map((s) => s.d), P = document.querySelector(".news-panel");
     const inner = [...P.querySelectorAll("*"), P].filter((e) => e.scrollHeight > e.clientHeight + 2 && /(auto|scroll)/.test(getComputedStyle(e).overflowY)).map((e) => e.className || e.id);

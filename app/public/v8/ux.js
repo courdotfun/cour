@@ -556,13 +556,17 @@
   var last = -1, pend = 0;
   function fit() {
     pend = 0;
-    var p = document.querySelector(".news-panel"), m = document.querySelector("main"), st = document.getElementById("stage");
-    if (!p || !m || !st) return;
-    if (window.innerWidth <= 820 || getComputedStyle(p).display === "none") { if (m.style.minHeight) { m.style.minHeight = ""; last = -1; } return; }
-    var need = Math.ceil(p.offsetTop + p.offsetHeight - m.offsetTop + 40);
+    var p = document.querySelector(".news-panel"), f = document.getElementById("courFoot");
+    if (!p || !f) return;
+    var sp = document.getElementById("colSpacer");
+    if (!sp) { sp = document.createElement("div"); sp.id = "colSpacer"; sp.setAttribute("aria-hidden", "true"); }
+    if (sp.nextElementSibling !== f) f.parentNode.insertBefore(sp, f);
+    if (window.innerWidth <= 820 || getComputedStyle(p).display === "none") { if (sp.style.height !== "0px") { sp.style.height = "0px"; last = -1; } return; }
+    // footer must start below the column: grow the spacer by exactly the missing distance
+    var cur = sp.offsetHeight, footTop = f.offsetTop - cur, need = Math.max(0, Math.ceil(p.offsetTop + p.offsetHeight + 28 - footTop));
     if (Math.abs(need - last) < 4) return;
-    last = need; m.style.minHeight = need + "px";
-    if (window.fitStage) window.fitStage(); else window.dispatchEvent(new Event("resize"));
+    last = need; sp.style.height = need + "px";
+    window.dispatchEvent(new Event("resize")); // v9 fitStage recomputes the page height
   }
   function sched() { if (!pend) pend = setTimeout(fit, 120); } // debounced: live-trade updates never cause a burst of re-layouts
   function init() { place(); sched(); }
