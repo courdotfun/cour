@@ -408,7 +408,7 @@
     "#roadmap .rm-qf{font:600 14px/1.4 var(--sans);color:var(--text);padding-top:10px;border-top:1px solid var(--border)}",
     "#roadmap .rm-ql{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}",
     "#roadmap .rm-ql li{display:flex;justify-content:space-between;align-items:center;gap:8px;font:500 13.5px/1.35 var(--sans);color:var(--text)}",
-    "#roadmap .rm-ql li span{min-width:0}#roadmap .rm-ql li i{font-style:normal;color:var(--muted);font:600 11px var(--mono);margin-right:6px}",
+    "#roadmap .rm-b,#roadmap .rm-ad{flex-shrink:0}#roadmap .rm-ql li span{min-width:0}#roadmap .rm-ql li i{font-style:normal;color:var(--muted);font:600 11px var(--mono);margin-right:6px}",
     "#roadmap .rm-goal{margin-top:auto;padding-top:10px;border-top:1px solid var(--border);font:400 12.5px/1.45 var(--sans);color:var(--muted)}#roadmap .rm-goal b{color:var(--text);font-weight:600}",
     "#roadmap .rm-gm{display:none}",
     // month cards (accordion)
@@ -463,8 +463,8 @@
     var chains = (R.chains || []).map(function (c) { return '<div class="tk-card rm-c"><b>' + esc(c.name) + "</b><div>" + '<span class="rm-b ' + esc(c.tone) + '">' + esc(c.status) + "</span></div><p>" + esc(c.note) + "</p></div>"; }).join("");
     var reps = (R.reports || []).map(function (r) { return '<div class="tk-card rm-r"><b>' + esc(r.period) + '</b><span class="rm-when">' + esc(r.when) + '</span><span class="rm-where">' + esc(r.where) + "</span><p>" + esc(r.text) + "</p></div>"; }).join("");
     RSEC.innerHTML = '<div class="rm">'
-      + '<header class="tk-card rm-hero"><div class="rm-crumb">Roadmap · updated ' + esc(R.updated) + "</div><h1>" + esc(R.title) + '</h1><p class="rm-lead">' + esc(R.lead) + "</p>"
-      + '<div class="rm-legend">Status: ' + badge("live") + badge("progress") + badge("planned") + '<span style="margin-left:6px">Airdrop seasons:</span><span class="rm-ad">S1–S4</span></div></header>'
+      + '<div class="tk-card rm-hero"><div class="rm-crumb">Roadmap · updated ' + esc(R.updated) + "</div><h1>" + esc(R.title) + '</h1><p class="rm-lead">' + esc(R.lead) + "</p>"
+      + '<div class="rm-legend">Status: ' + badge("live") + badge("progress") + badge("planned") + '<span style="margin-left:6px">Airdrop seasons:</span><span class="rm-ad">S1–S4</span></div></div>'
       + '<h2 class="rm-h" id="timeline">Timeline</h2><p class="rm-sub">Four quarters, one airdrop season each. Each quarter starts only when the previous one meets its gate.</p>'
       + '<div class="rm-rail" aria-hidden="true">' + gates + "</div>"
       + '<div class="rm-tl">' + cards + "</div>"
