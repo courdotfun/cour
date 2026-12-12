@@ -47,7 +47,7 @@ export function middleware(request: NextRequest) {
 
   // ---- v8 port (docs/V8_PORT_MAP.md): page paths serve design/cour-v8.html verbatim via
   // /v8doc. COUR_UI=react falls back to the old React pages (rollback switch).
-  const V8_PAGE = /^\/(?:$|token\/[^/]+$|stock\/[^/]+$|create$|profile$|pools$|category$|u\/[^/]+$|user\/[^/]+$|docs$|docs\/[a-z0-9-]+$)/;
+  const V8_PAGE = /^\/(?:$|token\/[^/]+$|stock\/[^/]+$|create$|profile$|pools$|category$|u\/[^/]+$|user\/[^/]+$|docs$|docs\/[a-z0-9-]+$|roadmap$)/;
   const isV8Doc = pathname === "/v8doc"; // the rewrite target passes through middleware too
   if (isV8Doc || (process.env.COUR_UI !== "react" && V8_PAGE.test(pathname))) {
     // v8 uses inline <script> blocks and onclick="" handlers → 'unsafe-inline' is required on

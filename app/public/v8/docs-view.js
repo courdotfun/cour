@@ -98,7 +98,8 @@
     window._setViewHash = function (id) {
       var v = String(id).split("/")[0];
       if (v === "docs") { document.body.dataset.view = "docs"; if (CUR) setPath("/docs/" + CUR.slug); return; }
-      if (/^\/docs/.test(location.pathname)) history.replaceState(null, "", "/");
+      if (v === "roadmap") { document.body.dataset.view = "roadmap"; setPath("/roadmap"); return; }
+      if (/^\/(docs|roadmap)/.test(location.pathname)) history.replaceState(null, "", "/");
       return sh.apply(this, arguments);
     };
     window._setViewHash.__docs = 1;
@@ -131,7 +132,7 @@
   function render(P) {
     CUR = P;
     var groups = ["For everyone", "For builders", "Legal"];
-    $("[data-side]", SEC).innerHTML = groups.map(function (g) { return "<h6>" + g + "</h6>" + (NAV || []).filter(function (x) { return x.group === g; }).map(function (x) { return '<a href="/docs/' + x.slug + '"' + (x.slug === P.slug ? ' class="on" aria-current="page"' : "") + ">" + esc(x.title) + "</a>"; }).join(""); }).join("");
+    $("[data-side]", SEC).innerHTML = groups.map(function (g) { return "<h6>" + g + "</h6>" + (NAV || []).filter(function (x) { return x.group === g; }).map(function (x) { return '<a href="/docs/' + x.slug + '"' + (x.slug === P.slug ? ' class="on" aria-current="page"' : "") + ">" + esc(x.title) + "</a>"; }).join("") + (g === "For everyone" ? '<a href="/roadmap">Roadmap</a>' : ""); }).join("");
     var toc = (P.toc || []).map(function (t) { return '<a href="#' + t.id + '" data-toc="' + t.id + '">' + esc(t.title) + "</a>"; }).join("");
     $("[data-tocbox]", SEC).innerHTML = (P.toc || []).length ? "<h6>On this page</h6>" + toc : "";
     $("[data-page]", SEC).innerHTML =
@@ -175,6 +176,7 @@
     var a = e.target.closest && e.target.closest("a[href]"); if (!a || a.target === "_blank") return;
     var u; try { u = new URL(a.getAttribute("href"), location.href); } catch (x) { return; }
     if (u.origin !== location.origin) return;
+    if (isRoadmap(u.pathname)) { e.preventDefault(); e.stopPropagation(); goRoadmap({ push: true }); return; }
     var s = slugOf(u.pathname); if (!s) return;
     e.preventDefault(); e.stopPropagation();
     go(s, { push: true, hash: u.hash ? u.hash.slice(1) : "" });
@@ -183,8 +185,9 @@
   document.addEventListener("pointerover", function (e) { var a = e.target.closest && e.target.closest('a[href^="/docs"]'); if (a) prefetch(); }, { passive: true });
   window.addEventListener("popstate", function () {
     var s = slugOf(location.pathname);
-    if (s) go(s, { keepScroll: false });
-    else if (SEC && SEC.classList.contains("active") && window.showView) window.showView("home");
+    if (isRoadmap(location.pathname)) goRoadmap({});
+    else if (s) go(s, { keepScroll: false });
+    else if (((SEC && SEC.classList.contains("active")) || (RSEC && RSEC.classList.contains("active"))) && window.showView) window.showView("home");
   });
   var spyHeads = [];
   function spy() {
@@ -365,13 +368,142 @@
     row.children[1].oninput = upd; upd();
   }
 
+
+  // ── /roadmap: the public 2027 roadmap (app/config/roadmap.ts → __V8DATA__.roadmap), same shell ──
+  var RMD = (window.__V8DATA__ || {}).roadmap, RMB = !!(window.__V8DATA__ || {}).rmBoot, RSEC = null;
+  function isRoadmap(p) { return /^\/roadmap\/?$/.test(p || ""); }
+  var rcss = document.createElement("style");
+  rcss.textContent = [
+    "body[data-view=roadmap] .news-panel{display:none!important}@media(min-width:821px){body[data-view=roadmap] main{margin-right:0!important}}",
+    "#roadmap .rm{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:14px}",
+    "#roadmap .rm-hero{position:relative;overflow:hidden;padding:30px 30px 26px}",
+    "#roadmap .rm-hero:after{content:'';position:absolute;right:-60px;top:-80px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(74,222,128,.16),transparent 65%);pointer-events:none}",
+    "#roadmap .rm-crumb{font:700 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--lime)}",
+    "body.theme-light #roadmap .rm-crumb{color:var(--muted)}",
+    "#roadmap h1{font:700 44px/1.08 var(--sans);letter-spacing:-.025em;margin:8px 0 10px;color:var(--text)}",
+    "#roadmap .rm-lead{font:400 17px/1.55 var(--sans);color:var(--muted);margin:0;max-width:720px}",
+    "#roadmap .rm-legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center;font:500 12.5px var(--sans);color:var(--muted)}",
+    "#roadmap .rm-h{font:700 22px/1.25 var(--sans);letter-spacing:-.01em;margin:22px 0 2px;color:var(--text)}",
+    "#roadmap .rm-sub{font:400 14.5px/1.5 var(--sans);color:var(--muted);margin:0 0 4px}",
+    // status badges (one source: config status)
+    "#roadmap .rm-b{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:3px 9px;border-radius:999px;font:700 11px/1.4 var(--mono);letter-spacing:.04em;border:1px solid var(--border-strong);color:var(--muted);background:var(--surface-2)}",
+    "#roadmap .rm-b:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.9}",
+    "#roadmap .rm-b.live{color:#4ade80;border-color:rgba(74,222,128,.45);background:rgba(74,222,128,.10)}",
+    "#roadmap .rm-b.progress{color:#fbbf24;border-color:rgba(251,191,36,.45);background:rgba(251,191,36,.10)}",
+    "body.theme-light #roadmap .rm-b.live{color:#15803d;border-color:rgba(21,128,61,.45);background:rgba(21,128,61,.08)}",
+    "body.theme-light #roadmap .rm-b.progress{color:#b45309;border-color:rgba(180,83,9,.45);background:rgba(180,83,9,.08)}",
+    "#roadmap .rm-ad{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font:800 11px/1.4 var(--mono);letter-spacing:.04em;color:#06100a;background:var(--lime);white-space:nowrap}",
+    "body.theme-light #roadmap .rm-ad{background:#14532d;color:#ecfdf3}",
+    // timeline: rail with decision gates + 4 quarter cards
+    "#roadmap .rm-rail{position:relative;height:58px;margin:6px 0 0}",
+    "#roadmap .rm-rail:before{content:'';position:absolute;left:0;right:0;bottom:8px;border-top:2px dashed var(--border-strong)}",
+    "#roadmap .rm-gate{position:absolute;bottom:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;width:200px;text-align:center;font:500 12px/1.3 var(--sans);color:var(--muted)}",
+    "#roadmap .rm-dia{width:14px;height:14px;transform:rotate(45deg);border:2px solid var(--lime);background:var(--bg,#0a0d0b);border-radius:3px}",
+    "body.theme-light #roadmap .rm-dia{border-color:#15803d;background:#fff}",
+    "#roadmap .rm-tl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}",
+    "#roadmap .rm-q{display:flex;flex-direction:column;gap:10px;padding:18px}",
+    "#roadmap .rm-qh{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}",
+    "#roadmap .rm-qh b{display:block;font:700 19px/1.2 var(--sans);color:var(--text)}#roadmap .rm-qh small{display:block;font:500 12.5px var(--mono);color:var(--muted);margin-top:3px}",
+    "#roadmap .rm-qf{font:600 14px/1.4 var(--sans);color:var(--text);padding-top:10px;border-top:1px solid var(--border)}",
+    "#roadmap .rm-ql{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}",
+    "#roadmap .rm-ql li{display:flex;justify-content:space-between;align-items:center;gap:8px;font:500 13.5px/1.35 var(--sans);color:var(--text)}",
+    "#roadmap .rm-ql li span{min-width:0}#roadmap .rm-ql li i{font-style:normal;color:var(--muted);font:600 11px var(--mono);margin-right:6px}",
+    "#roadmap .rm-goal{margin-top:auto;padding-top:10px;border-top:1px solid var(--border);font:400 12.5px/1.45 var(--sans);color:var(--muted)}#roadmap .rm-goal b{color:var(--text);font-weight:600}",
+    "#roadmap .rm-gm{display:none}",
+    // month cards (accordion)
+    "#roadmap .rm-mq{display:flex;align-items:center;gap:10px;margin:14px 0 8px;font:700 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}",
+    "#roadmap .rm-mq:after{content:'';flex:1;border-top:1px solid var(--border)}",
+    "#roadmap .rm-ms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}",
+    "#roadmap details.rm-m{padding:0;align-self:start}",
+    "#roadmap .rm-m summary{list-style:none;cursor:pointer;display:flex;align-items:flex-start;gap:10px;padding:16px 16px 12px}",
+    "#roadmap .rm-m summary::-webkit-details-marker{display:none}",
+    "#roadmap .rm-m summary .rm-st{flex:1;min-width:0}",
+    "#roadmap .rm-m summary small{display:block;font:700 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}",
+    "#roadmap .rm-m summary b{display:block;font:700 16px/1.3 var(--sans);color:var(--text);margin-top:3px}",
+    "#roadmap .rm-m .rm-tags{display:flex;flex-direction:column;align-items:flex-end;gap:6px}",
+    "#roadmap .rm-m .rm-chev{transition:transform .15s;color:var(--muted);font-size:12px;margin-top:2px}#roadmap .rm-m[open] .rm-chev{transform:rotate(180deg)}",
+    "#roadmap .rm-m p{margin:0;padding:0 16px 16px;font:400 14.5px/1.6 var(--sans);color:var(--text);opacity:.9}",
+    // multi-chain + transparency
+    "#roadmap .rm-ch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}",
+    "#roadmap .rm-c{display:flex;flex-direction:column;gap:8px;padding:16px}#roadmap .rm-c b{font:700 16px var(--sans);color:var(--text)}",
+    "#roadmap .rm-c p,#roadmap .rm-r p{margin:0;font:400 13.5px/1.55 var(--sans);color:var(--muted)}",
+    "#roadmap .rm-rp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}",
+    "#roadmap .rm-r{display:flex;flex-direction:column;gap:6px;padding:16px}#roadmap .rm-r b{font:700 16px var(--sans);color:var(--text)}",
+    "#roadmap .rm-r .rm-when{font:600 12.5px var(--mono);color:var(--text)}#roadmap .rm-r .rm-where{font:500 12.5px var(--sans);color:var(--muted)}",
+    "#roadmap .rm-note{font:400 14px/1.55 var(--sans);color:var(--muted);margin:2px 0 0}",
+    "#roadmap .rm-disc{display:flex;gap:12px;align-items:flex-start;padding:16px 18px;font:500 14.5px/1.55 var(--sans);color:var(--text);border-color:rgba(251,191,36,.45)!important}",
+    "#roadmap .rm-disc:before{content:'!';flex:0 0 22px;height:22px;border-radius:50%;background:#fbbf24;color:#1a1300;font:800 13px/22px var(--mono);text-align:center}",
+    "#roadmap .rm-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}",
+    "@media(max-width:1180px){#roadmap .rm-tl,#roadmap .rm-ch{grid-template-columns:repeat(2,minmax(0,1fr))}#roadmap .rm-rail{display:none}#roadmap .rm-ms{grid-template-columns:repeat(2,minmax(0,1fr))}",
+    " #roadmap .rm-q .rm-gm{display:flex}}",
+    "#roadmap .rm-gm{align-items:center;gap:8px;font:500 12px/1.35 var(--sans);color:var(--muted);padding-top:10px;border-top:1px dashed var(--border-strong)}#roadmap .rm-gm .rm-dia{flex:0 0 12px;width:12px;height:12px}",
+    "@media(max-width:820px){#roadmap .rm-hero{padding:22px 18px 20px}#roadmap h1{font-size:32px}#roadmap .rm-lead{font-size:15.5px}",
+    " #roadmap .rm-tl,#roadmap .rm-ms,#roadmap .rm-ch,#roadmap .rm-rp{grid-template-columns:minmax(0,1fr)}#roadmap .rm-h{font-size:20px;margin-top:16px}}",
+  ].join("\n");
+  document.head.appendChild(rcss);
+  var RML = { live: "Live", progress: "In progress", planned: "Planned" };
+  function badge(st) { return '<span class="rm-b ' + esc(st) + '">' + esc(RML[st] || st) + "</span>"; }
+  function renderRoadmap() {
+    var R = RMD; if (!R || !RSEC) return;
+    var Q = R.quarters || [], wide = !window.matchMedia || window.matchMedia("(min-width: 821px)").matches;
+    var gates = Q.map(function (q, i) { return q.gate ? '<div class="rm-gate" style="left:' + (((i + 1) * 100) / Q.length) + '%"><span>' + esc(q.gate) + '</span><i class="rm-dia"></i></div>' : ""; }).join("");
+    var cards = Q.map(function (q) {
+      return '<article class="tk-card rm-q"><div class="rm-qh"><div><b>' + esc(q.q) + "</b><small>" + esc(q.months) + '</small></div><span class="rm-ad" title="Airdrop season">Airdrop S' + q.airdrop + "</span></div>"
+        + '<div class="rm-qf">' + esc(q.focus) + '</div><ul class="rm-ql">'
+        + q.items.map(function (it) { return "<li><span><i>M" + it.month + "</i>" + esc(it.title) + "</span>" + badge(it.status) + "</li>"; }).join("")
+        + '</ul><div class="rm-goal"><b>Goal:</b> ' + esc(q.goal) + "</div>"
+        + (q.gate ? '<div class="rm-gm"><i class="rm-dia"></i><span>Gate before next quarter: ' + esc(q.gate) + "</span></div>" : "") + "</article>";
+    }).join("");
+    var months = Q.map(function (q) {
+      return '<div class="rm-mq">' + esc(q.q) + " · " + esc(q.months) + '</div><div class="rm-ms">' + q.items.map(function (it) {
+        return '<details class="tk-card rm-m" id="month-' + it.month + '"' + (wide ? " open" : "") + '><summary><div class="rm-st"><small>Month ' + it.month + "</small><b>" + esc(it.title) + '</b></div><div class="rm-tags">' + badge(it.status) + (it.airdrop ? '<span class="rm-ad">Airdrop S' + it.airdrop + "</span>" : "") + '</div><span class="rm-chev" aria-hidden="true">▾</span></summary><p>' + esc(it.text) + "</p></details>";
+      }).join("") + "</div>";
+    }).join("");
+    var chains = (R.chains || []).map(function (c) { return '<div class="tk-card rm-c"><b>' + esc(c.name) + "</b><div>" + '<span class="rm-b ' + esc(c.tone) + '">' + esc(c.status) + "</span></div><p>" + esc(c.note) + "</p></div>"; }).join("");
+    var reps = (R.reports || []).map(function (r) { return '<div class="tk-card rm-r"><b>' + esc(r.period) + '</b><span class="rm-when">' + esc(r.when) + '</span><span class="rm-where">' + esc(r.where) + "</span><p>" + esc(r.text) + "</p></div>"; }).join("");
+    RSEC.innerHTML = '<div class="rm">'
+      + '<header class="tk-card rm-hero"><div class="rm-crumb">Roadmap · updated ' + esc(R.updated) + "</div><h1>" + esc(R.title) + '</h1><p class="rm-lead">' + esc(R.lead) + "</p>"
+      + '<div class="rm-legend">Status: ' + badge("live") + badge("progress") + badge("planned") + '<span style="margin-left:6px">Airdrop seasons:</span><span class="rm-ad">S1–S4</span></div></header>'
+      + '<h2 class="rm-h" id="timeline">Timeline</h2><p class="rm-sub">Four quarters, one airdrop season each. Each quarter starts only when the previous one meets its gate.</p>'
+      + '<div class="rm-rail" aria-hidden="true">' + gates + "</div>"
+      + '<div class="rm-tl">' + cards + "</div>"
+      + '<h2 class="rm-h" id="months">Month by month</h2>' + months
+      + '<h2 class="rm-h" id="multi-chain">Multi-chain</h2><div class="rm-ch">' + chains + "</div>"
+      + '<h2 class="rm-h" id="transparency">Transparency</h2><div class="rm-rp">' + reps + '</div><p class="rm-note">' + esc(R.reportsNote) + "</p>"
+      + '<div class="tk-card rm-disc" role="note">' + esc(R.disclaimer) + "</div>"
+      + '<div class="rm-links"><a class="wl-mini" href="/docs/cour">About $COUR</a><a class="wl-mini" href="/docs/risks">Risks</a><a class="wl-mini" href="/docs">Docs</a></div>'
+      + "</div>";
+  }
+  function ensureRoadmap() {
+    if (RSEC) return RSEC;
+    var main = document.querySelector("main"); if (!main) return null;
+    var foot = document.getElementById("courFoot");
+    RSEC = document.createElement("section"); RSEC.className = "view"; RSEC.id = "roadmap";
+    if (foot && foot.parentNode === main) main.insertBefore(RSEC, foot); else main.appendChild(RSEC);
+    renderRoadmap();
+    return RSEC;
+  }
+  function goRoadmap(opts) {
+    opts = opts || {};
+    if (!RMD) { location.href = "/roadmap"; return; }
+    ensureRoadmap(); patchHashRouter();
+    document.documentElement.classList.remove("docs-boot");
+    if (!RSEC.classList.contains("active") && window.showView) window.showView("roadmap");
+    document.body.dataset.view = "roadmap";
+    if (opts.push) history.pushState({ roadmap: 1 }, "", "/roadmap"); else setPath("/roadmap");
+    document.title = "Roadmap 2027 · COUR";
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }
+  window.courRoadmapGo = goRoadmap;
   var W = { curve: curve, fees: fees, modes: modes, timeline: timeline, snipe: snipe };
   function loadHype() { fetch("/api/stocks").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { ((j && j.stocks) || []).forEach(function (s) { if (s.sym === "WHYPE" && s.priceUsd > 0) HYPE = s.priceUsd; }); $$("#docs .widget[data-widget=curve]").forEach(function (w) { if (w._upd) w._upd(); }); }).catch(function () {}); }
   function boot() {
     patchHashRouter();
     if (D0) { go(D0.slug, {}); prefetch(); loadHype(); }
+    else if (RMB) goRoadmap({});
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(boot, 0); }); else setTimeout(boot, 0);
   // v9 finishes its own init on load (it may switch to Home and set "#/home"): re-assert the docs view
-  window.addEventListener("load", function () { patchHashRouter(); if (D0 && CUR) { if (!SEC.classList.contains("active") && window.showView) window.showView("docs"); setPath("/docs/" + CUR.slug + (location.hash && !/^#\//.test(location.hash) ? location.hash : "")); } });
+  window.addEventListener("load", function () { patchHashRouter(); if (D0 && CUR) { if (!SEC.classList.contains("active") && window.showView) window.showView("docs"); setPath("/docs/" + CUR.slug + (location.hash && !/^#\//.test(location.hash) ? location.hash : "")); }
+    if (RMB && RSEC && !D0) { if (!RSEC.classList.contains("active") && window.showView) window.showView("roadmap"); document.body.dataset.view = "roadmap"; setPath("/roadmap"); } });
 })();

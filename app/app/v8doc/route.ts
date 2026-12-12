@@ -11,6 +11,7 @@ import { DEFAULT_CHAIN_ID, VISIBLE_CHAIN_IDS, launchablePairAssets, getChain, pa
 import { v8TokenDetail } from "@/lib/server/v8token";
 import { DOCS2, DOCS2_BY_SLUG } from "@/lib/docs/v2";
 import { renderMd, mdForAi } from "@/lib/docs/render";
+import { ROADMAP } from "@/config/roadmap";
 
 // Serves design/cour-v8.html (copied verbatim by scripts/extract-v8-doc.mjs → /v8/doc.html)
 // with REAL data injected as window.__V8DATA__ before any v8 script runs. Page paths are
@@ -179,12 +180,14 @@ export async function GET(req: NextRequest) {
       index: DOCS2.map((x) => { const rr = renderMd(x.md); return { s: x.slug, t: x.title, d: x.desc, h: rr.toc.map((h) => [h.id, h.title]), x: rr.text.slice(0, 3000) }; }),
     };
   }
-  const data = { ...P.data, token, docs, at: Date.now() };
+  // /roadmap: public 2027 roadmap (config/roadmap.ts), rendered client-side by docs-view.js in the same shell
+  const rm = /^\/roadmap\/?$/.test(path);
+  const data = { ...P.data, token, docs, roadmap: ROADMAP, rmBoot: rm || undefined, at: Date.now() };
   const hash = initHash(path, tokens);
   // JSON inside <script>: escape "<" so no value can close the tag.
   const inject =
     // /docs: hide Home + the side column from the first paint (no Home flash before the docs view)
-    (docs ? `<script>document.documentElement.classList.add("docs-boot");</script><style>.docs-boot #home,.docs-boot .news-panel{display:none!important}</style>` : "") +
+    (docs || rm ? `<script>document.documentElement.classList.add("docs-boot");</script><style>.docs-boot #home,.docs-boot .news-panel{display:none!important}</style>` : "") +
     `<script>window.__V8DATA__=${JSON.stringify(data).replace(/</g, "\\u003c")};` +
     (hash ? `if(!window.__initHash)window.__initHash=${JSON.stringify(hash)};` : "") +
     `</script>`;

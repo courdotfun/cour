@@ -267,7 +267,11 @@ Crypto pair assets (HYPE, KNTQ) are not stock tokens; see [Pair assets](/docs/pa
     desc: "COUR's own token.",
     md: `**$COUR launches on Elysium through cour.fun on Monday 14 December 2026.** It uses the same contracts and rules as every other token — no presale, no private allocation.
 
-Details (contract address, parameters, team initial buy) will be published here and on [X](https://x.com/courdotfun) right after the launch transaction.`,
+Details (contract address, parameters, team initial buy) will be published here and on [X](https://x.com/courdotfun) right after the launch transaction.
+
+## What's next
+
+The 2027 plan for $COUR starts with community leaderboards and seasonal airdrops, then staking: stake $COUR to earn a share (20%) of platform revenue, paid in real yield. Audited before launch. See the full [Roadmap](/roadmap) for each quarter and its status.`,
   },
   {
     slug: "faq", title: "FAQ & Glossary", group: "For everyone",

@@ -475,6 +475,7 @@
     var map = { home: HOME, profile: "Portfolio · COUR", create: "Launch a token · COUR", pools: "Pools · COUR", category: "Explore · COUR" };
     if (v === "token" && t) document.title = (t.stock ? (t.name || t.tick) : (t.name || t.tick) + " ($" + t.tick + ")") + " · COUR";
     else if (v === "docs") { var h1 = document.querySelector("#docs h1"); document.title = (h1 ? h1.textContent : D ? D.title : "Docs") + " · COUR Docs"; }
+    else if (v === "roadmap") document.title = "Roadmap 2027 · COUR";
     else if (v === "user") document.title = "Trader · COUR";
     else document.title = map[v] || HOME;
   }

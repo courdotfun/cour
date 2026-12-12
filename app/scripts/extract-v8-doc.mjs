@@ -425,7 +425,7 @@ const SEAMS = [
   ["footer", `\n</main>\n`, `\n<footer class="cf" id="courFoot">
   <div class="cf-cols">
     <div class="cf-col"><b>COUR</b>
-      <a href="/" data-cfv="home">Explore</a><a href="/create" data-cfv="create">Launch a token</a><a href="/" data-cfswap>Swap</a><a href="/profile" data-cfv="profile">Portfolio</a><a href="/docs/fees">Fees</a><a href="/docs/holder-rewards#buyback">Buyback</a></div>
+      <a href="/" data-cfv="home">Explore</a><a href="/create" data-cfv="create">Launch a token</a><a href="/" data-cfswap>Swap</a><a href="/profile" data-cfv="profile">Portfolio</a><a href="/docs/fees">Fees</a><a href="/docs/holder-rewards#buyback">Buyback</a><a href="/roadmap">Roadmap</a></div>
     <div class="cf-col"><b>Products</b>
       <a href="/docs/how-cour-works">COUR tokens</a><a href="/docs/stock-tokens">Stock tokens</a><a href="/pools" data-cfv="pools">Earn / Pools</a></div>
     <div class="cf-col"><b>Learn</b>

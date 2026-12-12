@@ -1562,7 +1562,7 @@
     function mark(node) {
       if (!node || node.nodeType !== 3) return;
       var v = node.nodeValue || "", el = node.parentElement;
-      if (!el || el.closest(".cour-off,.cour-fake,script,style,textarea,input,#courFoot,#docs")) return;
+      if (!el || el.closest(".cour-off,.cour-fake,script,style,textarea,input,#courFoot,#docs,#roadmap")) return;
       var kind = OFF && RX_OFF.test(v) ? "off" : RX_FAKE.test(v) ? "fake" : null;
       if (!kind || el.querySelector(kind === "off" ? ".cour-off" : ".cour-fake") || (el.nextElementSibling && el.nextElementSibling.classList.contains(kind === "off" ? "cour-off" : "cour-fake"))) return;
       var b = document.createElement("span");
