@@ -1400,6 +1400,53 @@
       if (navigator.clipboard) navigator.clipboard.writeText(v).then(ok, function () {}); 
     });
   })();
+  // =====================================================================
+  // LOGOS FOLLOW THE THEME (owner 12 Dec). One source per logo (v9 LOGOS / logoMap). A logo drawn in
+  // black is shown white in Dark and in its real colour in Light (dark variant derived from the same SVG
+  // by onDark). Every logo holder gets its plate from --logo-bg/--logo-border. The swap runs in the
+  // class-change MutationObserver (microtask, before paint) → no flash on toggle.
+  // =====================================================================
+  var LT = { L: null, orig: {}, dark: {}, pairs: [] };
+  function themeDark() { var b = document.body; if (b && b.classList.contains("theme-light")) return false; if (b && b.classList.contains("theme-cartoon")) return true; try { return localStorage.getItem("eon-theme") !== "light"; } catch (e) { return true; } }
+  B.logoTheme = function (L) {
+    LT.L = L;
+    for (var q in L) { var o = L[q], d = B.onDark(o); LT.orig[q] = o; LT.dark[q] = d; if (d !== o && LT.pairs.every(function (p) { return p[0] !== o; })) LT.pairs.push([o, d]); }
+    setLogos(themeDark());
+  };
+  function setLogos(dark) { if (!LT.L) return; for (var q in LT.orig) LT.L[q] = dark ? LT.dark[q] : LT.orig[q]; }
+  function swapDom(dark) {
+    if (!LT.pairs.length) return;
+    var from = dark ? 0 : 1, to = dark ? 1 : 0;
+    document.querySelectorAll('img[src^="data:image/svg"]').forEach(function (im) { var v = im.getAttribute("src"); for (var i = 0; i < LT.pairs.length; i++) if (v === LT.pairs[i][from]) { im.setAttribute("src", LT.pairs[i][to]); break; } });
+    document.querySelectorAll('[style*="data:image/svg"]').forEach(function (el) { var v = el.getAttribute("style"), n = v; LT.pairs.forEach(function (p) { if (n.indexOf(p[from]) >= 0) n = n.split(p[from]).join(p[to]); }); if (n !== v) el.setAttribute("style", n); });
+  }
+  var LOGO_IMG = 'img[src^="data:image/svg"],img[src^="data:image/png"],img[src*="/assets/logos/"],img[src*="/api/token-image/"]';
+  var LOGO_BG = '[style*="url(data:image/svg"],[style*="url(\\"data:image/svg"],[style*="/assets/logos/"],[style*="/api/token-image/"]';
+  function markPlates() {
+    document.querySelectorAll(LOGO_IMG).forEach(function (im) {
+      if (im.__lp || im.closest("#topUsers,.tu-ava,.mascot,#courFoot,.dv-body")) return; im.__lp = 1;
+      var cs = getComputedStyle(im), own = cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent";
+      var par = im.parentElement, small = par && par.offsetWidth > 0 && par.offsetWidth <= 96 && par.offsetHeight <= 96;
+      (own || !small ? im : par).classList.add("lg-plate");
+    });
+    document.querySelectorAll(LOGO_BG).forEach(function (el) { if (!el.__lp && el.offsetWidth <= 120) { el.__lp = 1; el.classList.add("lg-plate"); } });
+  }
+  (function () {
+    var c = document.createElement("style");
+    c.textContent = "body{--logo-bg:#0a0d0b;--logo-border:rgba(255,255,255,.14)}body.theme-light{--logo-bg:#ffffff;--logo-border:rgba(16,24,20,.16)}"
+      + ".lg-plate{background-color:var(--logo-bg)!important;box-shadow:0 0 0 1px var(--logo-border)}";
+    document.head.appendChild(c);
+    var lastDark = null, t = 0;
+    function pass() { t = 0; markPlates(); swapDom(themeDark()); }
+    function start() {
+      lastDark = themeDark();
+      new MutationObserver(function () { var d = themeDark(); if (d !== lastDark) { lastDark = d; setLogos(d); swapDom(d); } }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+      new MutationObserver(function () { if (!t) t = setTimeout(pass, 120); }).observe(document.body, { childList: true, subtree: true });
+      pass();
+    }
+    if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
+  })();
+
   // ---- Home sections: a token can be in several (server ranks); order = the server's order per section ----
   B.secList = function (list, key) {
     var out = (list || []).filter(function (t) { return t.ranks ? t.ranks[key] != null : t.cat === key; });

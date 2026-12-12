@@ -217,7 +217,7 @@ const SEAMS = [
     return sec('Crypto',cr,'cryRow')+sec('Stock tokens',st,'stkRow');
   }
 `],
-  ["stock-ava-dark", `_av.style.background='#fff url('+LOGOS[s]+') center/66% no-repeat';`, `_av.style.background='#0a0d0b url('+LOGOS[s]+') center/66% no-repeat';`],
+  ["stock-ava-dark", `_av.style.background='#fff url('+LOGOS[s]+') center/66% no-repeat';`, `_av.style.background='var(--logo-bg) url('+LOGOS[s]+') center/66% no-repeat';`],
   ["crypto-detail", `    stockOrderRender(s);
   }
   function stockOrderRender(s){`, `    stockOrderRender(s);
@@ -254,7 +254,7 @@ const SEAMS = [
   ["marquee-real-grad", "const line=feed.map(t=>`<span><b>$${t.tick}</b> ${t.chg>=0?'graduated':'launched'} <span class=\"up\">+${Math.abs(t.chg)}%</span></span>`).join(\"\");",
     "const line=feed.map(t=>`<span><b>$${t.tick}</b> ${t.graduated?'graduated':window.__V8BRIDGE__.gradPct(t)+'% to graduation'} <span class=\"${t.chg>=0?'up':'down'}\">${t.chg>=0?'+':'-'}${Math.abs(t.chg)}%</span></span>`).join(\"\");"],
   ["logos-merge", `  // ---------- promo: 3D orbiting stock tokens ----------`,
-    `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } for(var q in LOGOS){ LOGOS[q]=window.__V8BRIDGE__.onDark(LOGOS[q]); } })();
+    `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } window.__V8BRIDGE__.logoTheme(LOGOS); })();
   // ---------- promo: 3D orbiting stock tokens ----------`],
   // ---- live toasts: v8's random POOL ticker → real indexer events (bridge.onLiveEvent) ----
   ["toast-random", `setTimeout(function tick(){ if(live) show(); setTimeout(tick, 2600+Math.random()*1800); }, 1400);`,
@@ -453,7 +453,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
 .pl-apy,.pl-stats,.pl-earn,#plHours{display:none!important}
 #plGrid:empty::after{content:"No pools yet. A token gets its Uniswap v4 pool when it graduates from its bonding curve; it will be listed here.";grid-column:1/-1;display:block;padding:18px;border:1px dashed var(--border);border-radius:14px;color:var(--muted);font:500 14px/1.5 var(--sans)}
 .cour-step{font:700 12px var(--mono);color:var(--lime);margin:8px 0 6px;text-align:center;letter-spacing:.02em}.cour-err{color:#f87171;font:600 12.5px/1.4 var(--sans);margin-top:8px;text-align:center}
-.mv-logo,.sx-logo,.wl-logo,.pl-stock,.pl-mini,.ocoin,.card-top .ava[style*="#fff"]{background:#0a0d0b!important;box-shadow:0 0 0 1px rgba(255,255,255,.14)}
+.mv-logo,.sx-logo,.wl-logo,.pl-stock,.pl-mini,.ocoin,.card-top .ava[style*="#fff"],.ll-sub img{background:var(--logo-bg)!important;box-shadow:0 0 0 1px var(--logo-border)}
 @media(min-width:1024px){.cf{max-width:none;margin:36px 22px 0;padding:30px 0 104px;font-size:15px}.cf-cols{padding:0 4px}.cf-cols{gap:32px}.cf-col{gap:12px}.cf-col b{font-size:13.5px;margin-bottom:6px}.cf-bar{font-size:13px;margin-top:32px}.cf-note{font-size:13px;max-width:none}}
 @media(max-width:820px){.cf{padding:24px 18px calc(120px + env(safe-area-inset-bottom))}.cf-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 16px}}
 </style>
