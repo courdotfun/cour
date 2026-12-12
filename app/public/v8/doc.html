@@ -2515,9 +2515,9 @@
     <div class="cf-col"><b>Products</b>
       <a href="/docs/how-cour-works">COUR tokens</a><a href="/docs/stock-tokens">Stock tokens</a><a href="/pools" data-cfv="pools">Earn / Pools</a></div>
     <div class="cf-col"><b>Learn</b>
-      <a href="/docs/how-cour-works">How COUR works</a><a href="/docs/robinhood-chain">Getting on Robinhood Chain</a><a href="/docs/elysium">Getting on Elysium</a><a href="/docs/launching">Launching a token</a><a href="/docs/fees">Fees explained</a><a href="/docs/holder-rewards">Holder rewards</a><a href="/docs/cour">$COUR</a></div>
+      <a href="/docs/how-cour-works">How COUR works</a><a href="/docs/robinhood-chain" data-rh>Getting on Robinhood Chain</a><a href="/docs/elysium">Getting on Elysium</a><a href="/docs/launching">Launching a token</a><a href="/docs/fees">Fees explained</a><a href="/docs/holder-rewards">Holder rewards</a><a href="/docs/cour">$COUR</a></div>
     <div class="cf-col"><b>Build</b>
-      <a href="/docs/api">Public API</a><a href="/docs/contracts">Contracts</a><a href="/docs/keeper">Run a keeper</a><span class="cf-soon">Builder programme <i>Soon</i></span></div>
+      <a href="/docs/api">Public API</a><a href="/docs/contracts">Contracts</a><span class="cf-soon">Builder programme <i>Soon</i></span></div>
   </div>
   <div class="cf-bar"><span>COUR · Uniswap v4 · LP burned at graduation</span><span>© 2026 COUR</span><span class="cf-social" id="cfSocial"></span></div>
   <p class="cf-note">Trading tokens is risky and you can lose what you put in. Stock tokens are not shares: price exposure only, no ownership, dividends or voting rights. Nothing here is financial advice.</p>
@@ -5837,13 +5837,13 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     var _av=$('tkAva'); if(_av&&LOGOS[s]){ _av.style.background='#fff url('+LOGOS[s]+') center/66% no-repeat'; _av.textContent=''; }
     if($('tkStats')) $('tkStats').innerHTML=[['Price','$'+mark(s).toFixed(2)],['24h change',(chg(s)>=0?'+':'')+chg(s).toFixed(2)+'%'],['Market',mo?'Open':'24/7 token'],['Type','Stock token'],['Network',courNet()]].map(function(a){return '<div class="tk-stat"><div class="tk-stat-l">'+a[0]+'</div><div class="tk-stat-v">'+a[1]+'</div></div>';}).join('');
     if($('tkDesc')) $('tkDesc').textContent=t.name+' ('+s+') is a stock token on '+courNet()+'. It is not a share: price exposure only, no ownership or voting rights, and it may not be available in every country.';
-    if($('tkAbout')) $('tkAbout').innerHTML=[['Asset',t.name],['Ticker',s],['Pair','ETH / '+s],['Trading',mo?'Market open':'24/7 token']].map(function(a){return '<div class="tk-ab"><span>'+a[0]+'</span><b>'+a[1]+'</b></div>';}).join('');
+    if($('tkAbout')) $('tkAbout').innerHTML=[['Asset',t.name],['Ticker',s],['Pair',((window.courCur&&window.courCur()==='elysium')?'HYPE':'ETH')+' / '+s],['Trading',mo?'Market open':'24/7 token']].map(function(a){return '<div class="tk-ab"><span>'+a[0]+'</span><b>'+a[1]+'</b></div>';}).join('');
     var bd=$('tkBadge'); if(bd){ bd.textContent='Stock'; bd.className='tk-badge b-grad'; }
     var addr=$('tkAddr'); if(addr) addr.textContent='Tokenized stock';
     var box=document.querySelector('#token .tk-order');
     if(box&&!$('stkOrder')){ var d=document.createElement('div'); d.id='stkOrder'; box.appendChild(d); }
     var oc=document.querySelector('#token .tk-order'); if(oc&&!$('stkNote2')){ var nt=document.createElement('div'); nt.id='stkNote2'; oc.appendChild(nt); }
-    if($('stkNote2')) $('stkNote2').textContent=(mo?'US market open. ':'US market closed, the price may jump at the open. ')+'Pay with any asset in your wallet. Stock tokens are not shares.';
+    if($('stkNote2')) $('stkNote2').textContent=((window.courCur&&window.courCur()==='elysium')?'Trades 24/7 on Uniswap v4. Pay with HYPE. ':(mo?'US market open. ':'US market closed, the price may jump at the open. ')+'Pay with any asset in your wallet. ')+'Stock tokens are not shares.';
     stockOrderRender(s);
   }
   function stockOrderRender(s){
@@ -5995,7 +5995,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   }
   function routeHTML(r){
     if(!r.hops) return '';
-    return '<div class="rt"><span class="rt-path">'+r.path.map(function(s){return '<b>'+s+'</b>';}).join('<i>→</i>')+'</span>'
+    return '<div class="rt"><span class="rt-path">'+r.path.map(function(s){ if(s==='ETH'&&window.courCur&&window.courCur()==='elysium') s='HYPE'; return '<b>'+s+'</b>';}).join('<i>→</i>')+'</span>'
       +'<span class="rt-meta">'+r.hops+' hop'+(r.hops>1?'s':'')+' · fee '+(r.fee*100).toFixed(2)+'%</span></div>';
   }
   window.wRoute=function(fk,tk){ return routeOf(findAsset(fk),findAsset(tk)); };
@@ -7165,7 +7165,7 @@ window.eonQR=(function(){
   // token page: what this token is (and is not)
   function tokNote(){
     var ab=document.getElementById('tkAbout'); if(!ab) return;
-    var host=ab.parentNode; if(!host||host.querySelector('.lg-note')) return;
+    var host=ab.parentNode; if(!host) return; var _isStk=!!(window._tkTok&&window._tkTok.stock), _old=host.querySelector('.lg-note'); if(_old){ _old.style.display=_isStk?'none':''; return; } if(_isStk) return;
     var n=document.createElement('div'); n.className='lg-note';
     n.innerHTML='<b>Community token.</b> Launched by its creator and not audited by COUR. The creator fee is set at launch and cannot be changed. Never invest more than you can lose.';
     host.appendChild(n);

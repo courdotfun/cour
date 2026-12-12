@@ -97,6 +97,11 @@ const SEAMS = [
     _tkAth=0; for(var i=0;i<arr.length;i++){ if(arr[i].h>_tkAth)_tkAth=arr[i].h; }
     _tkYlock=null; tkComputeCache(); renderChart(null);
   };`],
+  // Elysium: the native coin is HYPE (route chip, stock pair, market note)
+  ["route-native-label", `r.path.map(function(s){return '<b>'+s+'</b>';})`, `r.path.map(function(s){ if(s==='ETH'&&window.courCur&&window.courCur()==='elysium') s='HYPE'; return '<b>'+s+'</b>';})`],
+  ["stock-note-elysium", `$('stkNote2').textContent=(mo?'US market open. ':'US market closed, the price may jump at the open. ')+'Pay with any asset in your wallet. Stock tokens are not shares.';`, `$('stkNote2').textContent=((window.courCur&&window.courCur()==='elysium')?'Trades 24/7 on Uniswap v4. Pay with HYPE. ':(mo?'US market open. ':'US market closed, the price may jump at the open. ')+'Pay with any asset in your wallet. ')+'Stock tokens are not shares.';`],
+  // the "Community token" note belongs to COUR tokens only, never the stock-token page
+  ["community-note-not-stock", `var host=ab.parentNode; if(!host||host.querySelector('.lg-note')) return;`, `var host=ab.parentNode; if(!host) return; var _isStk=!!(window._tkTok&&window._tkTok.stock), _old=host.querySelector('.lg-note'); if(_old){ _old.style.display=_isStk?'none':''; return; } if(_isStk) return;`],
   ["logos-merge", `  // ---------- promo: 3D orbiting stock tokens ----------`,
     `  (function(){ var m=window.__V8BRIDGE__.logoMap(); for(var k in m){ var v=m[k]; LOGOS[k]=v.charAt(0)==='@'?LOGOS[v.slice(1)]:v; } })();
   // ---------- promo: 3D orbiting stock tokens ----------`],
@@ -263,9 +268,9 @@ const SEAMS = [
     <div class="cf-col"><b>Products</b>
       <a href="/docs/how-cour-works">COUR tokens</a><a href="/docs/stock-tokens">Stock tokens</a><a href="/pools" data-cfv="pools">Earn / Pools</a></div>
     <div class="cf-col"><b>Learn</b>
-      <a href="/docs/how-cour-works">How COUR works</a><a href="/docs/robinhood-chain">Getting on Robinhood Chain</a><a href="/docs/elysium">Getting on Elysium</a><a href="/docs/launching">Launching a token</a><a href="/docs/fees">Fees explained</a><a href="/docs/holder-rewards">Holder rewards</a><a href="/docs/cour">$COUR</a></div>
+      <a href="/docs/how-cour-works">How COUR works</a><a href="/docs/robinhood-chain" data-rh>Getting on Robinhood Chain</a><a href="/docs/elysium">Getting on Elysium</a><a href="/docs/launching">Launching a token</a><a href="/docs/fees">Fees explained</a><a href="/docs/holder-rewards">Holder rewards</a><a href="/docs/cour">$COUR</a></div>
     <div class="cf-col"><b>Build</b>
-      <a href="/docs/api">Public API</a><a href="/docs/contracts">Contracts</a><a href="/docs/keeper">Run a keeper</a><span class="cf-soon">Builder programme <i>Soon</i></span></div>
+      <a href="/docs/api">Public API</a><a href="/docs/contracts">Contracts</a><span class="cf-soon">Builder programme <i>Soon</i></span></div>
   </div>
   <div class="cf-bar"><span>COUR · Uniswap v4 · LP burned at graduation</span><span>© 2026 COUR</span><span class="cf-social" id="cfSocial"></span></div>
   <p class="cf-note">Trading tokens is risky and you can lose what you put in. Stock tokens are not shares: price exposure only, no ownership, dividends or voting rights. Nothing here is financial advice.</p>
@@ -307,7 +312,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   ["stock-backing-stat", `['Type','Stock token'],['Backing','1:1 share'],`, `['Type','Stock token'],`],
   ["stock-desc", `is a tokenized debt security on '+courNet()+'. It tracks the price of the stock 1:1. It is not a share: no ownership`,
     `is a stock token on '+courNet()+'. It is not a share: price exposure only, no ownership`],
-  ["stock-backing-about", `['Pair','ETH / '+s],['Backing','1:1 share'],`, `['Pair','ETH / '+s],`],
+  ["stock-backing-about", `['Pair','ETH / '+s],['Backing','1:1 share'],`, `['Pair',((window.courCur&&window.courCur()==='elysium')?'HYPE':'ETH')+' / '+s],`],
   ["profile-licensed", `<li>Stock tokens are issued by licensed partners and track the real share price.</li>`,
     `<li>Stock tokens are not shares: price exposure only, no ownership or voting rights.</li>`],
   ["chat-what-is-cour", `trade tokens and stock tokens 24/7 with no broker, and earn fees by adding liquidity."`,

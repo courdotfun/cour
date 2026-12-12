@@ -857,6 +857,10 @@
     setInterval(poll, 2500); setInterval(function () { ago(); moving(); }, 5000); poll();
   };
 
+  // Robinhood hidden (E2): drop its footer/doc links
+  function hideRh() { if (!B.netVisible("robinhood")) document.querySelectorAll("[data-rh]").forEach(function (e) { e.remove(); }); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hideRh); else hideRh();
+
   // keep stock prices live: /api/stocks is the same 60 s-cached on-chain read the server used
   setInterval(function () {
     if (document.hidden) return;
