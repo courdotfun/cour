@@ -96,7 +96,8 @@ export async function v4HistoryUsd(e: StockEntry, all: StockEntry[]): Promise<nu
     const hype = await poolCloses(e.chainId, w.v4.poolId as Hex, w.v4.assetIs0, 18, 6);
     if (hype.length !== own.length) return [];
     return own.map((v, i) => v * hype[i]);
-  } catch {
+  } catch (err) {
+    console.error("[v4history]", e.sym, String((err as Error)?.message ?? err).slice(0, 300));
     return [];
   }
 }
@@ -153,8 +154,14 @@ async function poolPoints(chainId: number, poolId: Hex, assetIs0: boolean, asset
 
 type RawLog = { blockNumber: Hex; data: Hex; topics: Hex[] };
 async function getLogsRaw(chainId: number, pm: Hex, poolId: Hex, from: bigint, to: bigint): Promise<RawLog[]> {
-  const pc = serverClientFor(chainId);
-  return (await (pc as any).request({ method: "eth_getLogs", params: [{ address: pm, topics: [SWAP_TOPIC, poolId], fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16) }] })) as RawLog[];
+  // plain JSON-RPC (no viem batching: 3 big log pages in one body overflow the HTTP size limit)
+  const url = process.env[`RPC_URL_${chainId}`] ?? getChain(chainId)?.rpcUrl;
+  if (!url) throw new Error("no rpc");
+  const r = await fetch(url, { method: "POST", cache: "no-store", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getLogs", params: [{ address: pm, topics: [SWAP_TOPIC, poolId], fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16) }] }) });
+  const j = (await r.json()) as { result?: RawLog[]; error?: { message?: string } };
+  if (j.error || !j.result) throw new Error(j.error?.message ?? "getLogs failed " + r.status);
+  return j.result;
 }
 /**
  * Swap logs over any range. Alchemy caps a response at 10K logs and its error names a range that
@@ -167,7 +174,7 @@ async function swapLogsFull(chainId: number, pm: Hex, poolId: Hex, from: bigint,
   } catch (e) {
     const m = /\[(0x[0-9a-f]+),\s*(0x[0-9a-f]+)\]/i.exec(String((e as { details?: string; message?: string })?.details ?? (e as Error)?.message ?? e));
     let size = m ? BigInt(m[2]) - BigInt(m[1]) + 1n : (to - from + 1n) / 16n;
-    size = (size * 9n) / 10n; // margin: the busy part of the range may be denser
+    size = size / 2n; // margin: the busy part of the range may be denser; keeps each body small
     if (size < 2000n) size = 2000n;
     const ranges: [bigint, bigint][] = [];
     for (let a = from; a <= to; a += size) ranges.push([a, a + size - 1n > to ? to : a + size - 1n]);
