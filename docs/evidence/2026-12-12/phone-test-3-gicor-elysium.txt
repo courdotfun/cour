@@ -1,0 +1,21 @@
+Owner phone test #3 (Bitget iOS, preview.cour.fun, Elysium 99901) — verified on-chain 2026-12-12
+Wallet 0xBfD4F1E813A0287918517e2f8F2B57884bD7c488 · token GICOR 0xf1b3cb8ffd045de7943e7b0959b048a767b48802
+pair KNTQ 0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0 · metadata ipfs://QmZDojP5JKUhGvpm8jKxTRcKUfC5B3Yj6QuFgxj8u858G9
+Source: explorer txlist (elysium.kinetiq.xyz/explorer/api) + receipts via Alchemy. All status = 1.
+
+block     tx                                                                  to               what
+22906122  0xa3ce0d1dd04eada6200393d443cfd3b20db0f3cd2831132fd33cb57d8c94192f  UniversalRouter  launch step 1: swap 0.03 HYPE → KNTQ
+22906182  0x4026dae97c57f8c657e01b161edd9ea3bac24b7bf6d3394dc6db239be57581ba  KNTQ             launch step 2: approve factory
+22906224  0xcb29ee9aa388605409f5b8de6e7245e1e06315da3422b80ea7cf5cdb16fc238f  factory          launch step 3: createToken + initial buy 421,379.48 GICOR for 10.329 KNTQ
+22907390  0x4138e77e68a1e32cb8d1557f88d68b8f25882c59de40fd32a5d3ab6b94990395  UniversalRouter  buy step 1: swap 0.0345 HYPE → KNTQ
+22907472  0xa5b46c5b098ba149113109d5960fef1c30a6040996acbcaa204dec3d4ebfd576  KNTQ             buy step 2: approve router
+22907512  0x153c8c38879f8d43be3c94230a84c9344b99ffcc8da03ec2349041eb011fb849  router           buy step 3: 484,087.27 GICOR for 11.876 KNTQ
+22907867  0x76f8bb0be4603c6081c60eb9ceec7e55934c8eb98cd45933d62d85c3d4e103e9  GICOR            sell step 1: approve router
+22907899  0x919d1a447b1a2966e0857e266b1b7d43e03754b4118c0882f084a8f152a9f169  router           sell step 2: 905,466.75 GICOR → 21.095 KNTQ
+22907955  0xce2499be40487da32bfea3ac5183936d6c9fe9a444c333c96bde4fc4372a8b4f  KNTQ             sell step 3: approve Permit2 (one-time)
+22907990  0x85a9464ac222b0609316e3002a3c8d4ca2daa64f5c90e3cd98aa70fbef0451a8  Permit2          sell step 4: Permit2 → Universal Router (one-time)
+22908023  0xb2d40e7ba4ac6e472418abad77123104cef77edf6c5363b263b266b0f5e94b08  UniversalRouter  sell step 5: swap KNTQ → 0.057903 HYPE (native, measured block-1 → block + gas)
+22909148  0x46e3e33a403e5f2051f7c1094dbbed82aa4078653aeaaff6862710c2ad641636  FeeVault         claim creator fee: 1.7320250 KNTQ to owner
+
+After: GICOR.balanceOf(owner) = 0 (sold everything). Indexer has the same 3 trades.
+Explorer: https://elysium.kinetiq.xyz/explorer/tx/<hash>
