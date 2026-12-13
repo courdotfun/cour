@@ -22,8 +22,11 @@
       var method = String((init && init.method) || "GET").toUpperCase();
       var same = url != null && (url.charAt(0) === "/" && url.charAt(1) !== "/" || url.indexOf(location.origin + "/") === 0);
       var read = method === "GET" || (method === "POST" && /^(https?:\/\/[^/]+)?\/api\/rpc(\?|$)/.test(url || ""));
-      if (!same || !read || (init && init.signal)) return nativeFetch(input, init);
-      var ac = new AbortController(), p = nativeFetch(input, Object.assign({}, init, { signal: ac.signal }));
+      if (!same || !read) return nativeFetch(input, init);
+      // a caller's own signal (viem's request timeout) still works: it aborts ours
+      var ac = new AbortController(), own = init && init.signal;
+      if (own) { if (own.aborted) ac.abort(own.reason); else own.addEventListener("abort", function () { ac.abort(own.reason); }, { once: true }); }
+      var p = nativeFetch(input, Object.assign({}, init, { signal: ac.signal }));
       INFLIGHT.push(ac);
       var done = function () { var i = INFLIGHT.indexOf(ac); if (i >= 0) INFLIGHT.splice(i, 1); };
       p.then(done, done);
