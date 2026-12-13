@@ -45,7 +45,7 @@ async function dismiss() {
   }
 }
 async function confirmOrder() {
-  await page.click("#ordBtn"); await page.waitForSelector("#ordModal.show", { timeout: 10000 }); await page.click("#ocGo");
+  await page.click("#ordBtn"); await page.waitForSelector("#ordModal.show", { timeout: 10000 }).catch(async (e) => { await page.screenshot({ path: "test/e2e-wallet/out/rt-fail.png" }); console.log("ordBtn:", await page.evaluate(() => { const b = document.getElementById("ordBtn"); const el = document.getElementById("ordAmt"); return b && { text: b.textContent, amt: el.value, last: el.__courLast, exact: el.__courExact && { value: el.__courExact.value, raw: String(el.__courExact.raw), payKey: el.__courExact.payKey }, sellTxt: (document.querySelector("#token .ord-est, #ordEst, .ord-sum") || {}).textContent }; })); throw e; }); await page.click("#ocGo");
   const r = await Promise.race([
     page.waitForSelector("#ocSuccess.on", { timeout: 240000 }).then(() => "ok"),
     page.waitForSelector("#courOrdErr:not([style*='none'])", { timeout: 240000 }).then(async () => "err: " + (await page.textContent("#courOrdErr"))),
@@ -111,6 +111,8 @@ await page.click("#token .ord-side button:nth-child(2)"); await page.waitForTime
 await page.waitForFunction(() => [...document.querySelectorAll("#token .ord-pct button")].every((b) => !b.disabled), null, { timeout: 20000 });
 await page.click("#token .ord-pct button:nth-child(4)");
 await page.waitForFunction(() => document.getElementById("ordAmt").value !== "", null, { timeout: 20000 });
+// like a user: wait until the button offers the sell (Max adjusts the receive amount if v9 says "Not enough")
+await page.waitForFunction(() => !/^Not enough/.test(document.getElementById("ordBtn").textContent), null, { timeout: 8000 }).catch(() => {});
 const nS = hashes.length; await confirmOrder();
 const hSell = hashes.slice(nS);
 let s3; for (let i = 0; i < 30; i++) { s3 = await state(hSell); if (s3.mineRows && s3.holders === s0.holders) break; await page.waitForTimeout(300); }

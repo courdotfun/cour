@@ -369,6 +369,12 @@ const SEAMS = [
   // fake "live" trade rows every 2.3 s → none (real new trades re-render the list via the bridge poll)
   ["tok-fake-live-trades", `var list=document.getElementById('tkTradeList');if(!list)return;var buy=Math.random()>0.45;`,
     `var list=document.getElementById('tkTradeList');if(!list||window.__V8BRIDGE__)return;var buy=Math.random()>0.45;`],
+  // sell after a % button: "tokens sold" = the exact amount it filled (public/v8/ux.js B.exactTokens),
+  // so realtime price ticks can't turn a 100% sell into "Not enough"
+  ["ord-exact-tq", `var short=W.connected&&(sell?tq>have+1e-9:amt>a.bal+1e-9);`,
+    `var exq=sell&&window.__V8BRIDGE__.exactTokens?window.__V8BRIDGE__.exactTokens(t):null; if(exq!=null) tq=exq;\n    var short=W.connected&&(sell?tq>have+1e-9:amt>a.bal+1e-9);`],
+  // the Home token array, so the bridge's chain feed can add a just-launched token (no reload, no indexer)
+  ["tokens-live", `const tokens = window.__V8BRIDGE__.tokens();`, `const tokens = window.__V8BRIDGE__.tokens(); window.__courTokens = tokens;`],
   // dead v9 demo widgets (their #pvList / #llList hosts are not in the page, so they never ran):
   // removed so no demo names or random numbers ship in the bundle (go-live 13 Dec)
   ["mock-pair-volume", /\n  \/\/ ---------- pair volume by quote asset \(mock; swap for indexer\) ----------\n  \(function\(\)\{[\s\S]*?\n  \}\)\(\);\n/, `\n`],

@@ -2841,7 +2841,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   setTimeout(fitStage,120); setTimeout(fitStage,500);
   // ---------- token data ----------
   var _activityLog=[],_holdings={};
-  const tokens = window.__V8BRIDGE__.tokens();
+  const tokens = window.__V8BRIDGE__.tokens(); window.__courTokens = tokens;
 
   const badgeClass = {Graduated:"b-grad",New:"b-new",Trending:"b-trend"};
 
@@ -6065,6 +6065,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     var r=sell?routeOf(T,a):routeOf(a,T);
     var usd=amt*a.px, tq=sell?usd/(execPx*(1-r.fee)):usd*(1-r.fee)/execPx;
     var have=heldQ(t);
+    var exq=sell&&window.__V8BRIDGE__.exactTokens?window.__V8BRIDGE__.exactTokens(t):null; if(exq!=null) tq=exq;
     var short=W.connected&&(sell?tq>have+1e-9:amt>a.bal+1e-9);
     return {t:t,sell:sell,a:a,T:T,amt:amt,px:px,limOn:limOn,lim:lim,waiting:waiting,earn:earn,lo:lo,hi:hi,execPx:execPx,r:r,usd:usd,tq:tq,have:have,short:short};
   }

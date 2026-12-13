@@ -24,13 +24,13 @@ export async function GET(
   }
   const qs = req.nextUrl.search;
   try {
-    const res = await indexerFetch("/" + path.join("/") + qs, { revalidate: 10 });
+    const res = await indexerFetch("/" + path.join("/") + qs, { revalidate: 3 });
     const body = await res.text();
     return new NextResponse(body, {
       status: res.status,
       headers: {
         "content-type": res.headers.get("content-type") ?? "application/json",
-        "cache-control": "public, max-age=3, s-maxage=5, stale-while-revalidate=30",
+        "cache-control": "public, max-age=2, s-maxage=3, stale-while-revalidate=2",
       },
     });
   } catch {

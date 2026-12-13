@@ -78,8 +78,9 @@ function netData(id: number, extra: Record<string, unknown>) {
 }
 
 // Everything on the page except the token-page preload is PUBLIC and the same for every visitor:
-// it is built once per server instance and kept 10 s fresh; older copies (≤ 5 min) are served at
-// once while a background refresh runs (after()), so no visitor waits on a slow indexer / RPC.
+// it is built once per server instance and kept 4 s fresh; copies up to 30 s old are served at once
+// while a background refresh runs (after()); older ones are rebuilt before answering. The page's
+// chain feed (public/v8/bridge.js) then reads every launch/trade newer than this snapshot (pubAt).
 type PublicData = { html: string; data: Record<string, unknown>; tokens: ReturnType<typeof v8Token>[]; at: number };
 let pub: PublicData | null = null;
 let pubBusy: Promise<PublicData> | null = null;
@@ -155,8 +156,8 @@ function refreshPublic(origin: string): Promise<PublicData> {
 }
 async function getPublic(origin: string): Promise<PublicData> {
   const age = pub ? Date.now() - pub.at : Infinity;
-  if (pub && age < 10_000) return pub;
-  if (pub && age < 300_000) { after(() => refreshPublic(origin).catch(() => {})); return pub; }
+  if (pub && age < 4_000) return pub;
+  if (pub && age < 30_000) { after(() => refreshPublic(origin).catch(() => {})); return pub; }
   return refreshPublic(origin);
 }
 
@@ -183,7 +184,7 @@ export async function GET(req: NextRequest) {
   }
   // /roadmap: public 2027 roadmap (config/roadmap.ts), rendered client-side by docs-view.js in the same shell
   const rm = /^\/roadmap\/?$/.test(path);
-  const data = { ...P.data, token, docs, roadmap: ROADMAP, rmBoot: rm || undefined, at: Date.now() };
+  const data = { ...P.data, token, docs, roadmap: ROADMAP, rmBoot: rm || undefined, at: Date.now(), pubAt: P.at };
   const hash = initHash(path, tokens);
   // link previews: server-rendered og/twitter tags (crawlers do not run JS). Token pages get their
   // own title + the dynamic card from app/token/[address]/opengraph-image.tsx.
