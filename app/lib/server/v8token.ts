@@ -42,6 +42,9 @@ export async function v8TokenDetail(address: string) {
         source: t.source,
         ts: t.ts,
         tx: t.txHash,
+        // with tx: the dedupe key against realtime RPC logs (one tx can hold several trades)
+        li: t.logIndex,
+        block: t.block,
       })),
       holders_: d.holders
         .filter((h) => !h.isExcluded)
