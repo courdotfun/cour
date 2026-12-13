@@ -81,7 +81,7 @@ export const ROADMAP: Roadmap = {
   ],
   chains: [
     { name: "Elysium", status: "Live", tone: "live", note: "COUR runs on Elysium today." },
-    { name: "Robinhood Chain", status: "Deployed — launch date TBA", tone: "progress", note: "Contracts are deployed. The date it goes live on cour.fun will be announced separately." },
+    // Robinhood Chain stays hidden from the public until its relaunch date is announced (owner, 13 Dec).
     { name: "Base · Arbitrum · BNB", status: "Q4 2027", tone: "planned", note: "The same EVM contracts, with pair assets and an indexer per chain." },
     { name: "Solana", status: "Q4 2027, after audit", tone: "planned", note: "A separate program, live only after its audit." },
   ],

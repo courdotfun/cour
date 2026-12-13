@@ -6,6 +6,17 @@
 (function () {
   var D = window.__V8DATA__ || { tokens: [], stocks: [], topUsers: [], nativeUsd: null };
 
+  // Requests cancelled because the page is being left (navigation / reload / tab close) or aborted on
+  // purpose are not errors: WebKit rejects them as "… due to access control checks" / "Load failed".
+  // While leaving, or for an AbortError, swallow the rejection so it never reaches the console.
+  // Real failures (server errors, bad JSON, revert messages) are untouched.
+  var LEAVING = false;
+  ["pagehide", "beforeunload"].forEach(function (ev) { window.addEventListener(ev, function () { LEAVING = true; }); });
+  window.addEventListener("pageshow", function (e) { if (e.persisted) LEAVING = false; }); // back/forward cache restore
+  function cancelled(e) { return LEAVING || (!!e && e.name === "AbortError"); }
+  window.addEventListener("unhandledrejection", function (e) { if (cancelled(e.reason)) e.preventDefault(); });
+  window.__courCancelled = cancelled;
+
   // stock maps are created ONCE and mutated in place, so v8's STOCK_PX / STOCK_CHG / STOCK_NAME
   // (which hold these same objects) see every refresh.
   var PX = {}, CHG = {}, NAMES = {}, HIST = {}, SYMS = [];
@@ -982,7 +993,9 @@
   B.chainId = function () { return CHAIN; };
   function rpcOn(chain, method, params) {
     return fetch("/api/rpc?chain=" + chain, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params }) })
-      .then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error.message); return j.result; });
+      .then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error.message); return j.result; },
+        // a cancelled request settles never (callers neither see a fake result nor log an error)
+        function (e) { if (cancelled(e)) return new Promise(function () {}); throw e; });
   }
   function balanceOf(token, who, tag) { return rpc("eth_call", [{ to: token, data: "0x70a08231" + who.slice(2).toLowerCase().padStart(64, "0") }, tag || "latest"]).then(function (h) { return BigInt(h); }); }
   function dataUrlToFile(u, name) {
