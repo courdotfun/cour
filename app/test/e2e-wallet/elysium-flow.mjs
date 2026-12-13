@@ -107,19 +107,16 @@ async function order({ side, pay, amount }) {
     const per = {};
     for (const tf of tfs) {
       await page.click(`#tkTfs .tk-tf[data-tf="${tf}"]`); await page.waitForTimeout(1300);
-      per[tf] = await page.evaluate(() => { const c = window._tkCandles || []; const steps = []; for (let i = 1; i < c.length; i++) steps.push(c[i].t - c[i - 1].t); return { n: c.length, step: c.length > 1 ? c[c.length - 1].t - c[c.length - 2].t : 0, steps, svg: !!document.querySelector("#tkChart svg rect, #tkChart svg line") }; });
+      per[tf] = await page.evaluate(() => { const c = window._tkCandles || []; const steps = []; for (let i = 1; i < c.length; i++) steps.push(c[i].t - c[i - 1].t); return { n: c.length, step: c.length > 1 ? c[c.length - 1].t - c[c.length - 2].t : 0, steps, svg: !!document.querySelector("#tkLwc canvas, #tkChart svg rect, #tkChart svg line") }; });
       assert(per[tf].n >= 2 && per[tf].svg, label + " " + tf + " has no chart: " + JSON.stringify(per[tf]));
     }
-    // candles exist only where there were trades (owner 14 Dec): consecutive candles are a whole number of buckets apart
-    const SEC = { "1S": 1, "5S": 5, "1M": 60, "5M": 300 };
-    const badStep = Object.keys(SEC).filter((k) => !per[k].steps.length || per[k].steps.some((d) => d <= 0 || d % SEC[k] !== 0));
-    assert(!badStep.length, label + " bucket sizes (multiples of the TF): " + JSON.stringify({ badStep, per: Object.fromEntries(Object.keys(SEC).map((k) => [k, per[k].steps.slice(-6)])) }));
+    // realtime chart (owner 14 Dec, 2nd message): every bucket has a candle, so 1S / 5S / 1M / 5M keep moving
+    assert(per["1S"].step === 1 && per["5S"].step === 5 && per["1M"].step === 60 && per["5M"].step === 300, label + " bucket sizes: " + JSON.stringify(per));
     await page.click(`#tkTfs .tk-tf[data-tf="1S"]`); await page.waitForTimeout(1200);
     const t1 = await page.evaluate(() => window._tkCandles[window._tkCandles.length - 1].t);
     await page.waitForTimeout(2500);
     const t2 = await page.evaluate(() => window._tkCandles[window._tkCandles.length - 1].t);
-    // no trade in those 2.5 s → no new candle (owner 14 Dec: the chart stays still until the next trade)
-    assert(t2 === t1, label + " 1S chart added a candle without a trade: " + JSON.stringify({ t1, t2 }));
+    assert(t2 > t1, label + " 1S chart is not moving each second");
     await page.screenshot({ path: `test/e2e-wallet/out/${shot}-1s.png` });
     await page.click(`#tkTfs .tk-tf[data-tf="1M"]`); await page.waitForTimeout(1300);
     await page.screenshot({ path: `test/e2e-wallet/out/${shot}-1m.png` });

@@ -3,7 +3,8 @@
 // v8 update can never silently drop a seam. Next serves this document (app/v8doc/route.ts);
 // only fake data is swapped for real data (public/v8/bridge.js + window.__V8DATA__).
 // Run: node scripts/extract-v8-doc.mjs
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -551,7 +552,23 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   ["ex-hist-lazy-mark", `function mark(s){ var h=EX.hist[s]; return`, `function mark(s){ var h=EX.hist[s]||(EX.hist[s]=window.__V8BRIDGE__.stockHist(s)); return`],
   ["ex-hist-lazy-chg", `if(c!=null) return c; var h=EX.hist[s];`, `if(c!=null) return c; var h=EX.hist[s]||(EX.hist[s]=window.__V8BRIDGE__.stockHist(s));`],
   ["ex-hist-lazy-spark", `function stockSpark(s){ var h=EX.hist[s], pts`, `function stockSpark(s){ var h=EX.hist[s]||(EX.hist[s]=window.__V8BRIDGE__.stockHist(s)), pts`],
+  // Crypto / Stock cards: the line = 5-minute closes (bridge.spark5m, realtime); hourly history only as fallback
+  ["spark-5m-stocks", `function stockSpark(s){ var h=EX.hist[s]||`, `function stockSpark(s){ var _h5=window.__V8BRIDGE__.spark5m&&window.__V8BRIDGE__.spark5m(s); if(_h5) return spark(_h5,chg(s)>=0); var h=EX.hist[s]||`],
   ["ex-hist-lazy-tick", `EX_SYMS.forEach(function(s){ var h=EX.hist[s], p=`, `EX_SYMS.forEach(function(s){ var h=EX.hist[s]||(EX.hist[s]=window.__V8BRIDGE__.stockHist(s)), p=`],
+  // ---- token / stock chart on TradingView Lightweight Charts (public/v8/chart-lwc.js); v9's SVG chart
+  // stays only as the fallback when the library did not load
+  ["lwc-scripts", `<script src="/v8/bridge.js"></script>`, `<script src="/v8/bridge.js"></script>
+<script src="/v8/vendor/lightweight-charts-5.4.0.js"></script>
+<script src="/v8/chart-lwc.js"></script>`],
+  ["lwc-render", `function renderChart(burst){var host=document.getElementById("tkChart");if(!host)return;`, `function renderChart(burst){if(window.courLwc&&window.courLwc.draw())return;var host=document.getElementById("tkChart");if(!host)return;`],
+  ["lwc-css", `  .tk-draws,.tk-inds{display:none!important}`, `  .tk-draws,.tk-inds{display:none!important}
+  #token.lwc-on #tkChartWrap{display:none}
+  .tk-lwc{position:relative;width:100%;margin-top:6px}
+  .tk-lwc-legend{position:absolute;left:8px;top:4px;z-index:3;font:600 11px var(--mono);color:var(--text);pointer-events:none;display:none;white-space:nowrap}
+  .tk-lwc-legend .m{color:var(--muted);font-weight:500}
+  .tk-lwc-empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:0 16px;color:var(--muted);font:500 13px var(--sans);pointer-events:none;z-index:2}
+  .tk-lwc-credit{font:500 10.5px var(--sans);color:var(--muted);text-align:right;margin:4px 2px 0}
+  .tk-lwc-credit a{color:inherit;text-decoration:underline}`],
 ];
 
 const applied = [];
@@ -576,6 +593,27 @@ for (const [name, find, rep, mode] of SEAMS) {
   }
   applied.push(name);
 }
+
+// ---- inline images → cached files. doc.html is served no-store (real data injected per request), so
+// ~580 KB of base64 images were downloaded on EVERY visit. Each one ≥ 1.5 KB becomes
+// /v8/img/<sha1-16>.<ext> (immutable cache, next.config.mjs) — same bytes, same pixels. Kept inline:
+// the company-logo map (LOGOS {"AAPL":"data:…"}) because bridge.onDark recolours those base64 SVGs in place.
+const imgDir = join(outDir, "img");
+mkdirSync(imgDir, { recursive: true });
+const EXT = { "image/png": "png", "image/jpeg": "jpg", "image/svg+xml": "svg", "image/webp": "webp", "image/gif": "gif" };
+const made = new Set();
+let movedKB = 0;
+html = html.replace(/data:(image\/(?:png|jpeg|svg\+xml|webp|gif));base64,([A-Za-z0-9+/=]+)/g, (all, mime, b64, at) => {
+  if (all.length < 1500) return all;
+  if (/"[A-Z]{2,6}":"$/.test(html.slice(at - 10, at))) return all; // LOGOS map entry (onDark)
+  const bytes = Buffer.from(b64, "base64");
+  const name = createHash("sha1").update(bytes).digest("hex").slice(0, 16) + "." + EXT[mime];
+  if (!made.has(name)) { writeFileSync(join(imgDir, name), bytes); made.add(name); }
+  movedKB += all.length / 1024;
+  return "/v8/img/" + name;
+});
+for (const f of readdirSync(imgDir)) if (!made.has(f)) rmSync(join(imgDir, f)); // stale hashes from older runs
+console.log(`inline images → /v8/img: ${made.size} files, ${movedKB.toFixed(0)} KB out of doc.html`);
 
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, "doc.html"), html);

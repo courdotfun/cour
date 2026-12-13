@@ -10,6 +10,15 @@ const nextConfig = {
     "/token/[address]/opengraph-image": ["./assets/og/**"],
     "/token/**": ["./assets/og/**"],
   },
+  // v9 images moved out of doc.html (scripts/extract-v8-doc.mjs → /v8/img/<content-hash>.<ext>) and the
+  // versioned chart library: the name changes when the bytes do → cache for a year, never revalidate
+  async headers() {
+    const immutable = [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }];
+    return [
+      { source: "/v8/img/:file*", headers: immutable },
+      { source: "/v8/vendor/:file*", headers: immutable },
+    ];
+  },
   // The chain/data libs are plain TS; nothing to transpile from node_modules.
   async redirects() {
     // Legacy hash routes (#/token/..) are handled client-side (lib/hash-redirect),
