@@ -5102,7 +5102,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     window.pushToast=function(e){ if(live) show(e); };
     window.toastIsLive=function(){ return live; };
     window.toastOnView=function(v){
-      live=(v==='home');
+      live=true;
       host.style.display=live?'':'none';
       if(!live) host.innerHTML='';
     };

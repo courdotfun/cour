@@ -259,6 +259,9 @@ const SEAMS = [
   // ---- live toasts: v8's random POOL ticker → real indexer events (bridge.onLiveEvent) ----
   ["toast-random", `setTimeout(function tick(){ if(live) show(); setTimeout(tick, 2600+Math.random()*1800); }, 1400);`,
     `window.__V8BRIDGE__.onLiveEvent(function(e){ if(live) show(e); });`],
+  // live launch / graduation toasts on EVERY view (v9 hid them off Home: a launcher on Create or a
+  // trader on a token page never saw "New launch")
+  ["toast-all-views", `      live=(v==='home');`, `      live=true;`],
   // ---- news: no real feed yet → v8's list stays, empty with an honest line (no fake headlines) ----
   ["news-seed", `    for(var i=0;i<14;i++){ pushNews(false); }`,
     // E6: the panel is LIVE TRADES (bridge.liveTrades renders real trades into #newsList)

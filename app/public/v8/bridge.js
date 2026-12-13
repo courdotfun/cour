@@ -1187,7 +1187,8 @@
     var token = String(r.token).toLowerCase();
     step(2, "done"); step(3, "run");
     // listed once the indexer has it (usually seconds); the token page also reads the chain directly
-    for (var i = 0; i < 20; i++) {
+    // (short: the chain feed + this receipt already put it on Home with its real price; the token page reads the chain)
+    for (var i = 0; i < 3; i++) {
       var j = await fetch("/api/ix/token/" + token).then(function (x) { return x.ok ? x.json() : null; }).catch(function () { return null; });
       if (j && (j.token || j.address)) break;
       await new Promise(function (res) { setTimeout(res, 1500); });
@@ -1196,8 +1197,16 @@
     try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: token, chainId: CHAIN, hash: r.txHash } })); } catch (x) {}
     var hue = hueOf(token);
     var tok = { name: o.name, tick: o.tick, mc: "0", fdv: "—", chg: 0, cat: "new", badge: "New", age: "now", addr: token.slice(0, 6) + "…" + token.slice(-4), h: [4, 4, 4, 4, 4, 4, 4, 4], hue: hue, logo: o.logo, pair: o.pair, desc: o.desc, _mc: 0, _p0: 0, mine: true, creatorFee: o.feePct, links: o.links || {}, address: token, curve: r.curve, pairedStock: pa.address, stockDecimals: pa.decimals, mode: 0, graduated: false, progressBps: 0, lastPriceUsd: null, priceStock: 0, chainId: CHAIN };
+    // market cap from the launch receipt (price after the initial buy, else the launch price), so the card
+    // never shows "0"; live:true → later CurveTrade logs from the chain feed keep it moving
+    tok.live = true;
+    try {
+      var lrc = await rpc("eth_getTransactionReceipt", [r.txHash]), lp = lrc && launchPriceStock(lrc.logs || [], token, pa.decimals || 18);
+      if (lp && lrc.blockNumber) tok.ranks = { new: -parseInt(lrc.blockNumber, 16) / 1e9 };
+      if (lp) setTokPrice(tok, lp);
+    } catch (x) {}
     // the chain feed may already have added this token (it polls every 2.5 s): keep only the launcher's copy
-    [D.tokens, window.__courTokens].forEach(function (arr) { if (!arr) return; for (var i = arr.length - 1; i >= 0; i--) if (String(arr[i].address).toLowerCase() === token) arr.splice(i, 1); });
+    [D.tokens, window.__courTokens].forEach(function (arr) { if (!arr) return; for (var i = arr.length - 1; i >= 0; i--) if (String(arr[i].address).toLowerCase() === token) { if (!(tok._mc > 0) && arr[i]._mc > 0) setTokPrice(tok, arr[i].priceStock); arr.splice(i, 1); } });
     if (D.tokens) D.tokens.unshift(tok);
     return { tok: tok, hash: r.txHash, url: C.explorerTxUrl(CHAIN, r.txHash) };
   };
@@ -1319,6 +1328,28 @@
     if (RENDER_T) return;
     RENDER_T = setTimeout(function () { RENDER_T = 0; try { if (typeof window.render === "function") window.render(); } catch (x) {} }, 300);
   }
+  /** stock-per-token price of `a` from a launch tx's logs: after its last CurveTrade (initial buy), else startPriceX */
+  function launchPriceStock(logs, a, sdec) {
+    var ps = null;
+    logs.forEach(function (l) {
+      if (!l.topics || "0x" + String(l.topics[1] || "").slice(26).toLowerCase() !== a) return;
+      if (l.topics[0] === T_LAUNCH && ps == null) ps = Number(word(l.data, 4)) / 1e18 * Math.pow(10, 18 - sdec);
+    });
+    logs.forEach(function (l) {
+      if (!l.topics || l.topics[0] !== T_CURVE || "0x" + String(l.topics[1] || "").slice(26).toLowerCase() !== a) return;
+      var vS = Number(word(l.data, 5)) / Math.pow(10, sdec), vT = Number(word(l.data, 6)) / 1e18;
+      if (vT > 0) ps = vS / vT;
+    });
+    return ps;
+  }
+  /** set price / market cap of a Home token from its stock price (null pair price → leave as is) */
+  function setTokPrice(t, ps) {
+    if (!(ps > 0)) return false;
+    var pu = pairUsd(t); if (!(pu > 0)) return false;
+    t.priceStock = ps; t.lastPriceUsd = ps * pu; t._mc = t.lastPriceUsd * 1e9; t.mc = mcFmt(t._mc); t.fdv = t.mc;
+    if (!t._p0) t._p0 = t.lastPriceUsd;
+    return true;
+  }
   async function liveLaunch(l) {
     var a = "0x" + String(l.topics[1]).slice(26).toLowerCase();
     if (LIVE_BUSY[a] || findTok(a)) return null;
@@ -1330,7 +1361,7 @@
       var name = clean64(abiString(r[0])), sym = clean64(abiString(r[1])).toUpperCase();
       if (!sym) return null; // not a COUR token we can read: leave it to the indexer
       var p = pairOf(stock), sdec = (p && p.decimals) || 18, pairSym = p ? p.symbol : "";
-      var ps = Number(startX) / 1e18 * Math.pow(10, 18 - sdec), pu = pairSym && PX[pairSym] != null ? PX[pairSym] : null;
+      var ps = Number(startX) / 1e18 * Math.pow(10, 18 - sdec), pu = pairUsd({ pair: pairSym, pairedStock: stock }) || null;
       var priceUsd = pu != null ? ps * pu : null, mc = priceUsd != null ? priceUsd * 1e9 : 0;
       var blk = parseInt(l.blockNumber, 16), me = (window.__V8BRIDGE__.wallet && window.__V8BRIDGE__.wallet.addr && String(window.__V8BRIDGE__.wallet.addr).toLowerCase()) || "";
       var tok = {
@@ -1347,7 +1378,7 @@
       if (findTok(a)) return null; // raced with the launcher's own insert
       var T = liveTokList(); if (T) T.unshift(tok);
       if (D.tokens && D.tokens !== T) D.tokens.unshift(tok);
-      if (blk > FEED.startHead && FEED.startHead) try { add("l:" + a, { cat: "newtoken", tick: tok.tick, hue: tok.hue, msg: "New launch: <b>$" + tok.tick + "</b>" }); } catch (x) {}
+      if (blk > FEED.startHead && FEED.startHead) try { add("l:" + a, { cat: "newtoken", tick: tok.tick, hue: tok.hue, logo: tok.logo, msg: "New launch: <b>$" + tok.tick + "</b>" }); } catch (x) {}
       try { console.info("[cour] new token " + tok.tick + " on Home from block " + blk + " (" + ((window.__courLaunchSeen = window.__courLaunchSeen || {})[a] = Date.now()) + ")"); } catch (x) {}
       return tok;
     } catch (e) { return null; } finally { LIVE_BUSY[a] = 0; }
@@ -1359,14 +1390,12 @@
     if (made.some(Boolean)) changed = true;
     logs.forEach(function (l) {
       if (!l.topics || l.topics[0] !== T_CURVE) return;
-      // only tokens the feed added itself: indexed tokens keep the indexer's numbers (the open token page
-      // has its own realtime path, and the order panel's Max must see one consistent price)
-      var t = findTok("0x" + String(l.topics[1]).slice(26).toLowerCase()); if (!t || !t.live || t.graduated) return;
+      // tokens added live (feed or the launcher's own insert) and any token still without a price: indexed
+      // tokens with a price keep the indexer's numbers (the open token page has its own realtime path)
+      var t = findTok("0x" + String(l.topics[1]).slice(26).toLowerCase()); if (!t || t.graduated || (!t.live && t._mc > 0)) return;
       var sdec = t.stockDecimals || 18, vS = Number(word(l.data, 5)) / Math.pow(10, sdec), vT = Number(word(l.data, 6)) / 1e18;
       if (!(vT > 0)) return;
-      var ps = vS / vT, pu = t.pair && PX[t.pair] != null ? PX[t.pair] : null; if (pu == null) return;
-      t.priceStock = ps; t.lastPriceUsd = ps * pu; t._mc = t.lastPriceUsd * 1e9; t.mc = fmtMcap(t._mc);
-      changed = true;
+      if (setTokPrice(t, vS / vT)) changed = true;
     });
     if (changed) rerenderHome();
   }
