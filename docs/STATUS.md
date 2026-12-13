@@ -1,5 +1,8 @@
 # STATUS COUR — Snapshot Program (Bahasa Indonesia)
 
+> **2026-12-11 — LAUNCH TERBUKA UNTUK SEMUA ✅:** Safe mengeksekusi `setLaunchAllowlistEnabled(false)`
+> — tx `0xefa2615494660d8e8073fed96579e1509def42021cf413475ec9e7816f134a33` (2026-12-11 16:28:04 UTC (23:28:04 WIB), block 135661600). `launchAllowlistEnabled()==false`, nonce Safe 1→2. Log: `docs/LAUNCH_DAY.md`.
+
 > Tanggal: 2026-11-13 · Branch: `master` · Chain: Robinhood Chain (chainId **4663**)
 > Deployment AKTIF = tag **`audit-freeze-v1`** (`deployments/4663.json`, block 106215255).
 > Dokumen ini adalah ringkas-status tunggal: **yang selesai**, **yang belum**, dan **TODO manusia**.

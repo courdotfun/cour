@@ -14,7 +14,7 @@ export type Candle = { o: number; h: number; l: number; c: number; v: number };
 /** Hourly OHLC from the per-minute price snapshots written by the monitor poller (last 7 days).
  *  Real data only — no snapshots → [] (the chart shows an empty state). v = 0: a price feed
  *  has no volume. */
-async function snapshotCandles(token: string): Promise<Candle[]> {
+export async function snapshotCandles(token: string): Promise<Candle[]> {
   if (!dbConfigured()) return [];
   const since = Math.floor(Date.now() / 1000) - 7 * 86400;
   try {

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>COUR · Elysium · accept ownership</title>
+<!-- Standalone (no CDN, no backend). Open with file:// in a browser with MetaMask, or in MetaMask
+     mobile's browser. It only talks to your wallet: eth_call reads + acceptOwnership() sends. -->
+<style>
+body{margin:0;background:#060907;color:#eef2ee;font:15px/1.55 system-ui,-apple-system,sans-serif}
+main{max-width:720px;margin:0 auto;padding:28px 18px}h1{font-size:22px;margin:0 0 6px}small,.m{color:#8b968e}
+code{font:12.5px ui-monospace,monospace;word-break:break-all}
+.card{background:#0e1310;border:1px solid rgba(184,220,190,.12);border-radius:14px;padding:14px 16px;margin:12px 0}
+button{background:#c3f53c;color:#060907;border:0;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer}
+button[disabled]{opacity:.4;cursor:default}.row{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.ok{color:#4ade80}.bad{color:#f87171}a{color:#c3f53c}
+</style></head><body><main>
+<h1>Accept ownership of COUR on Elysium (99901)</h1>
+<p class="m">The deployer has proposed your address as the new owner (Ownable2Step). Each contract needs one
+<code>acceptOwnership()</code> transaction from <b>your</b> MetaMask account. Gas is paid in HYPE (cents).</p>
+<div class="card"><div class="row"><div>Wallet: <code id="me">not connected</code><br><small id="net"></small></div>
+<button id="cn">Connect MetaMask</button></div></div>
+<div id="list"></div>
+<p class="m" id="msg"></p>
+<script src="/ops/elysium-accept.js"></script></main></body></html>

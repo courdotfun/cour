@@ -1,6 +1,7 @@
 import "server-only";
 import { STOCK_REGISTRY } from "@/lib/data/stockRegistry";
 import { priceStock, type StockPrice } from "@/lib/data/v3price";
+import { priceStockV4 } from "@/lib/data/v4price";
 import { dbConfigured, getDb } from "@/db/client";
 import { stockSnapshots } from "@/db/schema";
 import { and, eq, gte, lte, asc } from "drizzle-orm";
@@ -50,7 +51,7 @@ async function fill24hFromSnapshots(stocks: StockPrice[]): Promise<void> {
 }
 
 async function compute(): Promise<StockPrice[]> {
-  const all = await Promise.all(STOCK_REGISTRY.map((e) => priceStock(e)));
+  const all = await Promise.all(STOCK_REGISTRY.map((e) => (e.v4 ? priceStockV4(e, STOCK_REGISTRY) : priceStock(e))));
   // Display only stocks that passed the liquidity check and have a real price.
   const live = all.filter((s) => s.liquid && s.priceUsd !== null);
   await fill24hFromSnapshots(live);

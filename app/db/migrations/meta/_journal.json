@@ -15,6 +15,13 @@
       "when": 1796905823031,
       "tag": "0001_multichain_expand",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797013139925,
+      "tag": "0002_used_nonces",
+      "breakpoints": true
     }
   ]
 }

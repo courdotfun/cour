@@ -1,0 +1,37 @@
+{
+  "view": "stock",
+  "gatePct": 0.5,
+  "at": "2026-12-10T21:38:28.239Z",
+  "results": [
+    {
+      "width": 375,
+      "diffPct": 0,
+      "pass": true
+    },
+    {
+      "width": 390,
+      "diffPct": 0.015,
+      "pass": true
+    },
+    {
+      "width": 768,
+      "diffPct": 0.008,
+      "pass": true
+    },
+    {
+      "width": 1024,
+      "diffPct": 0.201,
+      "pass": true
+    },
+    {
+      "width": 1440,
+      "diffPct": 0.05,
+      "pass": true
+    },
+    {
+      "width": 1920,
+      "diffPct": 0.069,
+      "pass": true
+    }
+  ]
+}

@@ -1,5 +1,6 @@
+import { DEFAULT_CHAIN_ID, requireActiveChain } from "@/lib/chains/registry";
 import { NextResponse } from "next/server";
-import { serverClient } from "@/lib/server/chain";
+import { serverClientFor } from "@/lib/server/chain";
 import { deployment } from "@/lib/chain/deployment";
 import factoryAbiJson from "@/lib/chain/abi/COURFactory.json";
 import { STOCK_REGISTRY } from "@/lib/data/stockRegistry";
@@ -14,8 +15,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   let allowlistEnabled = true; // safe default (gated) on any RPC error
   try {
-    allowlistEnabled = (await serverClient.readContract({
-      address: deployment.factory as Hex,
+    allowlistEnabled = (await serverClientFor(DEFAULT_CHAIN_ID).readContract({
+      address: requireActiveChain(DEFAULT_CHAIN_ID).contracts.factory,
       abi: factoryAbi,
       functionName: "launchAllowlistEnabled",
     })) as boolean;

@@ -1,7 +1,7 @@
 import "server-only";
 import { createPublicClient, http, type Hex } from "viem";
 import { robinhoodChain, viemChain } from "@/lib/chain/client";
-import { DEFAULT_CHAIN_ID, requireActiveChain } from "@/lib/chains/registry";
+import { DEFAULT_CHAIN_ID, requireChain } from "@/lib/chains/registry";
 import { indexerJson } from "./indexer";
 
 const RPC =
@@ -22,10 +22,12 @@ const tokenCreatorAbi = [
 /** Server read client for an active chain (RPC_URL_<id> overrides the registry RPC). */
 const serverClients = new Map<number, ReturnType<typeof createPublicClient>>();
 export function serverClientFor(chainId: number) {
-  if (chainId === DEFAULT_CHAIN_ID) return serverClient;
+  // serverClient is the ROBINHOOD client (RPC_URL); every other chain (incl. Elysium when it is the
+  // default network) gets its own client on RPC_URL_<id> or the registry RPC
+  if (chainId === 4663) return serverClient;
   const hit = serverClients.get(chainId);
   if (hit) return hit;
-  const c = requireActiveChain(chainId);
+  const c = requireChain(chainId); // read-only client: known chains (Elysium HYPE price before COUR is live there)
   const client = createPublicClient({
     chain: viemChain(chainId),
     transport: http(process.env[`RPC_URL_${chainId}`] ?? c.rpcUrl, { batch: true }),

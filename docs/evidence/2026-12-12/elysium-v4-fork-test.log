@@ -1,0 +1,105 @@
+Compiling 2 files with Solc 0.8.26
+Solc 0.8.26 finished in 136.26s
+Compiler run successful!
+
+Ran 4 tests for test/fork/ElysiumV4Fork.t.sol:ElysiumV4ForkTest
+[PASS] test_big_swap_effect_deep_pool_KNTQ() (gas: 6382116)
+Logs:
+  priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
+  factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
+  router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
+  routes configured 17
+  KNTQ price before (USD): 0.171031234896993383
+  HYPE swapped in (whole): 10
+    KNTQ launch price move (bps): 6
+    curve vS0 (raw KNTQ): 25043049940453926923359
+  HYPE swapped in (whole): 100
+    KNTQ launch price move (bps): 62
+    curve vS0 (raw KNTQ): 24903207776274487922216
+  HYPE swapped in (whole): 500
+    launch REFUSED (cross-check > 3% vs the second KNTQ pool)
+  HYPE swapped in (whole): 2000
+    launch REFUSED (cross-check > 3% vs the second KNTQ pool)
+
+[PASS] test_big_swap_effect_thin_pool_EQTSLA() (gas: 79746)
+Logs:
+  priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
+  factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
+  router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
+  routes configured 17
+  EQTSLA depth (USD): 6706
+  USDC swapped in (USD): 100
+    est. EQTSLA price move (bps): 605
+  USDC swapped in (USD): 1000
+    est. EQTSLA price move (bps): 6854
+  USDC swapped in (USD): 5000
+    est. EQTSLA price move (bps): 52060
+
+[PASS] test_every_pair_prices_launches_trades() (gas: 37949230)
+Logs:
+  priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
+  factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
+  router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
+  routes configured 17
+  pair: WHYPE
+    priceUsd: 59.198641000000000000
+    depthUsd: 1402800
+  pair: KNTQ
+    priceUsd: 0.171031234896993383
+    depthUsd: 3756166
+  pair: wNVDAx
+    priceUsd: 128.247236123177911744
+    depthUsd: 348645
+  pair: wSPYx
+    priceUsd: 713.494080000000000000
+    depthUsd: 98031
+  pair: wQQQx
+    priceUsd: 641.352655000000000000
+    depthUsd: 180142
+  pair: EQQQQ
+    priceUsd: 637.769891000000000000
+    depthUsd: 9301
+  pair: EQSPY
+    priceUsd: 705.405283000000000000
+    depthUsd: 10715
+  pair: EQNVDA
+    priceUsd: 126.856723000000000000
+    depthUsd: 28100
+  pair: EQTSLA
+    priceUsd: 348.872913000000000000
+    depthUsd: 6706
+  pair: EQAAPL
+    priceUsd: 342.581169000000000000
+    depthUsd: 6697
+  pair: EQGOOG
+    priceUsd: 267.741227000000000000
+    depthUsd: 6528
+  pair: EQMETA
+    priceUsd: 664.925804000000000000
+    depthUsd: 8987
+  pair: EQMSFT
+    priceUsd: 440.317505000000000000
+    depthUsd: 6511
+  pair: EQAMZN
+    priceUsd: 252.629464000000000000
+    depthUsd: 6665
+  pair: EQMU
+    priceUsd: 745.734566000000000000
+    depthUsd: 37108
+  pair: EQSPCX
+    priceUsd: 142.686856000000000000
+    depthUsd: 143789
+  pair: EQANT
+    priceUsd: 119.409805000000000000
+    depthUsd: 83499
+
+[PASS] test_graduation_hype_and_8dp_stock() (gas: 5756511)
+Logs:
+  priceReaderV4 0x36C02dA8a0983159322a80FFE9F24b1acfF8B570
+  factory       0xb7278A61aa25c888815aFC32Ad3cC52fF24fE575
+  router        0xCD8a1C3ba11CF5ECfa6267617243239504a98d90
+  routes configured 17
+
+Suite result: ok. 4 passed; 0 failed; 0 skipped; finished in 71.12s (98.31s CPU time)
+
+Ran 1 test suite in 71.14s (71.12s CPU time): 4 tests passed, 0 failed, 0 skipped (4 total tests)

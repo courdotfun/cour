@@ -362,3 +362,45 @@ human decides scope — STATUS: ALL PASS stays withheld until then:
   single Safe tx transferring ownership to a deployed TimelockController if desired.
 - GO_LIVE.md + HANDOVER.md edited to remove the Timelock step; `deployment.json` ownership note
   updated (Safe is the final owner, no Timelock).
+
+## 2026-12-11 — launches open to everyone (allowlist off)
+Owner executed `setLaunchAllowlistEnabled(false)` via the Safe: tx `0xefa2615494660d8e8073fed96579e1509def42021cf413475ec9e7816f134a33`, 2026-12-11 16:28:04 UTC (23:28:04 WIB), block 135661600.
+Verified: receipt success, `ExecutionSuccess`, Safe nonce 1→2, `launchAllowlistEnabled()==false`.
+Log: docs/LAUNCH_DAY.md.
+
+## 2026-12-11 — Elysium is owned by the owner's EOA, no Safe (K2)
+Elysium contracts will be owned directly by the owner's MetaMask address (no Safe, no per-signer
+HYPE). A fresh deployer key is generated for the deploy only; ownership is handed to the EOA.
+
+## 2026-12-12 — Elysium first (E1–E9, owner decisions, final)
+| # | Decision |
+|---|---|
+| E1 | COUR goes live on **Elysium (99901) first**: public Sunday 13 Dec 2026. Robinhood follows next week. |
+| E2 | Everything Robinhood is **hidden** in UI, docs, footer, copy and switcher behind `NEXT_PUBLIC_ENABLE_ROBINHOOD=false`. Robinhood contracts untouched (no Safe tx). |
+| E3 | **All pairs from day one**: WHYPE/HYPE, KNTQ, ≥16 stock tokens (EQX + wSPYx/wQQQx/wNVDAx). $COUR added as a pair after its launch. |
+| E4 | **New PriceReader for Elysium that reads v4 prices.** Owner ACCEPTS the risk of new code without an independent audit; internal review + tests still mandatory but are not a reason to move the date. |
+| E5 | **$COUR launches Monday 14 Dec 2026 evening (WIB)** on Elysium via cour.fun with an **Official** badge. |
+| E6 | News is replaced by **Live trades** (+ "Moving now") in v9 style. |
+| E7 | UI stays v9; Elysium theme while in Elysium mode; polished and clearer without changing v9's identity. |
+| E8 | Owner of all Elysium contracts = the owner's MetaMask EOA (no Safe). Wallets `0x4e28…EE0E` and `0x3b4f…BD85` are the owner's. |
+| E9 | In-app Claim wired to real txs (claim / claimHolder / executeBuyback by mode), every chain. |
+
+Consequences recorded 2026-12-12:
+- The frozen `COURFactory.priceReaderC` is **immutable** (and `FeeVault.wire` is one-time) → a new
+  reader means a **full new Elysium set**. The set deployed earlier on 12 Dec (factory `0x597e…8383`)
+  is superseded before any launch; handover waits for the final set (owner accepts once).
+- No oracle exists on Elysium (no Chainlink/Pyth/RedStone; HyperCore precompile not live) → the
+  reader uses a keeper-recorded TWAP over v4 spot ticks (docs/PRICE_READER_V4.md).
+
+## 2026-12-12 — Elysium pricing: v4 SPOT, NO keeper (owner, final)
+- No keeper, no bot, no keeper wallet (the generated keeper key was never funded and is deleted).
+  The recorder design is dropped.
+- `COURPriceReaderV4` reads the LIVE spot of each pair asset's primary Uniswap v4 pool when called
+  (StateLibrary getSlot0 + getLiquidity), valued in USD via HYPE/USDC (deepest pool).
+- Guards (no bot): depth ≥ $5,000 (Factory `minRefLiqUsd`); cross-check against a second pool of the
+  same asset when that pool has ≥ $5K depth — **X = 3% (300 bps)**, revert above; per-asset
+  freeze by the owner (admin.html); external-source slot kept for the HyperCore precompile adapter
+  (age + 3% vs spot) — no redeploy needed. A failing guard reverts.
+- **The owner accepts the manipulation risk** (see RISKS.md R-ELY-1).
+- Price is read only by `COURFactory.createToken` (once per launch) and `COURFeeVault.executeBuyback`
+  (minimum notional) — never by buy/sell or graduation.

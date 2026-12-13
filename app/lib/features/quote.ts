@@ -85,25 +85,38 @@ export interface TokenMarket {
 }
 
 /** Live market parameters of a COUR token (factory + curve, never the indexer). */
+// curve address + config never change after launch: read once per token; "graduated" is re-read
+// at most every 15 s (a quote then costs one RPC round instead of two or three)
+const MKT = new Map<string, { curve: Hex; cfg: any; grad: boolean; gradAt: number }>();
 export async function loadMarket(chainId: number, token: Hex): Promise<TokenMarket> {
   const { contracts } = requireActiveChain(chainId);
   const pc = publicClientFor(chainId);
-  const curve = (await pc.readContract({ address: contracts.factory, abi: factoryAbi, functionName: "curveOf", args: [token] })) as Hex;
-  if (!curve || curve === ZERO) throw new Error("Not a COUR token on this network");
-  const [cfg, graduated] = await Promise.all([
-    pc.readContract({ address: curve, abi: curveAbi, functionName: "config" }) as Promise<any>,
-    pc.readContract({ address: curve, abi: curveAbi, functionName: "graduated" }) as Promise<boolean>,
-  ]);
+  const key = `${chainId}:${token.toLowerCase()}`;
+  let m = MKT.get(key);
+  if (!m) {
+    const curve = (await pc.readContract({ address: contracts.factory, abi: factoryAbi, functionName: "curveOf", args: [token] })) as Hex;
+    if (!curve || curve === ZERO) throw new Error("Not a COUR token on this network");
+    const [cfg, graduated] = await Promise.all([
+      pc.readContract({ address: curve, abi: curveAbi, functionName: "config" }) as Promise<any>,
+      pc.readContract({ address: curve, abi: curveAbi, functionName: "graduated" }) as Promise<boolean>,
+    ]);
+    m = { curve, cfg, grad: graduated, gradAt: Date.now() };
+    MKT.set(key, m);
+  } else if (!m.grad && Date.now() - m.gradAt > 15_000) {
+    m.grad = (await pc.readContract({ address: m.curve, abi: curveAbi, functionName: "graduated" })) as boolean;
+    m.gradAt = Date.now();
+  }
+  const cfg = m.cfg;
   return {
     chainId,
     token,
-    curve,
+    curve: m.curve,
     stock: cfg.stock,
     stockDecimals: Number(cfg.stockDecimals),
     feeBps: Number(cfg.creatorFeeBps),
     mode: Number(cfg.mode),
     creator: cfg.creator,
-    graduated,
+    graduated: m.grad,
     launchedAt: Number(cfg.launchedAt),
   };
 }

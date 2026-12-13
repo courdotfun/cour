@@ -1,0 +1,159 @@
+{
+ "HYPE_USD": 58.89253711233594,
+ "KNTQ_USD": 0.1698095613327569,
+ "decimals": {
+  "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0": 18,
+  "0x11265018bf2d5a99fb71efae73ad670203c1df44": 18,
+  "0x437c847644ff22cbcf0ea56896aa25504aad93b4": 18,
+  "0x9039ebd84ee2a0e198eb265e692390762995872c": 18,
+  "0x6c4a8a4712c8deb7d14b97a35c6e96d2e83ae1b7": 8,
+  "0xacc8303c19a7d686339304405e0519fc14f90b87": 8,
+  "0x5ceff5c7316067b81b537a9ae011d6882f0a558a": 8,
+  "0x7559191f12413d122493fe43de6d0b4544c6579f": 8,
+  "0x60f8bf68d4b85cb9079fe68742edad328d35f004": 8,
+  "0x3adb8e7a4eda0a1581b59aa168aa5dbcb2880f51": 8,
+  "0x6a62e27ea23a933990e3b444cc23809314e9991b": 8,
+  "0x05a297057bc92cea0259d87901a65284e2e32026": 8,
+  "0xa98485140bc6d87c74b5fd59d11f086221cef0bc": 8,
+  "0x85854e22a602fff395240d0739d42e51f542018a": 8,
+  "0x8264c91cedfe6cc078116083d5a3e198c16b1898": 8,
+  "0x529f5b123d6782f0a09f59587bc87d86adc65652": 8,
+  "0xba876237b0f021a6c6d852d6c26e107997cc5e81": 18,
+  "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65": 6,
+  "0x0000000000000000000000000000000000000000": 18
+ },
+ "rows": [
+  {
+   "asset": "EQSPCX",
+   "quote": "HYPE",
+   "fee": 3000,
+   "ts": 60,
+   "hooks": "0x0000000000000000000000000000000000000000",
+   "poolId": "0x1878bbe14eefc6b2f49934ba4df740a37171ce20e3b753f685100ccf839aded0",
+   "assetIs0": false,
+   "priceUsd": 141.55216805740022,
+   "depthUsd": 1731125
+  },
+  {
+   "asset": "EQTSLA",
+   "quote": "HYPE",
+   "fee": 3000,
+   "ts": 60,
+   "hooks": "0x0000000000000000000000000000000000000000",
+   "poolId": "0x4f7b165032c4fdea9759c96f8f667fed87e8cf0f17d9cf7046ef5918920b18bd",
+   "assetIs0": false,
+   "priceUsd": 348.8399311517187,
+   "depthUsd": 648
+  },
+  {
+   "asset": "HYPE",
+   "quote": "USDC",
+   "fee": 3000,
+   "ts": 60,
+   "hooks": "0x0000000000000000000000000000000000000000",
+   "poolId": "0xb3032695ffb0a66e6342876dd2386835471466cb2bb70f341947d98a69e265cc",
+   "assetIs0": true,
+   "priceUsd": 58.89253711233594,
+   "depthUsd": 2655941
+  },
+  {
+   "asset": "HYPE",
+   "quote": "USDC",
+   "fee": 10000,
+   "ts": 200,
+   "hooks": "0x0000000000000000000000000000000000000000",
+   "poolId": "0x7766bc8f2fd542e52b6cbeac406cf0f49e353aa38963ccaf0adc1e9fbeaa62e5",
+   "assetIs0": true,
+   "priceUsd": 58.39764783819658,
+   "depthUsd": 16
+  },
+  {
+   "asset": "KNTQ",
+   "quote": "HYPE",
+   "fee": 3000,
+   "ts": 60,
+   "hooks": "0x0000000000000000000000000000000000000000",
+   "poolId": "0xf9b8a9101438145d62c9f03156b203c6c573931167e2d36f9061a32575706c8a",
+   "assetIs0": false,
+   "priceUsd": 0.1698095613327569,
+   "depthUsd": 3709157
+  },
+  {
+   "asset": "KNTQ",
+   "quote": "HYPE",
+   "fee": 10000,
+   "ts": 200,
+   "hooks": "0x0000000000000000000000000000000000000000",
+   "poolId": "0xc96bfd21d36f8e7252f0d80fcb5f3bcacdf47c8b927b20711104713ebeb383ac",
+   "assetIs0": false,
+   "priceUsd": 0.17006453179339637,
+   "depthUsd": 760507
+  },
+  {
+   "asset": "KNTQ",
+   "quote": "HYPE",
+   "fee": 100,
+   "ts": 1,
+   "hooks": "0x0000000000000000000000000000000000000000",
+   "poolId": "0x1e251c6fb37146ce47e717f13200d337f71d16636fbebce8e56151ebe1ff2912",
+   "assetIs0": false,
+   "priceUsd": 0.17245763183408108,
+   "depthUsd": 0
+  },
+  {
+   "asset": "wNVDAx",
+   "quote": "HYPE",
+   "fee": 3000,
+   "ts": 60,
+   "hooks": "0x0000000000000000000000000000000000000000",
+   "poolId": "0x3c916432c8fe3ad1faaee2223e8d1e3fb3a3894ce93218a86e69884efcc229dc",
+   "assetIs0": false,
+   "priceUsd": 127.73966164687802,
+   "depthUsd": 418444
+  },
+  {
+   "asset": "wNVDAx",
+   "quote": "USDC",
+   "fee": 3000,
+   "ts": 60,
+   "hooks": "0x0000000000000000000000000000000000000000",
+   "poolId": "0x257e5287163c7ed45b022ed1b9a04fcd116bab320b2e538490e85a49388ad7a1",
+   "assetIs0": true,
+   "priceUsd": 127.67694694635695,
+   "depthUsd": 137
+  },
+  {
+   "asset": "wNVDAx",
+   "quote": "HYPE",
+   "fee": 10000,
+   "ts": 200,
+   "hooks": "0x0000000000000000000000000000000000000000",
+   "poolId": "0x3f6cf4ca04a13b8f21720a77a6f24554c09458b611fa39293fa745f7d3ce89e3",
+   "assetIs0": false,
+   "priceUsd": 125.61857895716416,
+   "depthUsd": 90
+  },
+  {
+   "asset": "wQQQx",
+   "quote": "HYPE",
+   "fee": 3000,
+   "ts": 60,
+   "hooks": "0x0000000000000000000000000000000000000000",
+   "poolId": "0x8b7d407d46cf79729eb5c6e36d53b065feb5bab7c13ae87dbc6bd35b0a3220d2",
+   "assetIs0": false,
+   "priceUsd": 642.521627971649,
+   "depthUsd": 10764
+  },
+  {
+   "asset": "wSPYx",
+   "quote": "HYPE",
+   "fee": 3000,
+   "ts": 60,
+   "hooks": "0x0000000000000000000000000000000000000000",
+   "poolId": "0xd94125778d903b6eff55896e4b86a1a2ce62a38aca095a3e460d0b4cdc523a85",
+   "assetIs0": false,
+   "priceUsd": 714.2740614778254,
+   "depthUsd": 691842
+  }
+ ]
+}

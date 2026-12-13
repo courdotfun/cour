@@ -68,3 +68,18 @@ Admin is `Ownable2Step`, `owner()` = **Safe 2-of-3 `0xDca6…7fA2`** directly (f
 - Chain addresses, NVDA metadata, NVDA/USDG TWAP (~$214), WETH/USDG pool, and PositionManager ABI **verified on mainnet** (`test/fork/*`, `docs/CHAIN_FACTS.md`).
 - **Cancun/transient storage confirmed** via the live v4 PoolManager (it cannot function without TSTORE).
 - Graduation against the **real** mainnet PositionManager proven on a fork (`ForkIntegration.t.sol`: `ownerOf(positionId)==DEAD`).
+
+## R-ELY-1 — Elysium launch price from the v4 spot (ACCEPTED by the owner, 2026-12-12)
+**What:** `COURPriceReaderV4` uses the live spot of the pair asset's v4 pool. Anyone can move that spot
+inside the launch transaction (big swap / flash loan, swap back after).
+**Effect:** only that launch's curve is sized from the moved price → its start and graduation targets
+in real USD differ by the same factor (e.g. +69% price → graduation at ~$35K real instead of $60K).
+Existing tokens, trades, graduations and user funds are not affected; buyback minimum may be met
+with a smaller real notional.
+**Measured (Elysium fork, docs/evidence/2026-12-12/elysium-v4-fork-test.log):**
+- KNTQ (deep, cross-checked): 100 HYPE (~$5.9K) → +0.63%; ≥ 500 HYPE → launch refused (> 3%).
+- Thin EQ pairs without a second pool (8 pairs, $6.5K–$10.7K depth): ~$100 → +6%, ~$1,000 → +69%,
+  ~$5,000 → +520% (x·y model on measured depth).
+**Mitigations:** 3% cross-check where a second ≥ $5K pool exists (WHYPE, KNTQ, wNVDAx, wQQQx);
+owner can freeze any pair instantly (admin.html); replace with the HyperCore adapter when live.
+**Owner:** accepted, documented in DECISIONS.md.

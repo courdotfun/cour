@@ -14,6 +14,9 @@ import { STOCK_LOGOS } from "@/lib/stocks";
 
 export type Quote = "USDG" | "USDC" | "WETH";
 
+/** Elysium v4 price source (display: pool spot; launch: COURPriceReaderV4 recorded TWAP) */
+export interface V4Source { poolId: Hex; quote: "USDC" | "HYPE"; assetIs0: boolean }
+
 export interface StockEntry {
   /** network the stock token (pair asset) lives on */
   chainId: number;
@@ -21,9 +24,11 @@ export interface StockEntry {
   name: string;
   token: Hex; // stock ERC-20
   tokenDecimals: number; // read from decimals() when enumerating (NVDA = 18)
-  pool: Hex; // reference v3 pool
-  quote: Quote; // the pool's other side
+  pool: Hex; // reference v3 pool (zero address for v4 entries)
+  quote: Quote; // the pool's other side (v3)
   feeTier: number; // 100 | 500 | 3000 | 10000
+  /** set for Elysium (v4) entries — priced by lib/data/v4price.ts */
+  v4?: V4Source;
   logo?: string;
 }
 
@@ -39,9 +44,9 @@ export const STOCK_REGISTRY: StockEntry[] = activeChains().flatMap((c) =>
     name: a.name,
     token: a.address,
     tokenDecimals: a.decimals,
-    pool: a.price.pool,
-    quote: a.price.quote,
-    feeTier: a.price.feeTier,
+    ...(a.price.kind === "v3-twap"
+      ? { pool: a.price.pool, quote: a.price.quote, feeTier: a.price.feeTier }
+      : { pool: "0x0000000000000000000000000000000000000000" as Hex, quote: "USDC" as Quote, feeTier: a.price.fee, v4: { poolId: a.price.poolId, quote: a.price.quote, assetIs0: a.price.assetIs0 } }),
     logo: STOCK_LOGOS[a.symbol],
   })),
 );

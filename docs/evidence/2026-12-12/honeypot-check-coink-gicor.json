@@ -1,0 +1,36 @@
+{
+  "token": "0x564b3e6736c62ba584ebdbe640d599d65310c1a3",
+  "steps": [
+    "buy 0.5 WHYPE → 7186951.012306566074472507 COINK (quote 7186951.012306566074472507)",
+    "A sold 3593475.506153283037236254 COINK → 0.236016578474206955 WHYPE ✓",
+    "B sold 3234127.955537954733512628 COINK → 0.211060867298528581 WHYPE ✓",
+    "C sold 359347.550615328303723625 COINK → 0.023372554227264463 WHYPE ✓"
+  ],
+  "risky": [],
+  "symbol": "COINK",
+  "pair": "WHYPE",
+  "creatorFeeBps": 300,
+  "mode": 0,
+  "transferTax": "none (received exactly what was sent)",
+  "roundTripCostPct": 5.91,
+  "verdict": "NOT a honeypot: every wallet could sell; no tax on transfers; no owner/admin functions in the token"
+}
+{"token":"0xf1b3cb8ffd045de7943e7b0959b048a767b48802","error":"Timed out while waiting for transaction with hash \"undefined\" to be confirmed."}
+{
+  "token": "0xf1b3cb8ffd045de7943e7b0959b048a767b48802",
+  "steps": [
+    "buy 0.5 KNTQ → 20405.24746818796306277 GICOR (quote 20405.24746818796306277)",
+    "A sold 10202.623734093981531385 GICOR → 0.22562714852297387 KNTQ ✓",
+    "B sold 9182.361360684583378247 GICOR → 0.203060759692892637 KNTQ ✓",
+    "C sold 1020.262373409398153138 GICOR → 0.022562091784133491 KNTQ ✓"
+  ],
+  "risky": [],
+  "symbol": "GICOR",
+  "pair": "KNTQ",
+  "creatorFeeBps": 500,
+  "mode": 0,
+  "note": "pair is not WHYPE: fund A with the pair by impersonating the curve's balance is skipped; using anvil_setStorageAt is chain-specific",
+  "transferTax": "none (received exactly what was sent)",
+  "roundTripCostPct": 9.75,
+  "verdict": "NOT a honeypot: every wallet could sell; no tax on transfers; no owner/admin functions in the token"
+}

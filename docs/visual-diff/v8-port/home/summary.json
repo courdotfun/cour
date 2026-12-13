@@ -1,0 +1,37 @@
+{
+  "view": "home",
+  "gatePct": 0.5,
+  "at": "2026-12-10T20:59:39.099Z",
+  "results": [
+    {
+      "width": 375,
+      "diffPct": 0.028,
+      "pass": true
+    },
+    {
+      "width": 390,
+      "diffPct": 0.066,
+      "pass": true
+    },
+    {
+      "width": 768,
+      "diffPct": 0.045,
+      "pass": true
+    },
+    {
+      "width": 1024,
+      "diffPct": 0.024,
+      "pass": true
+    },
+    {
+      "width": 1440,
+      "diffPct": 0.05,
+      "pass": true
+    },
+    {
+      "width": 1920,
+      "diffPct": 0.071,
+      "pass": true
+    }
+  ]
+}

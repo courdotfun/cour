@@ -1,0 +1,17 @@
+Owner phone test (Bitget iOS, preview.cour.fun, Elysium 99901) — verified on-chain 2026-12-12
+Wallet 0xBfD4F1E813A0287918517e2f8F2B57884bD7c488 · token COINK 0x564b3e6736c62ba584ebdbe640d599d65310c1a3
+curve 0x657277ab689600092e08a39032ee8c46b92a7b09 · pair WHYPE 0xba876237b0f021a6c6d852d6c26e107997cc5e81 · feeBps 300
+
+step            tx                                                                  block     status  what
+wrap (launch)   0xd0a0c55c14ea99e1c531add6673b23c0687593de8d4cb7a9ce973845a19803f2  22853898  1       0.01 HYPE -> 0.01 WHYPE (WHYPE Transfer mint)
+approve         0x7c1a342624faf4bf38c7c47cdf0f9351587d97ba1f16be4112965be0a3793e00  22854001  1       WHYPE Approval 0.01 -> factory
+launch+buy      0xf3bcb73f530b0d8d071ca669a562111ae6f81b978be54344bb9842c3b3e7db3a  22854083  1       factory.createToken, initial buy 144,690.16 COINK for 0.01 WHYPE (12 logs)
+wrap (buy)      0x805b815d5da782b27de2fda33b9ea2b50b470027b96dd9120bb94e9cab08c564  22855568  1       0.01 HYPE -> 0.01 WHYPE
+approve         0xca07e42859119feaaafb4050f7965d8ee4bd2d1692dd03ce837c925ca30d5521  22855644  1       WHYPE Approval 0.01 -> router
+buy             0x394bb53e09020bbe3ebc65f71ccccea27d3660ea33ad23e93c5e604f3a8ea592  22855678  1       router.buy 144,651.09 COINK for 0.01 WHYPE
+sell 100%       0xb50e2b9daecbdb9a1b176f3cc858ea234285bcda8e37b11624ed27ad2b207609  22857278  1       router.sell 289,341.26 COINK -> 0.0194 WHYPE
+claim           0xf560c84999cfe84a12884364dc55b937e0a6ed5f95e0094308c1375bfa15bd31  22858115  1       FeeVault -> owner 0.0009456 WHYPE (creatorOwed now 0)
+
+Checks after: COINK.balanceOf(owner) = 0 (the sell was 100% = 144,690.16 + 144,651.09; no dust left),
+FeeVault.creatorOwed(COINK) = 0. Indexer (hyperindex-elysium) has the same 3 trades, tradeCount 3, price $0.0000040.
+Explorer: https://elysium.kinetiq.xyz/explorer/tx/<hash>

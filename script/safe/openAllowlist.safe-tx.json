@@ -1,4 +1,8 @@
 {
+  "status": "EXECUTED",
+  "executedTx": "0xefa2615494660d8e8073fed96579e1509def42021cf413475ec9e7816f134a33",
+  "executedAt": "2026-12-11 16:28:04 UTC (23:28:04 WIB), block 135661600",
+  "executedNote": "launchAllowlistEnabled() == false verified on-chain; Safe nonce 1 -> 2; ExecutionSuccess emitted",
   "types": {
     "EIP712Domain": [
       {

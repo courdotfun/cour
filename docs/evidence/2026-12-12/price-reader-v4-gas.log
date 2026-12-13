@@ -1,0 +1,18 @@
+No files changed, compilation skipped
+
+Ran 11 tests for test/elysium/PriceReaderV4.t.sol:PriceReaderV4Test
+[PASS] testFuzz_clamp_and_twap_bounds(uint256) (runs: 1000, μ: 12668261, ~: 12666810)
+[PASS] test_flash_pump_is_refused() (gas: 10051776)
+[PASS] test_frozen_reverts() (gas: 4636389)
+[PASS] test_not_ready_before_window() (gas: 1767247)
+[PASS] test_only_keepers_record_unless_open() (gas: 183283)
+[PASS] test_prices_after_window() (gas: 4931314)
+[PASS] test_refLiquidityUsd_both_routes() (gas: 4741307)
+[PASS] test_stale_reverts() (gas: 4612327)
+[PASS] test_sustained_walk_is_bounded() (gas: 5269651)
+[PASS] test_too_soon() (gas: 152146)
+[PASS] test_unpriced_quote_gives_zero_depth() (gas: 753337)
+Suite result: ok. 11 passed; 0 failed; 0 skipped; finished in 6.45s (6.51s CPU time)
+
+
+Ran 1 test suite in 6.73s (6.45s CPU time): 11 tests passed, 0 failed, 0 skipped (11 total tests)

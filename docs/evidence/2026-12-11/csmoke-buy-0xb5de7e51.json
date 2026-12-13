@@ -1,0 +1,200 @@
+{
+ "hash": "0xb5de7e51591c6493d4a31e198fc4a7f483cdf14b17ebbcbfa659d66c1ffb78da",
+ "status": "success",
+ "block": "135675080",
+ "timestamp": "2026-12-11T16:50:54.000Z",
+ "from": "0x4e284abb6881c5a62753088bb0e11cb9c447ee0e",
+ "to": "0xdb9b1e94b5b69df7e401ddbede43491141047db3",
+ "value": "0",
+ "gasUsed": "648823",
+ "call": {
+  "raw": "0xcef6d209"
+ },
+ "logs": [
+  {
+   "address": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+   "event": "Transfer",
+   "args": {
+    "from": "0x0000000000000000000000000000000000000000",
+    "to": "0x835Afd54F9BA20b18b6807B44886123E85A586f9",
+    "value": "100000000000000"
+   }
+  },
+  {
+   "address": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+   "event": "Approval",
+   "args": {
+    "owner": "0x835Afd54F9BA20b18b6807B44886123E85A586f9",
+    "spender": "0xCaf681a66D020601342297493863E78C959E5cb2",
+    "value": "100000000000000"
+   }
+  },
+  {
+   "address": "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
+   "event": "Transfer",
+   "args": {
+    "from": "0x52e65B17fB6E5BA00Ed806f37Afcd2DaA50271Ca",
+    "to": "0xCaf681a66D020601342297493863E78C959E5cb2",
+    "value": "143226"
+   }
+  },
+  {
+   "address": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+   "event": "Approval",
+   "args": {
+    "owner": "0x835Afd54F9BA20b18b6807B44886123E85A586f9",
+    "spender": "0xCaf681a66D020601342297493863E78C959E5cb2",
+    "value": "0"
+   }
+  },
+  {
+   "address": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+   "event": "Transfer",
+   "args": {
+    "from": "0x835Afd54F9BA20b18b6807B44886123E85A586f9",
+    "to": "0x52e65B17fB6E5BA00Ed806f37Afcd2DaA50271Ca",
+    "value": "100000000000000"
+   }
+  },
+  {
+   "address": "0x52e65b17fb6e5ba00ed806f37afcd2daa50271ca",
+   "event": "Swap",
+   "args": {
+    "sender": "0xCaf681a66D020601342297493863E78C959E5cb2",
+    "recipient": "0xCaf681a66D020601342297493863E78C959E5cb2",
+    "amount0": "100000000000000",
+    "amount1": "-143226",
+    "sqrtPriceX96": "2998558578067857338935013",
+    "liquidity": "192889335314735233",
+    "tick": -203650
+   }
+  },
+  {
+   "address": "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec",
+   "event": "Transfer",
+   "args": {
+    "from": "0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3",
+    "to": "0x835Afd54F9BA20b18b6807B44886123E85A586f9",
+    "value": "1134069945005449"
+   }
+  },
+  {
+   "address": "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec",
+   "topic0": "0x37e7f0db430edc9dd31bc66f25f8449353aa0818f503b906747dd8f286cd3802"
+  },
+  {
+   "address": "0x5fc5360d0400a0fd4f2af552add042d716f1d168",
+   "event": "Transfer",
+   "args": {
+    "from": "0xCaf681a66D020601342297493863E78C959E5cb2",
+    "to": "0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3",
+    "value": "143226"
+   }
+  },
+  {
+   "address": "0xd4eb21209c4d6093f80b5b84f5c45cc093ea14a3",
+   "event": "Swap",
+   "args": {
+    "sender": "0xCaf681a66D020601342297493863E78C959E5cb2",
+    "recipient": "0x835Afd54F9BA20b18b6807B44886123E85A586f9",
+    "amount0": "143226",
+    "amount1": "-1134069945005449",
+    "sqrtPriceX96": "7051763698534829434068313233569013",
+    "liquidity": "288409286424385657",
+    "tick": 227940
+   }
+  },
+  {
+   "address": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+   "event": "Approval",
+   "args": {
+    "owner": "0x835Afd54F9BA20b18b6807B44886123E85A586f9",
+    "spender": "0xCaf681a66D020601342297493863E78C959E5cb2",
+    "value": "0"
+   }
+  },
+  {
+   "address": "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec",
+   "event": "Approval",
+   "args": {
+    "owner": "0x835Afd54F9BA20b18b6807B44886123E85A586f9",
+    "spender": "0x3cA2A107610Ce3186d63D466b12ee4f94b59DF3B",
+    "value": "1134069945005449"
+   }
+  },
+  {
+   "address": "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec",
+   "event": "Transfer",
+   "args": {
+    "from": "0x835Afd54F9BA20b18b6807B44886123E85A586f9",
+    "to": "0x3cA2A107610Ce3186d63D466b12ee4f94b59DF3B",
+    "value": "1134069945005449"
+   }
+  },
+  {
+   "address": "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec",
+   "topic0": "0x37e7f0db430edc9dd31bc66f25f8449353aa0818f503b906747dd8f286cd3802"
+  },
+  {
+   "address": "0x9662f473d5810aa832ed4282bcb0b0f3348fa7bc",
+   "event": "Transfer",
+   "args": {
+    "from": "0x3cA2A107610Ce3186d63D466b12ee4f94b59DF3B",
+    "to": "0x4e284Abb6881C5a62753088bB0e11cb9c447EE0E",
+    "value": "54158348761611266088288"
+   }
+  },
+  {
+   "address": "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec",
+   "event": "Transfer",
+   "args": {
+    "from": "0x3cA2A107610Ce3186d63D466b12ee4f94b59DF3B",
+    "to": "0x69263a34BebDeF24Db3384bfdf9c52794B3a0C76",
+    "value": "56703497250273"
+   }
+  },
+  {
+   "address": "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec",
+   "topic0": "0x37e7f0db430edc9dd31bc66f25f8449353aa0818f503b906747dd8f286cd3802"
+  },
+  {
+   "address": "0x69263a34bebdef24db3384bfdf9c52794b3a0c76",
+   "event": "FeeTaken",
+   "args": {
+    "token": "0x9662F473D5810aa832ed4282bCB0b0F3348fA7bC",
+    "payer": "0x3cA2A107610Ce3186d63D466b12ee4f94b59DF3B",
+    "stockFee": "56703497250273",
+    "toCreatorSide": "45362797800219",
+    "toPlatform": "11340699450054"
+   }
+  },
+  {
+   "address": "0x3ca2a107610ce3186d63d466b12ee4f94b59df3b",
+   "event": "CurveTrade",
+   "args": {
+    "token": "0x9662F473D5810aa832ed4282bCB0b0F3348fA7bC",
+    "trader": "0x4e284Abb6881C5a62753088bB0e11cb9c447EE0E",
+    "isBuy": true,
+    "stockAmount": "1134069945005449",
+    "tokenAmount": "54158348761611266088288",
+    "fee": "56703497250273",
+    "tax": "0",
+    "vS": "21313818098560887971",
+    "vT": "1071374413079809817305340283"
+   }
+  },
+  {
+   "address": "0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec",
+   "event": "Approval",
+   "args": {
+    "owner": "0x835Afd54F9BA20b18b6807B44886123E85A586f9",
+    "spender": "0x3cA2A107610Ce3186d63D466b12ee4f94b59DF3B",
+    "value": "0"
+   }
+  },
+  {
+   "address": "0xdb9b1e94b5b69df7e401ddbede43491141047db3",
+   "topic0": "0x40dadaa36c6c2e3d7317e24757451ffb2d603d875f0ad5e92c5dd156573b1873"
+  }
+ ]
+}

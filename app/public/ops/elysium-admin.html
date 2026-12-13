@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>COUR · Elysium · owner admin</title>
+<!-- Standalone (no CDN, no backend). Open with file:// in a browser with MetaMask (owner account).
+     Every action shows its calldata, is simulated with eth_call FROM your address first, and is only
+     sent when you click Send. Addresses + pairs are filled in by script/elysium/gen-admin.mjs. -->
+<style>
+body{margin:0;background:#060907;color:#eef2ee;font:15px/1.55 system-ui,-apple-system,sans-serif}
+main{max-width:860px;margin:0 auto;padding:26px 16px}h1{font-size:21px;margin:0 0 4px}h2{font-size:16px;margin:26px 0 8px}
+small,.m{color:#8b968e}code{font:12px ui-monospace,monospace;word-break:break-all}
+.card{background:#0e1310;border:1px solid rgba(184,220,190,.12);border-radius:13px;padding:12px 14px;margin:10px 0}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+button{background:#c3f53c;color:#060907;border:0;border-radius:9px;padding:8px 12px;font-weight:700;cursor:pointer}
+button.g{background:transparent;color:#c3f53c;border:1px solid #c3f53c}button[disabled]{opacity:.35;cursor:default}
+.ok{color:#4ade80}.bad{color:#f87171}a{color:#c3f53c}details{margin-top:6px}
+</style></head><body><main>
+<h1>COUR on Elysium — owner actions</h1>
+<p class="m">Connect the <b>owner</b> MetaMask account. Each button: <b>Simulate</b> (eth_call from you, no gas) → <b>Send</b>. Nothing is sent without your click.</p>
+<div class="card"><div class="row"><div>Wallet <code id="me">not connected</code><br><small id="st"></small></div><button id="cn">Connect MetaMask</button></div></div>
+<h2>Pairs — activate (Factory.setStock) · freeze price (PriceReaderV4.setFrozen)</h2><div id="pairs"></div>
+<h2>Other</h2><div id="other"></div>
+<p id="msg" class="m"></p>
+<script src="/ops/elysium-admin.js"></script></main></body></html>

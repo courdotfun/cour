@@ -81,6 +81,7 @@ light theme, skins, webview fixes) is copied verbatim.
 |---|---|---|
 | `stockFill` stats/about | `Backing: 1:1 share` | row removed |
 | `stockFill` description | "…is a tokenized debt security… tracks the price of the stock 1:1…" | "…is a stock token on <network>. It is not a share: price exposure only, no ownership or voting rights, and it may not be available in every country." |
+| risk popup (`gate()`) | 1 checkbox | 3 attestations (not US person for stock tokens, not sanctioned region, legal age + own laws) — decision K5, key `cour-risk-ok-v2` |
 | risk / legal / stock notes | "debt securities", "issued by licensed partners", "track the real share price", "tokenized asset… no broker" | neutral disclaimer "Stock tokens are not shares…" |
 
 ## Features without a backend → shown exactly, with empty state / "soon" (no fake numbers)
@@ -88,15 +89,16 @@ light theme, skins, webview fixes) is copied verbatim.
 Limit orders, perps/leverage, LP add/remove + range chart, earn on idle shares, Oink collection
 unlocks, news (unless a feed is configured).
 
-## Per-page status
+## Per-page status (reference = design/cour-v9.html since 2026-12-11; docs/V9_CHANGES.md)
 
-| Page | Copied | Data bridged | Parity (375/390/768/1024/1440/1920) | Phone check |
+| Page | Copied (v9) | Data bridged | Verified | Phone check |
 |---|---|---|---|---|
-| Home | — | — | — | — |
-| Token | — | — | — | — |
-| Stock | — | — | — | — |
-| Create | — | — | — | — |
-| Earn/Pools | — | — | — | — |
-| Profile | — | — | — | — |
-| Collection | — | — | — | — |
-| Wallet modal | — | — | — | — |
+| Home | ✅ | ✅ tokens, stocks, top users, live toasts; news = empty state (no feed key yet) | console 0 errors | pending (owner) |
+| Token | ✅ | ✅ stats, candles, trades/holders; **realtime** trades 2.1–3.6 s block→screen | E2E buy/sell PASS | pending |
+| Stock | ✅ | ✅ price/24h/snapshot candles; v3 buy/sell | E2E PASS | pending |
+| Create | ✅ | ✅ IPFS → ETH→pair initial buy → createToken | **E2E launch PASS** (fork) | pending |
+| Footer + /docs | new (v9 style) | contracts/deployment | 200 / 404 checked | pending |
+| Earn/Pools | ✅ (v9 markup) | ❌ still v9's simulated LP — next | — | — |
+| Profile | ✅ | partial (balances, holdings) — next | — | — |
+| Collection | ✅ | packs: no demo inventory, Buy = Soon; skins Soon | — | — |
+| Wallet modal | ✅ | balances real; send/swap "next update" | — | — |
