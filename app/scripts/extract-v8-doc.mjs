@@ -97,8 +97,26 @@ const SEAMS = [
   // every pair asset gets its own logo (bridge.logoMap; "@KEY" = reuse a v9 company logo)
   // v9 chart, realtime timeframes (bridge builds every candle from real trades / v4 swaps)
   ["chart-tfs", `var tfs=['5M','1H','6H','1D','ALL'];`, `var tfs=window.__V8BRIDGE__.chartTfs();`],
-  ["chart-tf-on", `(fr==='1H'?' on':'')`, `(fr==='1M'?' on':'')`],
-  ["chart-tf-default", `    tkSetTf('1H');`, `    tkSetTf('1M');`],
+  ["chart-tf-on", `(fr==='1H'?' on':'')`, `(fr==='5M'?' on':'')`],
+  ["chart-tf-default", `    tkSetTf('1H');`, `    tkSetTf('5M');`], // 5M: a fresh token shows real candles, not one flat line
+  // Home card sparkline: ONE colour = the 24 h change (green up / red down), like the fill (was per-segment)
+  // chart: no MA / Vol / RSI and no drawing tools (owner 14 Dec) — toolbars hidden, indicators off;
+  // the markup stays because v9's tool code still reads those buttons
+  ["chart-no-inds", `_tkInd={ma:true,rsi:false,vol:true}`, `_tkInd={ma:false,rsi:false,vol:false}`],
+  ["chart-no-tools-css", `  .tk-draws button:hover{color:var(--text)}`, `  .tk-draws button:hover{color:var(--text)}
+  .tk-draws,.tk-inds{display:none!important}`],
+  // ZOOM OUT: wheel / pinch up to 600 slots, also past the number of candles (a young token: its few
+  // candles stay right-aligned with room on the left, like TradingView); v9 stopped at min(260, candles)
+  ["chart-zoom-wheel", `var nc=Math.max(20,Math.min(260,Math.min(_tkCandles.length,_tkVc+d)));`, `var nc=Math.max(20,Math.min(600,_tkVc+d));`],
+  ["chart-zoom-pinch", `var nc=Math.max(20,Math.min(260,Math.min(_tkCandles.length,Math.round(_tkPinch.vc*(_tkPinch.d/d)))));`, `var nc=Math.max(20,Math.min(600,Math.round(_tkPinch.vc*(_tkPinch.d/d))));`],
+  ["chart-right-align", `var vsF=Math.max(0,Math.min(full.length-vc,_tkVs));var vsInt=Math.floor(vsF);`, `var vsF=full.length<vc?full.length-vc:Math.max(0,Math.min(full.length-vc,_tkVs));var vsInt=Math.max(0,Math.floor(vsF));`],
+  ["chart-cross-align", `var gI=Math.round(_tkVs+(x/scale-4-IW/2)/IW);`, `var _vs=_tkCandles.length<_tkVc?_tkCandles.length-_tkVc:_tkVs;var gI=Math.round(_vs+(x/scale-4-IW/2)/IW);`],
+  ["chart-cross-align2", `var cx=(4+(gI-_tkVs)*IW+IW/2)*scale;`, `var cx=(4+(gI-_vs)*IW+IW/2)*scale;`],
+  // a fresh token opens with ≥ 30 slots (not 2 giant candles)
+  ["chart-min-slots", `_tkVc=Math.min(54,_tkCandles.length);_tkVs=_tkCandles.length-_tkVc;`, `_tkVc=Math.min(54,Math.max(30,_tkCandles.length));_tkVs=Math.max(0,_tkCandles.length-_tkVc);`],
+  // view switch: fade from 60 % (v9 faded from 0 → a black blink on every page change, "like a refresh")
+  ["view-fade-soft", `@keyframes fade{from{opacity:0;transform:translateY(6px)}`, `@keyframes fade{from{opacity:.6;transform:translateY(3px)}`],
+  ["spark-24h-colour", 'stroke="${v>=data[i-1]?"#4ade80":"#f87171"}"', 'stroke="${col}"'],
   // the open candle eases to the REAL price (no random wiggle on top)
   ["chart-ease-real", `k.c=k.c+(k.tgt-k.c)*0.35+(Math.random()-0.5)*span*0.3;`, `k.c=Math.abs(k.tgt-k.c)<span*0.002?k.tgt:k.c+(k.tgt-k.c)*0.35; void span;`],
   // per-second hand-off from the bridge: keep the view pinned right, animate the open candle
@@ -109,7 +127,7 @@ const SEAMS = [
     if(ol&&nl&&ol.t===nl.t&&_tkMode==='candle'){ var oc=(ol.tgt!==undefined?ol.c:ol.c); if(oc!==nl.c){ nl.tgt=nl.c; nl.th=nl.h; nl.tl=nl.l; nl.c=oc; nl.h=Math.max(nl.o,oc,Math.min(nl.h,Math.max(ol.h,oc))); nl.l=Math.min(nl.o,oc,Math.max(nl.l,Math.min(ol.l,oc))); } }
     var grew=old.length&&arr.length>old.length, newBar=ol&&nl&&ol.t!==nl.t;
     _tkCandles=arr; _tkPts=arr.map(function(k){return k.tgt!==undefined?k.tgt:k.c;});
-    if(_tkVc<2||_tkVc>arr.length||(old.length<=_tkVc+0.01&&arr.length>old.length)) _tkVc=Math.min(54,arr.length); // the whole series was on screen: let it grow to v9's 54
+    if(_tkVc<2) _tkVc=Math.min(54,Math.max(30,arr.length)); else if(old.length<=_tkVc+0.01&&arr.length>old.length) _tkVc=Math.max(_tkVc,Math.min(54,arr.length)); // whole series on screen: let it grow to v9's 54, never undo a zoom-out
     if(atR) _tkVs=Math.max(0,arr.length-_tkVc); else if(newBar&&!grew) _tkVs=Math.max(0,_tkVs-1);
     _tkAth=0; for(var i=0;i<arr.length;i++){ if(arr[i].h>_tkAth)_tkAth=arr[i].h; }
     _tkYlock=null; tkComputeCache(); renderChart(null);
@@ -528,6 +546,12 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     `<b>Stock tokens are not shares.</b> Price exposure only: no ownership, dividends or voting rights.`],
   ["risk-debt-securities", `They are tokenized debt securities issued by a third party. You get price exposure only: no ownership, no voting rights. Redemption and availability depend on the issuer.`,
     `You get price exposure only: no ownership, dividends or voting rights. Availability depends on the issuer and your country.`],
+  // stock ticker: a symbol that arrives after load (stocks refresh every 30 s) has no EX.hist yet → build it
+  // on first use instead of throwing "reading 'length'" every second
+  ["ex-hist-lazy-mark", `function mark(s){ var h=EX.hist[s]; return`, `function mark(s){ var h=EX.hist[s]||(EX.hist[s]=window.__V8BRIDGE__.stockHist(s)); return`],
+  ["ex-hist-lazy-chg", `if(c!=null) return c; var h=EX.hist[s];`, `if(c!=null) return c; var h=EX.hist[s]||(EX.hist[s]=window.__V8BRIDGE__.stockHist(s));`],
+  ["ex-hist-lazy-spark", `function stockSpark(s){ var h=EX.hist[s], pts`, `function stockSpark(s){ var h=EX.hist[s]||(EX.hist[s]=window.__V8BRIDGE__.stockHist(s)), pts`],
+  ["ex-hist-lazy-tick", `EX_SYMS.forEach(function(s){ var h=EX.hist[s], p=`, `EX_SYMS.forEach(function(s){ var h=EX.hist[s]||(EX.hist[s]=window.__V8BRIDGE__.stockHist(s)), p=`],
 ];
 
 const applied = [];
