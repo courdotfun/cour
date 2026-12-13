@@ -1,5 +1,12 @@
 # STATUS COUR — Snapshot Program (Bahasa Indonesia)
 
+> **2026-12-13 — cour.fun LIVE DI ELYSIUM (99901) ✅** — promote 15:27 UTC (22:27 WIB). Produksi:
+> `cour-50o540c7d` (master `67c6189`). Rollback: `cour-ndw9ntdix` (Robinhood lama). Robinhood tidak tampil
+> di frontend (`NEXT_PUBLIC_ENABLE_ROBINHOOD` tidak di-set). Link preview X/Telegram/Discord aktif (kartu token
+> dinamis). Detail + smoke: `docs/GO_LIVE.md`. Terbuka: tes buy/sell HP owner; indexer lag 8–58 dtk (batch);
+> fallback realtime RPC (live trades/harga/holders) + tampilan optimistik setelah tx; whitelist wallet
+> (`docs/DOMAIN_WHITELIST.md`); $COUR Senin 14 Des 20:00 WIB → set `OFFICIAL_COUR_ADDRESS` + redeploy.
+
 > **2026-12-11 — LAUNCH TERBUKA UNTUK SEMUA ✅:** Safe mengeksekusi `setLaunchAllowlistEnabled(false)`
 > — tx `0xefa2615494660d8e8073fed96579e1509def42021cf413475ec9e7816f134a33` (2026-12-11 16:28:04 UTC (23:28:04 WIB), block 135661600). `launchAllowlistEnabled()==false`, nonce Safe 1→2. Log: `docs/LAUNCH_DAY.md`.
 

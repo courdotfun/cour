@@ -6,6 +6,17 @@
 (function () {
   var D = window.__V8DATA__ || { tokens: [], stocks: [], topUsers: [], nativeUsd: null };
 
+  // Requests cancelled because the page is being left (navigation / reload / tab close) or aborted on
+  // purpose are not errors: WebKit rejects them as "… due to access control checks" / "Load failed".
+  // While leaving, or for an AbortError, swallow the rejection so it never reaches the console.
+  // Real failures (server errors, bad JSON, revert messages) are untouched.
+  var LEAVING = false;
+  ["pagehide", "beforeunload"].forEach(function (ev) { window.addEventListener(ev, function () { LEAVING = true; }); });
+  window.addEventListener("pageshow", function (e) { if (e.persisted) LEAVING = false; }); // back/forward cache restore
+  function cancelled(e) { return LEAVING || (!!e && e.name === "AbortError"); }
+  window.addEventListener("unhandledrejection", function (e) { if (cancelled(e.reason)) e.preventDefault(); });
+  window.__courCancelled = cancelled;
+
   // stock maps are created ONCE and mutated in place, so v8's STOCK_PX / STOCK_CHG / STOCK_NAME
   // (which hold these same objects) see every refresh.
   var PX = {}, CHG = {}, NAMES = {}, HIST = {}, SYMS = [];
@@ -298,7 +309,43 @@
   // TOKEN PAGE — real detail / candles / trades / holders for v8's openToken, tkSetTf, tkTab
   // =====================================================================
   var DET = {}, DET_AT = {}, CND = {}, LOADING = {};
-  if (D.token && D.token.address) { DET[D.token.address] = D.token; DET_AT[D.token.address] = Date.now(); }
+  // Indexer + realtime merge. PEND[a] = trades seen on-chain (RPC logs / own receipts) that the indexer
+  // does not have yet, newest first; they stay on screen (row, price, holder changes) until the indexer
+  // returns the same txHash:logIndex. BASE[a] = the indexer's own holder list/count, before overlay.
+  var PEND = {}, SEEN = {}, BASE = {};
+  function tkey(x) { return String(x.tx).toLowerCase() + ":" + (x.li == null ? "" : x.li); }
+  function markSeen(a, list) { var S = SEEN[a] || (SEEN[a] = {}); (list || []).forEach(function (x) { S[tkey(x)] = 1; }); return S; }
+  function mergeIndexer(a, j) {
+    BASE[a] = { holders_: (j.holders_ || []).slice(), holders: j.holders };
+    var have = {}; (j.trades || []).forEach(function (x) { have[tkey(x)] = 1; });
+    var cut = Date.now() / 1000 - 900; // never keep a pending trade longer than 15 min
+    var pend = (PEND[a] || []).filter(function (x) { return !have[tkey(x)] && (x.ts || 0) >= cut; });
+    PEND[a] = pend;
+    markSeen(a, j.trades);
+    if (pend.length) {
+      j.trades = pend.concat(j.trades || []).slice(0, 30);
+      if (pend[0].priceUsd) j.priceUsd = pend[0].priceUsd;
+    }
+    applyHolders(a, j);
+    return j;
+  }
+  /** indexer holders + the holder changes of still-pending trades (oldest → newest) */
+  function applyHolders(a, d) {
+    var base = BASE[a]; if (!base || !d) return;
+    var list = base.holders_.map(function (h) { return { address: h.address, amount: h.amount, pct: h.pct }; }), count = base.holders;
+    (PEND[a] || []).slice().reverse().forEach(function (x) {
+      if (!x.hold) return;
+      x.hold.forEach(function (h) {
+        var i = -1; list.forEach(function (y, k) { if (y.address === h.addr) i = k; });
+        if (i >= 0) list.splice(i, 1);
+        if (h.after > 0) list.push({ address: h.addr, amount: h.after, pct: (h.after / 1e9) * 100 });
+        if (count != null) count = Math.max(0, count + h.delta);
+      });
+    });
+    list.sort(function (x, y) { return y.amount - x.amount; });
+    d.holders_ = list.slice(0, 12); d.holders = count;
+  }
+  if (D.token && D.token.address) { DET[D.token.address] = D.token; DET_AT[D.token.address] = Date.now(); BASE[D.token.address] = { holders_: (D.token.holders_ || []).slice(), holders: D.token.holders }; markSeen(D.token.address, D.token.trades); }
   function addrOf(t) { return String((t && t.address) || "").toLowerCase(); }
   function fmtK(n) { n = +n || 0; return n >= 1e9 ? (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? (n / 1e3).toFixed(2) + "K" : n.toFixed(2); }
   function ago(ts) { var s = Math.max(0, Math.floor(Date.now() / 1000 - ts)); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : Math.floor(s / 86400) + "d"; }
@@ -307,7 +354,7 @@
     var a = addrOf(t); if (!a || LOADING[a]) return; LOADING[a] = 1;
     fetch("/api/v8/token?address=" + a, { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       LOADING[a] = 0; if (!j) return;
-      var prev = DET[a]; DET[a] = j; DET_AT[a] = Date.now();
+      var prev = DET[a]; DET[a] = mergeIndexer(a, j); DET_AT[a] = Date.now();
       if (j.priceUsd) t.lastPriceUsd = j.priceUsd;
       var hk = function (x) { return JSON.stringify((x && x.holders_) || []) + "|" + (x && x.holders); };
       var changed = !prev || (j.trades[0] && (!prev.trades[0] || prev.trades[0].tx !== j.trades[0].tx)) || hk(prev) !== hk(j);
@@ -562,78 +609,145 @@
     if (!arr.length) { arr.push({ o: p, c: p, h: p, l: p, v: 0 }, { o: p, c: p, h: p, l: p, v: usd }); return; }
     var k = arr[arr.length - 1]; k.c = p; k.h = Math.max(k.h, p); k.l = Math.min(k.l, p); k.v = (k.v || 0) + usd;
   }
+  function poolManagerOf() { var pm = null; Object.keys(D.nets || {}).forEach(function (k) { if (D.nets[k].chainId === CHAIN) pm = D.nets[k].poolManager; }); return pm; }
+  /** the log filter for a token's trades: its curve's CurveTrade, or its v4 pool's Swap once graduated */
+  function tradeFilter(a, d) {
+    var pm = poolManagerOf();
+    return d.graduated ? (d.poolId && pm ? { address: pm, topics: [T_SWAP, d.poolId] } : null) : { address: d.curve, topics: [T_CURVE, topicOf(a)] };
+  }
+  function fmtMcap(v) { return !isFinite(v) || v <= 0 ? "0" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? Math.round(v / 1e3) + "K" : v.toFixed(0); }
+  function setStat(label, text) {
+    document.querySelectorAll("#tkStats .tk-stat").forEach(function (el) {
+      var l = el.querySelector(".tk-stat-l"), v = el.querySelector(".tk-stat-v");
+      if (l && v && l.textContent === label) v.textContent = text;
+    });
+  }
+  /** realtime holder changes: each new trader's balance before its first new trade and now (archive
+   *  eth_call), so the count moves only when someone becomes / stops being a holder */
+  async function rtHolders(t, a, d, fresh) {
+    var by = {};
+    fresh.forEach(function (x) { if (x.source !== "curve" || !/^0x[0-9a-f]{40}$/.test(x.trader)) return; var o = by[x.trader]; if (!o || x.block < o.first.block) by[x.trader] = { first: x, last: (o && o.last.block > x.block) ? o.last : x }; else if (x.block > o.last.block) o.last = x; });
+    var who = Object.keys(by); if (!who.length) return;
+    await Promise.all(who.map(function (w) {
+      return Promise.all([balanceOfAt(a, w, hex(by[w].first.block - 1)), balanceOfAt(a, w, "latest")]).then(function (r) {
+        var before = Number(r[0]) / 1e18, after = Number(r[1]) / 1e18;
+        var h = { addr: w, after: after, delta: before === 0 && after > 0 ? 1 : before > 0 && after === 0 ? -1 : 0 };
+        var x = by[w].last; (x.hold || (x.hold = [])).push(h);
+      }).catch(function () { /* no holder change shown; the indexer reconcile fixes it */ });
+    }));
+    applyHolders(a, d);
+    if (!onTok(t)) return;
+    setStat("Holders", d.holders == null ? "—" : Number(d.holders).toLocaleString());
+    if ((window._tkTradeTab || "trades") === "holders" && window.tkTab) window.tkTab("holders", null);
+  }
+  function balanceOfAt(token, who, tag) { return rpc("eth_call", [{ to: token, data: "0x70a08231" + who.slice(2).padStart(64, "0") }, tag]).then(function (h) { return BigInt(h || "0x0"); }); }
+  /** show trade logs of the open token (from polling or from the user's own receipt): dedupe by
+   *  txHash:logIndex, row flash, price, market cap, chart, holders; keep them until the indexer has them */
+  async function ingest(t, a, d, logs, why) {
+    var S = markSeen(a, d.trades);
+    var fresh = logs.map(function (l) { return decodeLog(l, d); }).filter(function (x) { return !S[tkey(x)]; });
+    fresh.forEach(function (x) { S[tkey(x)] = 1; }); // synchronously, so a poll and a receipt never both draw it
+    if (!fresh.length) return;
+    fresh.sort(function (x, y) { return y.block - x.block || y.li - x.li; }); // newest first
+    // block timestamps (latency + row age)
+    var blocks = {}; fresh.forEach(function (x) { blocks[x.block] = 1; });
+    await Promise.all(Object.keys(blocks).map(function (b) {
+      return rpc("eth_getBlockByNumber", [hex(+b), false]).then(function (blk) { blocks[b] = parseInt(blk.timestamp, 16); }).catch(function () { blocks[b] = Math.floor(Date.now() / 1000); });
+    }));
+    fresh.forEach(function (x) { x.ts = blocks[x.block]; });
+    PEND[a] = fresh.concat(PEND[a] || []).sort(function (x, y) { return y.block - x.block || y.li - x.li; });
+    d.trades = fresh.concat(d.trades).sort(function (x, y) { return (y.block || 0) - (x.block || 0) || (y.ts || 0) - (x.ts || 0) || (y.li || 0) - (x.li || 0); }).slice(0, 30);
+    addPts(a, fresh.map(function (x) { return { id: x.tx + ":" + x.li, t: x.ts, p: x.priceUsd, v: x.priceUsd ? x.amount * x.priceUsd : 0 }; }));
+    var last = d.trades[0], prevPx = B.tokenPx(t), newest = fresh[0] === last;
+    if (newest && last.priceUsd) { d.priceUsd = last.priceUsd; t.lastPriceUsd = last.priceUsd; t._mc = last.priceUsd * 1e9; t.mc = fmtMcap(t._mc); }
+    if (!onTok(t) || RT.a !== a && why === "poll") return;
+    // trades list: v9's own new-row flash (flash-buy / flash-sell), max 14 rows
+    var list = document.getElementById("tkTradeList");
+    if (list && (window._tkTradeTab || "trades") === "trades") {
+      var empty = list.querySelector(".pf-empty"); if (empty) list.innerHTML = "";
+      fresh.slice().reverse().forEach(function (x) {
+        var w = document.createElement("div"); w.innerHTML = tradeRow(x, t); var el = w.firstChild;
+        el.classList.add(x.side === "buy" ? "flash-buy" : "flash-sell"); list.insertBefore(el, list.firstChild);
+      });
+      while (list.children.length > 14) list.removeChild(list.lastChild);
+    }
+    // chart + price: real price moves the last candle; v9's feedback tiers on #tkChart
+    if (newest && last.priceUsd) {
+      var usd = fresh.reduce(function (s, x) { return s + (x.priceUsd ? x.amount * x.priceUsd : 0); }, 0);
+      var C2 = CND[a] || {}; Object.keys(C2).forEach(function (k) { bumpCandles(C2[k], last.priceUsd, usd); });
+      var ath = 0; (window._tkCandles || []).forEach(function (k) { if (k.h > ath) ath = k.h; });
+      if (window._tkCandles) {
+        bumpCandles(window._tkCandles, last.priceUsd, usd);
+        // first real candles on an empty chart: v9's window (_tkVc/_tkVs) was sized for 0
+        var L = window._tkCandles.length;
+        if (window._tkVc < 2) { window._tkVc = Math.min(54, L); window._tkVs = L - window._tkVc; }
+        else if (window._tkVs + window._tkVc >= L - 1) window._tkVs = Math.max(0, L - window._tkVc); // stay pinned right
+      }
+      var up = last.priceUsd >= prevPx, pct = prevPx ? (last.priceUsd / prevPx - 1) * 100 : 0;
+      try { if (window.tkComputeCache) window.tkComputeCache(); if (window.renderChart) window.renderChart(up ? "up" : "down"); } catch (x) {}
+      var pr = document.getElementById("tkPrice");
+      if (pr && window.tkFmtP) pr.textContent = "$" + window.tkFmtP(last.priceUsd);
+      setStat("Market cap", "$" + t.mc);
+      if (ath > 0 && last.priceUsd > ath && window.courOnAth) window.courOnAth(t.tick); // real new all-time high
+      else {
+        var ch = document.getElementById("tkChart");
+        if (ch) { ch.classList.remove("tk-shake", "tk-nudge", "tk-drop", "tk-dropbig", "tk-athshake"); void ch.offsetWidth; ch.classList.add(pct <= -1.6 ? "tk-dropbig" : pct < 0 ? "tk-drop" : pct >= 1.2 ? "tk-drop" : "tk-nudge"); }
+        if (pr) { pr.style.transition = "color .12s"; pr.style.color = up ? "#c3f53c" : "#f87171"; setTimeout(function () { pr.style.color = ""; }, 420); }
+      }
+    }
+    var shown = Date.now();
+    fresh.forEach(function (x) { var ms = shown - x.ts * 1000; LAT.push({ tx: x.tx, block: x.block, ms: ms, via: why }); try { console.info("[cour] trade on screen " + ms + " ms after its block via " + why + " (" + x.tx.slice(0, 10) + ")"); } catch (e) {} });
+    while (LAT.length > 200) LAT.shift();
+    rtHolders(t, a, d, fresh);
+    // HyperIndex reconcile: exact holders + %, 24h volume, candles (indexer usually 5-60 s behind);
+    // pending trades stay merged in until it has them
+    [3000, 9000, 20000, 45000].forEach(function (ms) { setTimeout(function () { DET_AT[a] = 0; reconcile(t); }, ms); });
+    if (window.__V8BRIDGE__.refreshBalances) window.__V8BRIDGE__.refreshBalances();
+  }
   async function rtPoll() {
     var t = window._tkTok; if (!t || t.stock || !onTok(t) || document.hidden || RT.busy) return;
     var a = addrOf(t), d = DET[a]; if (!d || !d.curve) return;
     RT.busy = true;
     try {
       var head = Number(BigInt(await rpc("eth_blockNumber", [])));
-      if (RT.a !== a) { RT.a = a; RT.from = head + 1; return; } // start at "now"; history comes from the indexer
+      // first poll for this token: look back over the indexer's lag window (~700 blocks ≈ 75 s), so
+      // trades the indexer has not reached yet show at once (already-indexed ones are deduped)
+      if (RT.a !== a) { RT.a = a; RT.from = head - 700; }
       if (head < RT.from) return;
-      var from = Math.max(RT.from, head - 400), pm = null;
-      Object.keys(D.nets || {}).forEach(function (k) { if (D.nets[k].chainId === CHAIN) pm = D.nets[k].poolManager; });
-      var f = d.graduated ? (d.poolId && pm ? { address: pm, topics: [T_SWAP, d.poolId] } : null) : { address: d.curve, topics: [T_CURVE, topicOf(a)] };
+      var from = Math.max(RT.from, head - 2000), f = tradeFilter(a, d);
       if (!f) return;
       var logs = await rpc("eth_getLogs", [{ address: f.address, topics: f.topics, fromBlock: hex(from), toBlock: hex(head) }]);
       RT.from = head + 1;
       if (!logs || !logs.length || RT.a !== a) return;
-      var have = {}; d.trades.forEach(function (x) { have[x.tx] = 1; });
-      var fresh = logs.map(function (l) { return decodeLog(l, d); }).filter(function (x) { return !have[x.tx]; });
-      if (!fresh.length) return;
-      fresh.sort(function (x, y) { return y.block - x.block || y.li - x.li; }); // newest first
-      // block timestamps (latency + row age)
-      var blocks = {}; fresh.forEach(function (x) { blocks[x.block] = 1; });
-      await Promise.all(Object.keys(blocks).map(function (b) {
-        return rpc("eth_getBlockByNumber", [hex(+b), false]).then(function (blk) { blocks[b] = parseInt(blk.timestamp, 16); }).catch(function () { blocks[b] = Math.floor(Date.now() / 1000); });
-      }));
-      fresh.forEach(function (x) { x.ts = blocks[x.block]; });
-      d.trades = fresh.concat(d.trades).slice(0, 30);
-      addPts(a, fresh.map(function (x) { return { id: x.tx + ":" + x.li, t: x.ts, p: x.priceUsd, v: x.priceUsd ? x.amount * x.priceUsd : 0 }; }));
-      var last = fresh[0], prevPx = B.tokenPx(t);
-      if (last.priceUsd) { d.priceUsd = last.priceUsd; t.lastPriceUsd = last.priceUsd; }
-      // trades list: v9's own new-row flash (flash-buy / flash-sell), max 14 rows
-      var list = document.getElementById("tkTradeList");
-      if (list && (window._tkTradeTab || "trades") === "trades") {
-        var empty = list.querySelector(".pf-empty"); if (empty) list.innerHTML = "";
-        fresh.slice().reverse().forEach(function (x) {
-          var w = document.createElement("div"); w.innerHTML = tradeRow(x, t); var el = w.firstChild;
-          el.classList.add(x.side === "buy" ? "flash-buy" : "flash-sell"); list.insertBefore(el, list.firstChild);
-        });
-        while (list.children.length > 14) list.removeChild(list.lastChild);
-      }
-      // chart + price: real price moves the last candle; v9's feedback tiers on #tkChart
-      if (last.priceUsd) {
-        var usd = fresh.reduce(function (s, x) { return s + (x.priceUsd ? x.amount * x.priceUsd : 0); }, 0);
-        var C2 = CND[a] || {}; Object.keys(C2).forEach(function (k) { bumpCandles(C2[k], last.priceUsd, usd); });
-        var ath = 0; (window._tkCandles || []).forEach(function (k) { if (k.h > ath) ath = k.h; });
-        if (window._tkCandles) {
-          bumpCandles(window._tkCandles, last.priceUsd, usd);
-          // first real candles on an empty chart: v9's window (_tkVc/_tkVs) was sized for 0
-          var L = window._tkCandles.length;
-          if (window._tkVc < 2) { window._tkVc = Math.min(54, L); window._tkVs = L - window._tkVc; }
-          else if (window._tkVs + window._tkVc >= L - 1) window._tkVs = Math.max(0, L - window._tkVc); // stay pinned right
-        }
-        var up = last.priceUsd >= prevPx, pct = prevPx ? (last.priceUsd / prevPx - 1) * 100 : 0;
-        try { if (window.tkComputeCache) window.tkComputeCache(); if (window.renderChart) window.renderChart(up ? "up" : "down"); } catch (x) {}
-        var pr = document.getElementById("tkPrice");
-        if (pr && window.tkFmtP) pr.textContent = "$" + window.tkFmtP(last.priceUsd);
-        if (ath > 0 && last.priceUsd > ath && window.courOnAth) window.courOnAth(t.tick); // real new all-time high
-        else {
-          var ch = document.getElementById("tkChart");
-          if (ch) { ch.classList.remove("tk-shake", "tk-nudge", "tk-drop", "tk-dropbig", "tk-athshake"); void ch.offsetWidth; ch.classList.add(pct <= -1.6 ? "tk-dropbig" : pct < 0 ? "tk-drop" : pct >= 1.2 ? "tk-drop" : "tk-nudge"); }
-          if (pr) { pr.style.transition = "color .12s"; pr.style.color = up ? "#c3f53c" : "#f87171"; setTimeout(function () { pr.style.color = ""; }, 420); }
-        }
-      }
-      var shown = Date.now();
-      fresh.forEach(function (x) { var ms = shown - x.ts * 1000; LAT.push({ tx: x.tx, block: x.block, ms: ms }); try { console.info("[cour] trade on screen " + ms + " ms after its block (" + x.tx.slice(0, 10) + ")"); } catch (e) {} });
-      while (LAT.length > 200) LAT.shift();
-      // HyperIndex reconcile: holders + %, 24h volume, exact candles (indexer usually 5-20 s behind)
-      [3000, 9000, 20000].forEach(function (ms) { setTimeout(function () { DET_AT[a] = 0; reconcile(t); }, ms); });
-      if (window.__V8BRIDGE__.refreshBalances) window.__V8BRIDGE__.refreshBalances();
+      await ingest(t, a, d, logs, "poll");
     } catch (e) { /* rpc hiccup: next tick retries from the same block */ }
     finally { RT.busy = false; }
   }
   setInterval(rtPoll, 2500);
+  // OPTIMISTIC — the user's own buy / sell / launch: read its receipt as soon as it is mined and draw
+  // the trade from those logs (no wait for the next poll or the indexer); the poll dedupes it later.
+  function receiptOf(hash, tries) {
+    return rpc("eth_getTransactionReceipt", [hash]).then(function (r) {
+      if (r && r.logs) return r;
+      if (tries <= 0) return null;
+      return new Promise(function (res) { setTimeout(res, 700); }).then(function () { return receiptOf(hash, tries - 1); });
+    });
+  }
+  var RCPT = [];
+  B.onReceiptLogs = function (f) { RCPT.push(f); };
+  window.addEventListener("cour:tx-done", function (e) {
+    var dt = (e && e.detail) || {};
+    if (!/^0x[0-9a-fA-F]{64}$/.test(dt.hash || "") || (dt.chainId && dt.chainId !== CHAIN)) return;
+    receiptOf(dt.hash, 20).then(function (r) {
+      if (!r || r.status === "0x0") return;
+      RCPT.forEach(function (f) { try { f(r.logs); } catch (x) {} });
+      var t = window._tkTok; if (!t || t.stock) return;
+      var a = addrOf(t), d = DET[a]; if (!d || !d.curve) return;
+      var f = tradeFilter(a, d); if (!f) return;
+      var mine = r.logs.filter(function (l) { return String(l.address).toLowerCase() === String(f.address).toLowerCase() && l.topics[0] === f.topics[0] && String(l.topics[1]).toLowerCase() === String(f.topics[1]).toLowerCase(); });
+      if (mine.length) ingest(t, a, d, mine, "receipt");
+    }).catch(function () {});
+  });
 
   // =====================================================================
   // TRADES — v8's order modal "Confirm" → COURRouter (curve / v4 pool), via the app's tested
@@ -982,7 +1096,9 @@
   B.chainId = function () { return CHAIN; };
   function rpcOn(chain, method, params) {
     return fetch("/api/rpc?chain=" + chain, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params }) })
-      .then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error.message); return j.result; });
+      .then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error.message); return j.result; },
+        // a cancelled request settles never (callers neither see a fake result nor log an error)
+        function (e) { if (cancelled(e)) return new Promise(function () {}); throw e; });
   }
   function balanceOf(token, who, tag) { return rpc("eth_call", [{ to: token, data: "0x70a08231" + who.slice(2).toLowerCase().padStart(64, "0") }, tag || "latest"]).then(function (h) { return BigInt(h); }); }
   function dataUrlToFile(u, name) {
@@ -1179,11 +1295,20 @@
       if (document.hidden || busy) return; busy = true;
       try {
         var head = Number(BigInt(await rpc("eth_blockNumber", [])));
-        if (!from) { from = head - 40; }
+        // first poll: cover the indexer's lag window (~700 blocks ≈ 75 s); indexed trades are deduped
+        if (!from) { from = head - 700; }
         if (head < from) return;
         var logs = await rpc("eth_getLogs", [{ topics: [T_CURVE], fromBlock: hex(Math.max(from, head - 2000)), toBlock: hex(head) }]);
         from = head + 1;
+        await handle(logs);
+      } catch (e) { /* next tick retries */ } finally { busy = false; }
+    }
+    // the user's own trade: drawn from its receipt the moment it is mined (bridge OPTIMISTIC)
+    if (B.onReceiptLogs) B.onReceiptLogs(function (logs) { handle(logs.filter(function (l) { return l.topics && l.topics[0] === T_CURVE; })).catch(function () {}); });
+    async function handle(logs) {
         if (!logs || !logs.length) return;
+        logs = logs.filter(function (l) { return !seenTx[l.transactionHash + ":" + parseInt(l.logIndex, 16)]; });
+        if (!logs.length) return;
         var blocks = {}; logs.forEach(function (l) { blocks[l.blockNumber] = 1; });
         await Promise.all(Object.keys(blocks).map(function (b) { return rpc("eth_getBlockByNumber", [b, false]).then(function (blk) { blocks[b] = parseInt(blk.timestamp, 16); }).catch(function () { blocks[b] = Math.floor(Date.now() / 1000); }); }));
         for (var i = 0; i < logs.length; i++) {
@@ -1200,7 +1325,6 @@
           row({ tx: l.transactionHash, li: parseInt(l.logIndex, 16), token: tok, trader: "0x" + String(l.topics[2] || "").slice(26), buy: buy, amount: Number(word(l.data, 2)) / 1e18, usd: usd, ts: blocks[l.blockNumber] }, true);
         }
         moving();
-      } catch (e) { /* next tick retries */ } finally { busy = false; }
     }
     setInterval(poll, 2500); setInterval(function () { ago(); moving(); }, 5000); poll();
   };

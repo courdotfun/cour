@@ -1,0 +1,17 @@
+PASS desktop defaultChainId 99901, Robinhood hidden — {"def":99901,"rh":false}
+FAIL desktop live trades panel — {"label":"Live trades","rows":0}
+PASS desktop connect + SIWE session on 99901 — {"chains":[99901]}
+PASS desktop auto switch requested to 0x1863d — ["0x1863d"]
+PASS desktop token page price + mcap — {"usd":["$0.0","$0.0","$0.0"],"mcap":"Market cap $4.00K"}
+PASS desktop token page trades + holders — {"trades":true,"holders":"Holders 0"}
+FAIL desktop token page chart rendered — {"canvases":0}
+PASS desktop no console errors — []
+PASS mobile defaultChainId 99901, Robinhood hidden — {"def":99901,"rh":false}
+FAIL mobile live trades panel — {"label":"Live trades","rows":0}
+PASS mobile connect + SIWE session on 99901 — {"chains":[99901]}
+PASS mobile auto switch requested to 0x1863d — ["0x1863d"]
+PASS mobile token page price + mcap — {"usd":["$0.0","$0.0","$0.0"],"mcap":"Market cap $4.00K"}
+PASS mobile token page trades + holders — {"trades":true,"holders":"Holders 0"}
+FAIL mobile token page chart rendered — {"canvases":0}
+FAIL mobile no console errors — ["/cour.fun/api/rpc?chain=99901 due to access control checks."]
+RESULT: 5 FAIL
