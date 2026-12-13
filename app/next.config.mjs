@@ -5,6 +5,11 @@ const nextConfig = {
   images: {
     formats: ["image/avif", "image/webp"],
   },
+  // token link-preview card reads its font + Oink from disk (app/token/[address]/opengraph-image.tsx)
+  outputFileTracingIncludes: {
+    "/token/[address]/opengraph-image": ["./assets/og/**"],
+    "/token/**": ["./assets/og/**"],
+  },
   // The chain/data libs are plain TS; nothing to transpile from node_modules.
   async redirects() {
     // Legacy hash routes (#/token/..) are handled client-side (lib/hash-redirect),

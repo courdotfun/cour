@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { headers } from "next/headers";
 import "@/styles/globals.css";
+import { OG_ALT, OG_DESC, OG_TITLE, SITE, TWITTER_SITE } from "@/lib/seo/og";
 import { Header } from "@/components/shell/Header";
 import { ThemeScript } from "@/components/shell/ThemeScript";
 import { StageFit } from "@/components/shell/StageFit";
@@ -13,12 +14,14 @@ import { HashRedirect } from "@/components/shell/HashRedirect";
 import { WalletModal } from "@/components/wallet/WalletModal";
 import { ScanModal } from "@/components/wallet/ScanModal";
 
+// Link previews (lib/seo/og.ts). v8 pages get the same tags from app/v8doc/route.ts.
+const OG_IMG = { url: "/og/cour-og.png?v=2", width: 1200, height: 630, alt: OG_ALT, type: "image/png" };
 export const metadata: Metadata = {
-  title: "COUR — launch stock-backed tokens",
-  description:
-    "COUR is a token launchpad on Robinhood Chain. Launch, trade and graduate stock-backed tokens.",
-  metadataBase: new URL("https://cour.fun"),
-  openGraph: { title: "COUR", url: "https://cour.fun", type: "website" },
+  title: "COUR — Launch tokens paired with stocks & crypto on Elysium",
+  description: OG_DESC,
+  metadataBase: new URL(SITE),
+  openGraph: { title: OG_TITLE, description: OG_DESC, url: SITE, siteName: "COUR", type: "website", images: [OG_IMG] },
+  twitter: { card: "summary_large_image", site: TWITTER_SITE, title: OG_TITLE, description: OG_DESC, images: [OG_IMG] },
 };
 
 export const viewport: Viewport = {

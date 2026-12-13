@@ -369,13 +369,34 @@ const SEAMS = [
   // fake "live" trade rows every 2.3 s → none (real new trades re-render the list via the bridge poll)
   ["tok-fake-live-trades", `var list=document.getElementById('tkTradeList');if(!list)return;var buy=Math.random()>0.45;`,
     `var list=document.getElementById('tkTradeList');if(!list||window.__V8BRIDGE__)return;var buy=Math.random()>0.45;`],
+  // dead v9 demo widgets (their #pvList / #llList hosts are not in the page, so they never ran):
+  // removed so no demo names or random numbers ship in the bundle (go-live 13 Dec)
+  ["mock-pair-volume", /\n  \/\/ ---------- pair volume by quote asset \(mock; swap for indexer\) ----------\n  \(function\(\)\{[\s\S]*?\n  \}\)\(\);\n/, `\n`],
+  ["mock-live-launches", /\n  \/\/ ---------- live launches feed \(mock; swap for factory events\) ----------\n  \(function\(\)\{[\s\S]*?\n  \}\)\(\);\n/, `\n`],
   // favicon (v8 had none → browsers request /favicon.ico → 404)
   // wallet connect popups (Bitget, MetaMask…) read these: name + a real PNG icon (#12)
   ["favicon", `<title>COUR Launchpad</title>`, `<title>COUR — Launch tokens paired with stocks &amp; crypto on Elysium</title>
 <meta name="application-name" content="COUR">
 <meta name="apple-mobile-web-app-title" content="COUR">
-<meta name="description" content="Launch and trade tokens paired with stock tokens, on-chain.">
-<meta property="og:site_name" content="COUR"><meta property="og:title" content="COUR"><meta property="og:image" content="/icon-512.png">
+<!--OG-->
+<meta name="description" content="Launch tokens paired with stocks &amp; crypto. Bonding curve → Uniswap v4, LP burned at graduation.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="COUR">
+<meta property="og:url" content="https://cour.fun/">
+<meta property="og:title" content="COUR — Token launchpad on Elysium">
+<meta property="og:description" content="Launch tokens paired with stocks &amp; crypto. Bonding curve → Uniswap v4, LP burned at graduation.">
+<meta property="og:image" content="https://cour.fun/og/cour-og.png?v=2">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="COUR — launch tokens paired with stocks &amp; crypto on Elysium">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@courdotfun">
+<meta name="twitter:title" content="COUR — Token launchpad on Elysium">
+<meta name="twitter:description" content="Launch tokens paired with stocks &amp; crypto. Bonding curve → Uniswap v4, LP burned at graduation.">
+<meta name="twitter:image" content="https://cour.fun/og/cour-og.png?v=2">
+<meta name="twitter:image:alt" content="COUR — launch tokens paired with stocks &amp; crypto on Elysium">
+<!--/OG-->
 <meta name="theme-color" content="#060907">
 <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
 <link rel="icon" href="/cour-mark.svg" type="image/svg+xml">

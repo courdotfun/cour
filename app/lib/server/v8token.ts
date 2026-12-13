@@ -15,6 +15,8 @@ export async function v8TokenDetail(address: string) {
   return (
     {
       address,
+      name: clean(d.ui.name, 32),
+      tick: clean(d.ui.tick, 16).toUpperCase(),
       chainId: d.ui.chainId,
       priceUsd: d.ui.lastPriceUsd,
       holders: d.holderCount,
