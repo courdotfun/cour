@@ -1,0 +1,61 @@
+PASS desktop Home loads — 200 / view=home
+PASS desktop Home no console errors — []
+PASS desktop Home no Robinhood visible — []
+PASS desktop Home no demo data — []
+PASS desktop Home no broken images — []
+PASS desktop Home title — COUR — Launch tokens paired with stocks & crypto on Elysium
+desktop defaultChainId(js) = null
+PASS desktop Home shows the 17 pairs — 17/17
+PASS desktop Stock EQNVDA loads — 200 /stock/EQNVDA view=token
+PASS desktop Stock EQNVDA no console errors — []
+PASS desktop Stock EQNVDA no Robinhood visible — []
+PASS desktop Stock EQNVDA no demo data — []
+PASS desktop Stock EQNVDA no broken images — []
+FAIL desktop Stock EQNVDA has price + mcap — {"usd":["$127.63","$128.91","$128.27","$127.63"],"mcap":false}
+PASS desktop Stock KNTQ loads — 200 /stock/KNTQ view=token
+PASS desktop Stock KNTQ no console errors — []
+PASS desktop Stock KNTQ no Robinhood visible — []
+PASS desktop Stock KNTQ no demo data — []
+PASS desktop Stock KNTQ no broken images — []
+PASS desktop Docs loads — 200 /docs/overview view=docs
+PASS desktop Docs no console errors — []
+PASS desktop Docs no Robinhood visible — []
+PASS desktop Docs no demo data — []
+PASS desktop Docs no broken images — []
+PASS desktop Roadmap loads — 200 /roadmap view=roadmap
+PASS desktop Roadmap no console errors — []
+FAIL desktop Roadmap no Robinhood visible — []
+PASS desktop Roadmap no demo data — []
+PASS desktop Roadmap no broken images — []
+PASS desktop logos after reload — {"imgs":38,"broken":[]}
+PASS mobile Home loads — 200 / view=home
+PASS mobile Home no console errors — []
+PASS mobile Home no Robinhood visible — []
+PASS mobile Home no demo data — []
+PASS mobile Home no broken images — []
+PASS mobile Home title — COUR — Launch tokens paired with stocks & crypto on Elysium
+mobile defaultChainId(js) = null
+PASS mobile Home shows the 17 pairs — 17/17
+PASS mobile Stock EQNVDA loads — 200 /stock/EQNVDA view=token
+PASS mobile Stock EQNVDA no console errors — []
+PASS mobile Stock EQNVDA no Robinhood visible — []
+PASS mobile Stock EQNVDA no demo data — []
+PASS mobile Stock EQNVDA no broken images — []
+FAIL mobile Stock EQNVDA has price + mcap — {"usd":["$127.63","$128.91","$128.27","$127.63"],"mcap":false}
+PASS mobile Stock KNTQ loads — 200 /stock/KNTQ view=token
+FAIL mobile Stock KNTQ no console errors — ["pageerror: /cour.fun/api/rpc?chain=99901 due to access control checks."]
+PASS mobile Stock KNTQ no Robinhood visible — []
+PASS mobile Stock KNTQ no demo data — []
+PASS mobile Stock KNTQ no broken images — []
+PASS mobile Docs loads — 200 /docs/overview view=docs
+FAIL mobile Docs no console errors — ["pageerror: /cour.fun/api/rpc?chain=99901 due to access control checks."]
+PASS mobile Docs no Robinhood visible — []
+PASS mobile Docs no demo data — []
+PASS mobile Docs no broken images — []
+PASS mobile Roadmap loads — 200 /roadmap view=roadmap
+FAIL mobile Roadmap no console errors — ["pageerror: /cour.fun/api/rpc?chain=99901 due to access control checks."]
+FAIL mobile Roadmap no Robinhood visible — []
+PASS mobile Roadmap no demo data — []
+PASS mobile Roadmap no broken images — []
+PASS mobile logos after reload — {"imgs":41,"broken":[]}
+RESULT: 7 FAIL

@@ -1,4 +1,34 @@
-# GO LIVE — Dari Deploy Tertutup ke Publik (COUR, Robinhood Chain 4663)
+# GO LIVE — cour.fun di Elysium (99901) ✅ LIVE 13 Des 2026
+
+| | |
+|---|---|
+| Promote ke cour.fun + www | **13 Des 2026 15:27 UTC (22:27 WIB)** — deployment `cour-dqu5j8kwo` (master `3ce0e1a`) |
+| Produksi sekarang | `cour-50o540c7d-cour1.vercel.app` (`dpl_Gwj3nULK4f7Znayrc226Yym6eis8`, master `67c6189`: + link preview OG, widget demo dihapus) |
+| **Rollback** | `npx vercel promote cour-ndw9ntdix-cour1.vercel.app --scope cour1` (app Robinhood lama, master `05d6ea1`). Rollback ringan (Elysium tanpa OG): `cour-dqu5j8kwo-cour1.vercel.app` |
+| Env produksi | `INDEXER_URL` → hyperindex-elysium, `RPC_URL_99901` (Alchemy), `PINATA_GATEWAY`; `NEXT_PUBLIC_ENABLE_ROBINHOOD` **tidak di-set** (= mati). Region function sfo1 |
+| Kontrak | set `elysium-v1` (tidak diubah): Factory 0x6F0B…ee10, Router 0x6C32…07F6, PriceReaderV4 0xB95A…D006, FeeVault 0x4f07…BB7D; owner 0xBfD4…c488 |
+
+## Preflight (13 Des)
+- v8-port bersih & ter-push; typecheck + lint lolos; build Vercel lolos. Merge ke master: konflik hanya `docs/HANDOFF.md` (dua sisi dipertahankan).
+- Alchemy Elysium sehat (chainId 99901, ~300 ms). Indexer maju per batch ±50 dtk → selisih 79–474 blok (8–58 dtk). Syarat "< 50 blok" **tidak** terpenuhi; owner memutuskan lanjut dengan batas 120 dtk.
+- Git auto-deploy cour-app nonaktif (merge tidak otomatis promote). Alur: `vercel deploy --prod --skip-domain` → cek → `vercel promote`.
+
+## Smoke test produksi (bukti: `docs/evidence/2026-12-13/`)
+Script: `app/test/e2e-wallet/golive-smoke.mjs` (Home/stock/Docs/Roadmap, desktop Chrome + WebKit iPhone) dan `golive-connect.mjs` (kunci acak tanpa dana, tanpa transaksi).
+- ✅ Judul baru, defaultChainId 99901, switcher Robinhood tersembunyi; 17/17 pair tampil dengan harga; logo tetap setelah reload; tanpa error console (desktop).
+- ✅ Connect + SIWE → sesi 99901; wallet mulai di chain 1 → app meminta switch ke 0x1863d.
+- ✅ Halaman token (GICOR): harga, market cap $4.0K, recent trades nyata, chart (DOM/SVG). Holders 0 = benar (creator sudah jual semua; saldo on-chain 0).
+- ✅ Live trades: 6 trade nyata (35–37 jam lalu). Top users 24h kosong = benar (tidak ada trade 24 jam).
+- ✅ Bundle: string demo v9 ("Chad Nvidia", …) dihapus (seam extractor `mock-pair-volume`, `mock-live-launches`).
+- ⚠️ Non-kritis: Roadmap memuat teks "Robinhood Chain" (daftar chain rencana, bukan tautan); halaman stock tidak punya label market cap (desain v9); WebKit melaporkan fetch `/api/rpc` yang dibatalkan saat pindah halaman. Beberapa FAIL di log smoke berasal dari selector script (live trades/chart) — sudah dicek manual: data nyata tampil.
+- ⏳ Buy/sell nyata di cour.fun: belum. Perlu tes HP owner (Bitget) + tx hash.
+
+## Link preview (13 Des)
+Semua halaman v8: tag og/twitter dirender server (`lib/seo/og.ts` via `app/v8doc/route.ts`), gambar `https://cour.fun/og/cour-og.png?v=2`. Halaman token: title `$TICK — paired with PAIR on COUR` + kartu dinamis `/token/<addr>/opengraph-image` (cache 60 dtk, fallback cour-og.png). Diuji dengan UA Twitterbot/TelegramBot/Discordbot: 16 tag di HTML, gambar 200 image/png (219–314 KB).
+
+---
+
+# (Arsip) GO LIVE — Robinhood Chain 4663
 
 > Kondisi SEKARANG: kontrak live di mainnet, **allowlist launch AKTIF** (hanya deployer yang bisa launch),
 > **owner = Safe 2-of-3 `0xDca6…7fA2`** (handover opsi (a) SELESAI 2026-11-16 — tx
