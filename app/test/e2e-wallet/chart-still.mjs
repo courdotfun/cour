@@ -29,23 +29,27 @@ const ui = await p.evaluate(() => ({
   inds: [...document.querySelectorAll("#tkChart svg text")].map((e) => e.textContent).filter((x) => /^(MA|RSI|Vol)/i.test(x)),
 }));
 ok("chart: no MA / Vol / RSI and no drawing toolbar", ui.toolbars === 0 && ui.inds.length === 0, ui);
-// zoom out with the wheel (desktop): more candles fit on screen
-const vc0 = await p.evaluate(() => window._tkVc);
-const box = await p.locator("#tkChartWrap").boundingBox();
+// TradingView Lightweight Charts drives the chart, with attribution
+const lw = await p.evaluate(() => ({ on: !!document.querySelector("#token.lwc-on #tkLwc canvas"), oldSvgHidden: getComputedStyle(document.getElementById("tkChartWrap")).display === "none", logo: !!document.querySelector('#tkLwc a[href*="tradingview.com"]'), credit: (document.querySelector(".tk-lwc-credit") || {}).textContent || "" }));
+ok("chart = TradingView Lightweight Charts (old SVG chart hidden), TradingView logo + credit line", lw.on && lw.oldSvgHidden && lw.logo && /TradingView/.test(lw.credit), lw);
+// zoom out with the wheel (desktop): the visible range gets wider and stays (live updates don't undo it)
+const box = await p.locator("#tkLwc").boundingBox();
+const v0 = await p.evaluate(() => window.courLwc.view());
 await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-
-for (let i = 0; i < 5; i++) { await p.mouse.wheel(0, 120); await p.waitForTimeout(120); }
-await p.waitForTimeout(400);
-await p.waitForTimeout(2500); // the per-second live update must NOT undo it
-const vc1 = await p.evaluate(() => window._tkVc), n1 = await p.evaluate(() => (window._tkCandles || []).length);
-ok("chart: wheel zooms OUT (more slots) and it sticks through live updates, also past the candle count", vc1 > vc0, { slotsBefore: vc0, after: vc1, candles: n1 });
+for (let i = 0; i < 6; i++) { await p.mouse.wheel(0, 240); await p.waitForTimeout(120); }
+await p.waitForTimeout(2600);
+const v1 = await p.evaluate(() => window.courLwc.view());
+ok("chart: wheel zooms OUT (wider range) and it sticks through live updates", v1.to - v1.from > (v0.to - v0.from) * 1.3, { before: v0, after: v1 });
+// theme switch re-colours the chart but keeps the zoom
+const th = await p.evaluate(async () => { const a = window.courLwc.view(); window.toggleTheme && window.toggleTheme(); await new Promise((r) => setTimeout(r, 600)); const b = window.courLwc.view(); window.toggleTheme && window.toggleTheme(); await new Promise((r) => setTimeout(r, 300)); return { a, b, light: document.body.classList.contains("theme-light") }; });
+ok("chart: theme switch keeps the zoom", Math.abs((th.b.to - th.b.from) - (th.a.to - th.a.from)) < 0.5, th);
 const tf = await p.evaluate(() => window._tkTf);
 ok("token page opens on 5M", tf === "5M", tf);
-const snap = () => p.evaluate(() => { const a = window._tkCandles || []; const l = a[a.length - 1] || {}; return { n: a.length, lastT: l.t, flat: a.filter((k) => k.o === k.c && k.h === k.l).length }; });
+const snap = () => p.evaluate(() => { const a = window._tkCandles || []; const l = a[a.length - 1] || {}; const v = window.courLwc && window.courLwc.view(); return { n: a.length, lastT: l.t, bars: v && v.bars, tf: v && v.tf }; });
 for (const T of ["1S", "1M", "5M"]) {
   await p.evaluate((T) => window.tkSetTf && window.tkSetTf(T), T); await p.waitForTimeout(1500);
   const a = await snap(); await p.waitForTimeout(6000); const z = await snap();
-  ok(`${T}: no trade → chart still (no candle added in 6 s)`, a.n === z.n && a.lastT === z.lastT, { before: a, after: z });
+  ok(`${T}: no trade → chart still (no candle added in 6 s)`, a.n === z.n && a.lastT === z.lastT && a.bars === z.bars && z.tf === T, { before: a, after: z });
 }
 ok("no page errors", errs.length === 0, errs.slice(0, 3));
 await b.close();

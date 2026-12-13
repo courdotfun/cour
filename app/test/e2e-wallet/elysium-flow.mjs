@@ -107,7 +107,7 @@ async function order({ side, pay, amount }) {
     const per = {};
     for (const tf of tfs) {
       await page.click(`#tkTfs .tk-tf[data-tf="${tf}"]`); await page.waitForTimeout(1300);
-      per[tf] = await page.evaluate(() => { const c = window._tkCandles || []; const steps = []; for (let i = 1; i < c.length; i++) steps.push(c[i].t - c[i - 1].t); return { n: c.length, step: c.length > 1 ? c[c.length - 1].t - c[c.length - 2].t : 0, steps, svg: !!document.querySelector("#tkChart svg rect, #tkChart svg line") }; });
+      per[tf] = await page.evaluate(() => { const c = window._tkCandles || []; const steps = []; for (let i = 1; i < c.length; i++) steps.push(c[i].t - c[i - 1].t); return { n: c.length, step: c.length > 1 ? c[c.length - 1].t - c[c.length - 2].t : 0, steps, svg: !!document.querySelector("#tkLwc canvas, #tkChart svg rect, #tkChart svg line") }; });
       assert(per[tf].n >= 2 && per[tf].svg, label + " " + tf + " has no chart: " + JSON.stringify(per[tf]));
     }
     // candles exist only where there were trades (owner 14 Dec): consecutive candles are a whole number of buckets apart

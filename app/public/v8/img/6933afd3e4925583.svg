@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="rx sleep cs-away" style="--acc:#ffc94a;--sh:rgba(0,0,0,.45);--zz:#eef2ee" width="98" height="98" viewBox="-9 -20 138 138" role="img" aria-label="Oink support asleep"><style>.rx{overflow:visible}
+.rx .skin{fill:#ffb3c9;stroke:#1e1f24;stroke-width:3.2;stroke-linejoin:round}
+.rx .cel{fill:#f27fa4;opacity:.45}
+.rx .inner{fill:#f27fa4}
+.coinf{transform-box:fill-box;transform-origin:50% 50%;animation:gfloat 1.6s ease-in-out infinite}
+.rx .snout{fill:#ff8fb1;stroke:#1e1f24;stroke-width:2.6}
+.rx .hoof{stroke:#1e1f24;stroke-width:2.4;stroke-linecap:round}
+.rx .tailo{fill:none;stroke:#1e1f24;stroke-width:7.5;stroke-linecap:round;stroke-linejoin:round}
+.rx .taili{fill:none;stroke:#ffb3c9;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.rx .earL,.rx .earR{transform-box:fill-box}
+.rx .earL{transform-origin:90% 80%;animation:gear 3s ease-in-out infinite}
+.rx .earR{transform-origin:10% 80%;animation:gear 3s ease-in-out infinite reverse}
+.sleep .earL,.sleep .earR{animation:none}
+@keyframes gear{0%,80%,100%{transform:rotate(0)}87%{transform:rotate(12deg)}94%{transform:rotate(-5deg)}}
+.rx .hi{fill:#ffffff;opacity:.55}
+.rx .belly{fill:#ffe6ee;stroke:#1e1f24;stroke-width:2.6}
+.rx .blush{fill:#ff5f92;opacity:.45}
+.rx .acc{fill:var(--acc);stroke:#1e1f24;stroke-width:3;stroke-linejoin:round}
+.rx .ink{fill:#1e1f24}
+.rx .wt{fill:#fff}
+.rx .gy{fill:#ffc94a;stroke:#1e1f24;stroke-width:3;stroke-linejoin:round}
+.rx .gyd{fill:#e89a1c;stroke:#1e1f24;stroke-width:3}
+.rx .gb{fill:#5aa9ff;stroke:#1e1f24;stroke-width:3;stroke-linejoin:round}
+.rx .gbd{fill:#2f6fd0;stroke:#1e1f24;stroke-width:3}
+.rx .gw{fill:#ffffff;stroke:#1e1f24;stroke-width:3}
+.rx .gr{fill:#ff5f5f;stroke:#1e1f24;stroke-width:3}
+.rx .cup{fill:#2a2f36;stroke:#1e1f24;stroke-width:3}
+.rx .band{fill:none;stroke:#1e1f24;stroke-width:8;stroke-linecap:round}
+.rx .bandi{fill:none;stroke:#ff5f5f;stroke-width:3;stroke-linecap:round}
+.rx .ew{fill:#fff;stroke:#1e1f24;stroke-width:2.6}
+.rx .tooth{fill:#fff;stroke:#1e1f24;stroke-width:2}
+.rx .line{fill:none;stroke:#1e1f24;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.rx .mouth{fill:#ff7a9c;stroke:#1e1f24;stroke-width:2.6;stroke-linejoin:round}
+.rx .tear{fill:#8fd3ff;stroke:#1e1f24;stroke-width:1.5}
+.rx .coin{fill:#ffc94a;stroke:#1e1f24;stroke-width:3}
+.rx .coin2{fill:#e0a020}
+.rx .spark{fill:#ffe27a;stroke:#1e1f24;stroke-width:1.5}
+.rx .heart{fill:#ff6fa5;stroke:#1e1f24;stroke-width:2}
+.rx .zzz{font-family:'Fredoka',sans-serif;font-weight:700;fill:var(--zz)}
+.rx .shadow{fill:var(--sh)}
+.rx .body,.rx .eyes,.rx .tail,.rx .spark,.rx .zzz,.rx .shadow,.rx .arrow,.rx .waver,.rx .tear,.rx .heart{transform-box:fill-box}
+.rx .body{transform-origin:50% 100%}
+.rx .eyes,.rx .spark,.rx .shadow,.rx .heart{transform-origin:50% 50%}
+.rx .tail{transform-origin:0% 80%;animation:gwag 1.4s ease-in-out infinite}
+.rx .waver{transform-origin:20% 90%;animation:gwave .9s ease-in-out infinite}
+.idle .body,.wave .body{animation:gsquish 2.2s ease-in-out infinite}
+.idle .eyes{animation:gblink 4s infinite}
+.sleep .body{animation:gsquish 4s ease-in-out infinite}
+.sleep .tail{animation:none}
+.sleep .zzz{opacity:0;animation:gz 3.6s ease-in infinite}
+.sleep .z2{animation-delay:1.2s}.sleep .z3{animation-delay:2.4s}
+.up .body{animation:ghop .9s cubic-bezier(.3,.7,.4,1) infinite}
+.up .shadow{animation:gshadow .9s cubic-bezier(.3,.7,.4,1) infinite}
+.up .arrow{animation:gfloat 1.2s ease-in-out infinite}
+.down .body{animation:gsad 2.6s ease-in-out infinite;transform-origin:50% 100%}
+.down .tail{animation:none}
+.down .tear{animation:gdrip 2.2s ease-in infinite}
+.down .arrow{animation:gsink 1.6s ease-in-out infinite}
+.reward .body{animation:gsquish 1.4s ease-in-out infinite}
+.reward .spark{animation:gtw 1.6s ease-in-out infinite}
+.reward .s2{animation-delay:.5s}.reward .s3{animation-delay:1s}
+.wave .heart{animation:gpop 1.8s ease-in-out infinite}
+@keyframes gsquish{0%,100%{transform:scale(1,1)}50%{transform:scale(1.04,.96)}}
+@keyframes gblink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes gwag{0%,100%{transform:rotate(0)}50%{transform:rotate(-14deg)}}
+@keyframes gwave{0%,100%{transform:rotate(0)}50%{transform:rotate(-28deg)}}
+@keyframes ghop{0%,100%{transform:translateY(0) scale(1.06,.94)}15%{transform:translateY(0) scale(.96,1.05)}50%{transform:translateY(-12px) scale(1,1)}85%{transform:translateY(0) scale(1.05,.95)}}
+@keyframes gshadow{0%,100%{transform:scale(1)}50%{transform:scale(.7);opacity:.6}}
+@keyframes gsad{0%,100%{transform:rotate(0)}25%{transform:rotate(-3deg)}75%{transform:rotate(3deg)}}
+@keyframes gfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes gsink{0%,100%{transform:translateY(0)}50%{transform:translateY(5px)}}
+@keyframes gz{0%{opacity:0;transform:translate(0,6px) scale(.7)}25%{opacity:1}100%{opacity:0;transform:translate(10px,-20px) scale(1.1)}}
+@keyframes gdrip{0%{transform:translateY(-2px);opacity:0}20%{opacity:1}100%{transform:translateY(12px);opacity:0}}
+@keyframes gtw{0%,100%{transform:scale(.4) rotate(0);opacity:.3}50%{transform:scale(1.1) rotate(45deg);opacity:1}}
+@keyframes gpop{0%,100%{transform:scale(.8) translateY(0);opacity:.7}50%{transform:scale(1.1) translateY(-4px);opacity:1}}
+@media (prefers-reduced-motion:reduce){.rx *{animation:none!important}.sleep .zzz{opacity:1}}
+.cs-listen .csd{animation:csdot 1.2s ease-in-out infinite}
+.cs-listen .d2{animation-delay:.15s}.cs-listen .d3{animation-delay:.3s}
+.cs-think .csq{transform-box:fill-box;transform-origin:20% 100%;animation:gfloat 1.8s ease-in-out infinite}
+.cs-gotit .csbulb{transform-box:fill-box;transform-origin:50% 100%;animation:csbulb 1.4s ease-in-out infinite}
+@keyframes csdot{0%,60%,100%{transform:translateY(0);opacity:.35}30%{transform:translateY(-3px);opacity:1}}
+@keyframes csbulb{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}</style>
+<ellipse class="shadow" cx="60" cy="113" rx="32" ry="5"/>
+<text class="zzz z1" x="86" y="-4" font-size="12">z</text><text class="zzz z2" x="96" y="-14" font-size="15">z</text><text class="zzz z3" x="106" y="-24" font-size="18">Z</text>
+<g class="body">
+<g class="tail"><path class="tailo" d="M98 88 Q108 90 106 84 Q106 77 100 79 Q95 82 101 87 Q107 90 112 82"/><path class="taili" d="M98 88 Q108 90 106 84 Q106 77 100 79 Q95 82 101 87 Q107 90 112 82"/></g>
+<g class="earL"><path class="skin" d="M46 29 C38 12 20 6 8 14 C8 26 24 36 40 39 Z"/><path class="inner" d="M40 28 C33 17 22 13 14 17 C15 25 26 31 37 33 Z"/></g><g class="earR"><path class="skin" d="M74 29 C82 12 100 6 112 14 C112 26 96 36 80 39 Z"/><path class="inner" d="M80 28 C87 17 98 13 106 17 C105 25 94 31 83 33 Z"/></g>
+
+<circle class="skin" cx="60" cy="67" r="42"/>
+<path class="cel" d="M84 33 A41 41 0 0 1 66 107.5 A44 44 0 0 0 84 33 Z"/>
+<ellipse class="hi" cx="36" cy="44" rx="8" ry="4.5" transform="rotate(-40 36 44)"/>
+<g transform="translate(60 30) scale(.8) translate(-60 -30)"><ellipse class="snout" cx="60" cy="64" rx="25" ry="18"/><ellipse class="ink" cx="51" cy="65" rx="4.6" ry="7"/><ellipse class="ink" cx="69" cy="65" rx="4.6" ry="7"/><ellipse class="hi" cx="49" cy="53.5" rx="7" ry="2.4"/>
+<path class="line" d="M23 45 Q31 51 39 45"/><path class="line" d="M81 45 Q89 51 97 45"/>
+<ellipse class="mouth" cx="60" cy="90" rx="3.5" ry="4"/>
+
+</g><clipPath id="cl8"><circle cx="60" cy="67" r="42"/></clipPath><g clip-path="url(#cl8)"><path d="M14 52 Q30 68 40 88 Q60 94 80 88 Q90 68 106 52 L106 116 L14 116 Z" fill="#5b3fd1"/><g transform="translate(0,-10)"><path d="M44 100 L60 120 L76 100 Q60 104 44 100 Z" fill="#f4f6fb" stroke="#1e1f24" stroke-width="2"/><path d="M56.5 101.5 L63.5 101.5 L62 105.5 L58 105.5 Z" fill="#e5484d" stroke="#1e1f24" stroke-width="1.8" stroke-linejoin="round"/><path d="M58 105.5 L62 105.5 L64.5 117 L60 121 L55.5 117 Z" fill="#e5484d" stroke="#1e1f24" stroke-width="1.8" stroke-linejoin="round"/><path d="M40 98 L52 116 M80 98 L68 116" stroke="#9c87ff" stroke-width="2.4"/><rect x="77" y="105" width="12" height="7" rx="1.5" fill="#fff" stroke="#1e1f24" stroke-width="1.6"/><rect x="79" y="107.3" width="8" height="1.4" rx=".7" fill="#e5484d"/><rect x="79" y="109.4" width="5" height="1.2" rx=".6" fill="#9aa3ad"/></g><path class="line" d="M14 52 Q30 68 40 88 Q60 94 80 88 Q90 68 106 52"/><g transform="translate(0,-10)"></g></g><circle cx="60" cy="67" r="42" fill="none" stroke="#1e1f24" stroke-width="3.2"/><path class="band" d="M13 30 Q13 -2 60 -2 Q107 -2 107 30"/><path class="bandi" d="M13 30 Q13 -2 60 -2 Q107 -2 107 30"/><rect class="cup" x="5" y="20" width="16" height="20" rx="6"/><rect class="cup" x="99" y="20" width="16" height="20" rx="6"/><path class="line" d="M12 40 Q13 72 42 83"/><circle class="gr" cx="44" cy="83" r="4"/>
+</g>
+</svg>

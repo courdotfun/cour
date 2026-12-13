@@ -83,7 +83,7 @@ const s0 = await state("0x00");
 console.log("before", JSON.stringify(s0));
 // chart: candles only where there are trades → after our buy the chart gets a candle in the CURRENT 5M bucket
 await page.evaluate(() => window.tkSetTf && window.tkSetTf("5M")); await page.waitForTimeout(1500);
-const chartOf = () => page.evaluate(() => { const a = window._tkCandles || [], l = a[a.length - 1] || {}, cur = Math.floor(Date.now() / 300000) * 300; return { n: a.length, lastT: l.t, cur, lastC: l.c }; });
+const chartOf = () => page.evaluate(() => { const a = window._tkCandles || [], l = a[a.length - 1] || {}, cur = Math.floor(Date.now() / 300000) * 300; const v = window.courLwc && window.courLwc.view(); return { n: a.length, lastT: l.t, cur, lastC: l.c, bars: v ? v.bars : null }; });
 const ch0 = await chartOf();
 
 // ---- BUY 0.01 HYPE: optimistic row from the receipt
@@ -96,7 +96,7 @@ let s1; for (let i = 0; i < 20; i++) { s1 = await state(hBuy); if (s1.mineRows) 
 console.log("after buy", JSON.stringify({ ...s1, shownAfterSuccessMs: Date.now() - tBuy }));
 ok("buy row on screen", s1.mineRows === 1, s1);
 let ch1; for (let i = 0; i < 12; i++) { ch1 = await chartOf(); if (ch1.lastT === ch1.cur) break; await page.waitForTimeout(500); }
-ok("chart: the buy drew a candle in the current 5M bucket (chart only moves on trades)", ch1.lastT === ch1.cur, { before: ch0, after: ch1 });
+ok("chart: the buy drew a candle in the current 5M bucket (chart only moves on trades), also on the TradingView chart", ch1.lastT === ch1.cur && ch1.bars === ch1.n && ch1.bars > ch0.bars, { before: ch0, after: ch1 });
 let s1r; for (let i = 0; i < 20; i++) { s1r = await state(hBuy); if (s1r.rcpt) break; await page.waitForTimeout(250); }
 ok("own tx receipt read right after success (optimistic path)", s1r.rcpt >= 1, { rcpt: s1r.rcpt, drawnVia: s1.via });
 let s1h; for (let i = 0; i < 20; i++) { s1h = await state(hBuy); if (s1h.holders !== s0.holders) break; await page.waitForTimeout(300); }
