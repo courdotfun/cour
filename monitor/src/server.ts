@@ -3,6 +3,7 @@ import { config, deployment } from './config.js';
 import { logger } from './logger.js';
 import { snapshot } from './state.js';
 import { alertStats } from './telegram.js';
+import { lagWatchStatus } from './lagWatch.js';
 
 function json(res: import('node:http').ServerResponse, code: number, body: unknown): void {
   const payload = JSON.stringify(body, null, 2);
@@ -47,6 +48,7 @@ export function startServer(): Server {
         },
         snapshot,
         alerts: alertStats(),
+        elysiumIndexerLag: lagWatchStatus(),
       });
       return;
     }

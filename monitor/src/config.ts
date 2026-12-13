@@ -108,6 +108,12 @@ export const config = {
   stocksApiUrl: env('STOCKS_API_URL') ?? 'https://cour-app-beta.vercel.app/api/stocks',
   snapshotIntervalMs: num('SNAPSHOT_INTERVAL_MS', 60_000),
 
+  // --- Elysium (99901) indexer lag alert (src/lagWatch.ts): > ELY_LAG_ALERT_S for ELY_LAG_SUSTAIN_MS ---
+  elyIndexerReadyUrl: env('ELY_INDEXER_READY_URL') ?? 'https://hyperindex-elysium-production.up.railway.app/ready',
+  elyLagAlertS: num('ELY_LAG_ALERT_S', 120),
+  elyLagSustainMs: num('ELY_LAG_SUSTAIN_MS', 300_000),
+  elyLagCheckMs: num('ELY_LAG_CHECK_MS', 30_000),
+
   // --- alerting ---
   telegramBotToken: env('TELEGRAM_BOT_TOKEN'),
   telegramChatId: env('TELEGRAM_CHAT_ID'),
