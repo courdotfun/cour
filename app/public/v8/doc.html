@@ -11,8 +11,25 @@
 <title>COUR — Launch tokens paired with stocks &amp; crypto on Elysium</title>
 <meta name="application-name" content="COUR">
 <meta name="apple-mobile-web-app-title" content="COUR">
-<meta name="description" content="Launch and trade tokens paired with stock tokens, on-chain.">
-<meta property="og:site_name" content="COUR"><meta property="og:title" content="COUR"><meta property="og:image" content="/icon-512.png">
+<!--OG-->
+<meta name="description" content="Launch tokens paired with stocks &amp; crypto. Bonding curve → Uniswap v4, LP burned at graduation.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="COUR">
+<meta property="og:url" content="https://cour.fun/">
+<meta property="og:title" content="COUR — Token launchpad on Elysium">
+<meta property="og:description" content="Launch tokens paired with stocks &amp; crypto. Bonding curve → Uniswap v4, LP burned at graduation.">
+<meta property="og:image" content="https://cour.fun/og/cour-og.png?v=2">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="COUR — launch tokens paired with stocks &amp; crypto on Elysium">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@courdotfun">
+<meta name="twitter:title" content="COUR — Token launchpad on Elysium">
+<meta name="twitter:description" content="Launch tokens paired with stocks &amp; crypto. Bonding curve → Uniswap v4, LP burned at graduation.">
+<meta name="twitter:image" content="https://cour.fun/og/cour-og.png?v=2">
+<meta name="twitter:image:alt" content="COUR — launch tokens paired with stocks &amp; crypto on Elysium">
+<!--/OG-->
 <meta name="theme-color" content="#060907">
 <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
 <link rel="icon" href="/cour-mark.svg" type="image/svg+xml">
@@ -4735,43 +4752,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
     tick(); setInterval(tick,1000);
   })();
 
-  // ---------- pair volume by quote asset (mock; swap for indexer) ----------
-  (function(){
-    var host=document.getElementById('pvList'), tot=document.getElementById('pvTotal'); if(!host) return;
-    var rows=[{t:"NVDA",v:48.2},{t:"TSLA",v:27.9},{t:"AAPL",v:14.6},{t:"META",v:9.1},{t:"MSFT",v:6.4},{t:"Other",v:11.3}];
-    function draw(){
-      var sum=rows.reduce(function(a,r){return a+r.v},0);
-      tot.innerHTML='$'+sum.toFixed(1)+'M<small>▲ '+(4+Math.random()*3).toFixed(1)+'%</small>';
-      host.innerHTML=rows.map(function(r){var pct=r.v/sum*100;var logo=LOGOS[r.t]?'<span class="mv-logo"><img src="'+LOGOS[r.t]+'" alt=""></span>':'<span class="pv-other">+</span>';
-        return '<div class="pv-row">'+logo+'<span class="mv-tick">'+r.t+'</span><div class="pv-track"><div class="pv-fill" style="width:'+pct.toFixed(1)+'%"></div></div><span class="pv-pct">'+pct.toFixed(0)+'%</span></div>';}).join('');
-    }
-    draw();
-    setInterval(function(){rows.forEach(function(r){r.v=Math.max(1,r.v*(1+(Math.random()-.45)*0.02));});draw();},4000);
-  })();
 
-  // ---------- live launches feed (mock; swap for factory events) ----------
-  (function(){
-    var list=document.getElementById('llList'); if(!list) return;
-    var NAMES=[["Chad Nvidia","CHADN"],["Tesla Frog","TFROG"],["Apple Pie","APIE"],["Meta Monke","MMONK"],["Bull Run","BULL"],["Diamond Hands","DIAMO"],["Earnings Cat","ECAT"],["Stonk Doge","SDOGE"],["Moon Tick","MTICK"],["Gigachad Pair","GIGAP"],["Robin Frog","RFROG"],["Wall St Bets","WSB"]];
-    var PAIRS=["NVDA","TSLA","AAPL","META","MSFT","AMZN","GOOGL","COIN"];
-    var MAX=16, items=[], k=0;
-    function ago(t){var s=Math.floor((Date.now()-t)/1000);return s<5?'now':s<60?s+'s':Math.floor(s/60)+'m';}
-    function make(fresh){
-      var n=NAMES[k%NAMES.length], pair=PAIRS[Math.floor(Math.random()*PAIRS.length)], hue=Math.floor(Math.random()*360); k++;
-      var el=document.createElement('div'); el.className='ll-item'+(fresh?' enter':'');
-      el._t=Date.now()-(fresh?0:Math.floor(Math.random()*240000));
-      el.innerHTML='<div class="ll-ava" style="background:linear-gradient(135deg,hsl('+hue+' 70% 58%),hsl('+((hue+42)%360)+' 72% 46%))">'+n[1][0]+'</div>'
-        +'<div style="min-width:0"><div class="ll-name">'+n[0]+'</div><div class="ll-sub">$'+n[1]+' / '+(LOGOS[pair]?'<img src="'+LOGOS[pair]+'" alt="">':'')+pair+'</div></div>'
-        +'<div class="ll-right"><div class="ll-buy">'+(Math.random()*1.4+0.05).toFixed(2)+' ETH</div><div class="ll-time">'+ago(el._t)+'</div></div>';
-      list.insertBefore(el,list.firstChild); items.unshift(el);
-      while(items.length>MAX){items.pop().remove();}
-      while(items.length>1 && list.clientHeight>0 && list.scrollHeight>list.clientHeight+1){items.pop().remove();}
-    }
-    for(var i=0;i<MAX;i++)make(false);
-    setTimeout(function(){ while(items.length>1 && list.clientHeight>0 && list.scrollHeight>list.clientHeight+1){items.pop().remove();} },700);
-    setInterval(function(){items.forEach(function(el){el.querySelector('.ll-time').textContent=ago(el._t);});},1000);
-    setInterval(function(){make(true);},3500);
-  })();
 
 
   // ---------- horizontal card rows: arrows + drag + wheel ----------

@@ -12,6 +12,7 @@ import { v8TokenDetail } from "@/lib/server/v8token";
 import { DOCS2, DOCS2_BY_SLUG } from "@/lib/docs/v2";
 import { renderMd, mdForAi } from "@/lib/docs/render";
 import { ROADMAP } from "@/config/roadmap";
+import { OG_DEFAULT, SITE, ogBlock, pairLabel, type OgInput } from "@/lib/seo/og";
 
 // Serves design/cour-v8.html (copied verbatim by scripts/extract-v8-doc.mjs → /v8/doc.html)
 // with REAL data injected as window.__V8DATA__ before any v8 script runs. Page paths are
@@ -184,6 +185,24 @@ export async function GET(req: NextRequest) {
   const rm = /^\/roadmap\/?$/.test(path);
   const data = { ...P.data, token, docs, roadmap: ROADMAP, rmBoot: rm || undefined, at: Date.now() };
   const hash = initHash(path, tokens);
+  // link previews: server-rendered og/twitter tags (crawlers do not run JS). Token pages get their
+  // own title + the dynamic card from app/token/[address]/opengraph-image.tsx.
+  let og: OgInput = { ...OG_DEFAULT, url: SITE + (path === "/" ? "/" : path) };
+  let title: string | null = null;
+  if (tm && token) {
+    const listed = tokens.find((x) => x.address.toLowerCase() === token.address);
+    const tick = String(listed?.tick ?? token.tick ?? "TOKEN"), pair = pairLabel(token.pair);
+    title = `$${tick} — paired with ${pair} on COUR`;
+    og = {
+      title,
+      description: `${listed?.name ?? token.name ?? tick} ($${tick}) is paired with ${pair} on COUR. Bonding curve → Uniswap v4, LP burned at graduation.`,
+      url: `${SITE}/token/${token.address}`,
+      image: `${SITE}/token/${token.address}/opengraph-image?v=2`,
+      alt: `$${tick} on COUR — paired with ${pair}`,
+    };
+  }
+  let page = html.replace(/<!--OG-->[\s\S]*?<!--\/OG-->/, () => ogBlock(og));
+  if (title) page = page.replace(/<title>[^<]*<\/title>/, () => `<title>${title!.replace(/[<>&]/g, "")}</title>`);
   // JSON inside <script>: escape "<" so no value can close the tag.
   const inject =
     // /docs: hide Home + the side column from the first paint (no Home flash before the docs view)
@@ -191,7 +210,7 @@ export async function GET(req: NextRequest) {
     `<script>window.__V8DATA__=${JSON.stringify(data).replace(/</g, "\\u003c")};` +
     (hash ? `if(!window.__initHash)window.__initHash=${JSON.stringify(hash)};` : "") +
     `</script>`;
-  return new Response(html.replace("<!--V8DATA-->", inject), {
+  return new Response(page.replace("<!--V8DATA-->", () => inject), {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
   });
 }
