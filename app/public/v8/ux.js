@@ -137,6 +137,14 @@
     if (!x || x.side !== side || x.payKey !== payKey || x.tick !== (tok && tok.tick) || x.value !== el.value) return null;
     return x.raw;
   };
+  /** v9's ordState "tokens sold" while the input still shows the exact share a % button filled
+   *  (extract seam "ord-exact-tq"): the real amount, not a USD/price estimate that drifts with every
+   *  realtime price tick and could flip the button to "Not enough" for a 100% sell */
+  B.exactTokens = function (tok) {
+    var el = $("ordAmt"), x = el && el.__courExact, pay = ($("ordPay") || {}).value;
+    if (!x || x.side !== "sell" || x.tick !== (tok && tok.tick) || x.value !== el.value || x.payKey !== pay || x.raw == null) return null;
+    return Number(fmtUnits(x.raw, x.dec || 18, 12));
+  };
   function pctButtons() { return [].slice.call(document.querySelectorAll("#token .ord-pct button")); }
   function busy(btns, on) { btns.forEach(function (b) { b.disabled = on; b.setAttribute("aria-busy", on ? "true" : "false"); b.style.opacity = on ? ".45" : ""; b.style.cursor = on ? "wait" : ""; }); }
   function sellAsset() {
@@ -179,10 +187,10 @@
         else if (C && t.stock) out = await C.quoteStock(cid, ta.address, "sell", tokensIn);
         else if (C) { var m = await C.loadMarket(cid, t.address); outDec = m.stockDecimals || outDec; out = (await C.quoteTrade({ market: m, side: "sell", pay: "pair", amountIn: tokensIn, slippageBps: 100, tick: t.tick })).amountOut; }
         var s = fmtUnits(out, outDec, Math.min(outDec, 8));
-        setAmt(el, s, { side: "sell", payKey: payKey, tick: t.tick, raw: tokensIn });
+        setAmt(el, s, { side: "sell", payKey: payKey, tick: t.tick, raw: tokensIn, dec: ta.decimals });
         // v9 estimates the tokens sold from USD prices; if that estimate says "Not enough",
         // show a slightly lower receive amount (the exact balance share is still what's sold)
-        for (var i = 0; i < 6 && v9Short() && out > 0n; i++) { out = (out * 995n) / 1000n; s = fmtUnits(out, outDec, Math.min(outDec, 8)); setAmt(el, s, { side: "sell", payKey: payKey, tick: t.tick, raw: tokensIn }); }
+        for (var i = 0; i < 6 && v9Short() && out > 0n; i++) { out = (out * 995n) / 1000n; s = fmtUnits(out, outDec, Math.min(outDec, 8)); setAmt(el, s, { side: "sell", payKey: payKey, tick: t.tick, raw: tokensIn, dec: ta.decimals }); }
       } else {
         var a = assetOf(payKey); if (!a) throw new Error("unknown asset " + payKey);
         var b = await readBalance(a, true), amt = (b * BigInt(p)) / 100n;

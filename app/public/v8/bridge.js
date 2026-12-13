@@ -10,8 +10,34 @@
   // purpose are not errors: WebKit rejects them as "… due to access control checks" / "Load failed".
   // While leaving, or for an AbortError, swallow the rejection so it never reaches the console.
   // Real failures (server errors, bad JSON, revert messages) are untouched.
-  var LEAVING = false;
-  ["pagehide", "beforeunload"].forEach(function (ev) { window.addEventListener(ev, function () { LEAVING = true; }); });
+  var LEAVING = false, LEAVE_T = 0, INFLIGHT = [];
+  // WebKit prints "Fetch API cannot load … due to access control checks" for a request the NAVIGATION
+  // cancels (before pagehide, whatever .catch the caller has). So same-origin READ requests (GET, and
+  // POST /api/rpc — read-only allowlist) carry our own AbortController and are aborted when the page is
+  // left: the browser then sees a plain AbortError. Writes (auth, upload, …) are never touched.
+  if (window.fetch && window.AbortController) {
+    var nativeFetch = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      var url = typeof input === "string" ? input : input instanceof URL ? input.href : null;
+      var method = String((init && init.method) || "GET").toUpperCase();
+      var same = url != null && (url.charAt(0) === "/" && url.charAt(1) !== "/" || url.indexOf(location.origin + "/") === 0);
+      var read = method === "GET" || (method === "POST" && /^(https?:\/\/[^/]+)?\/api\/rpc(\?|$)/.test(url || ""));
+      if (!same || !read || (init && init.signal)) return nativeFetch(input, init);
+      var ac = new AbortController(), p = nativeFetch(input, Object.assign({}, init, { signal: ac.signal }));
+      INFLIGHT.push(ac);
+      var done = function () { var i = INFLIGHT.indexOf(ac); if (i >= 0) INFLIGHT.splice(i, 1); };
+      p.then(done, done);
+      return p;
+    };
+  }
+  function leaving() {
+    LEAVING = true;
+    INFLIGHT.splice(0).forEach(function (ac) { try { ac.abort(); } catch (e) {} });
+    // still here 3 s later (wallet deep link, download, cancelled navigation)? then we did not leave:
+    // real failures must surface again
+    clearTimeout(LEAVE_T); LEAVE_T = setTimeout(function () { LEAVING = false; }, 3000);
+  }
+  ["pagehide", "beforeunload"].forEach(function (ev) { window.addEventListener(ev, leaving); });
   window.addEventListener("pageshow", function (e) { if (e.persisted) LEAVING = false; }); // back/forward cache restore
   function cancelled(e) { return LEAVING || (!!e && e.name === "AbortError"); }
   window.addEventListener("unhandledrejection", function (e) { if (cancelled(e.reason)) e.preventDefault(); });
@@ -1167,6 +1193,8 @@
     try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: token, chainId: CHAIN, hash: r.txHash } })); } catch (x) {}
     var hue = hueOf(token);
     var tok = { name: o.name, tick: o.tick, mc: "0", fdv: "—", chg: 0, cat: "new", badge: "New", age: "now", addr: token.slice(0, 6) + "…" + token.slice(-4), h: [4, 4, 4, 4, 4, 4, 4, 4], hue: hue, logo: o.logo, pair: o.pair, desc: o.desc, _mc: 0, _p0: 0, mine: true, creatorFee: o.feePct, links: o.links || {}, address: token, curve: r.curve, pairedStock: pa.address, stockDecimals: pa.decimals, mode: 0, graduated: false, progressBps: 0, lastPriceUsd: null, priceStock: 0, chainId: CHAIN };
+    // the chain feed may already have added this token (it polls every 2.5 s): keep only the launcher's copy
+    [D.tokens, window.__courTokens].forEach(function (arr) { if (!arr) return; for (var i = arr.length - 1; i >= 0; i--) if (String(arr[i].address).toLowerCase() === token) arr.splice(i, 1); });
     if (D.tokens) D.tokens.unshift(tok);
     return { tok: tok, hash: r.txHash, url: C.explorerTxUrl(CHAIN, r.txHash) };
   };
@@ -1245,6 +1273,104 @@
   window.addEventListener("cour:tx-done", function () { CF.at = 0; });
 
   // =====================================================================
+  // CHAIN FEED — one shared poll for the whole app (Home lists + Live trades): every 2.5 s one
+  // eth_getLogs for CurveTrade + TokenLaunched from the last block seen to head, via /api/rpc.
+  // The first poll looks back over what the page snapshot + the indexer may not have yet
+  // (snapshot age + 90 s at ≤ 10 blocks/s, max 2000 blocks); later polls only fetch new blocks.
+  // =====================================================================
+  var T_LAUNCH = "0x89a2c4d00534627bf29d07eb9b7d4b07df796fee92155e24140f3af3b0a89462"; // TokenLaunched(address,address,address,address,uint16,uint8,address,uint256,string)
+  var FEED = { subs: [], from: 0, busy: false, startHead: 0 };
+  B.onChainLogs = function (f) { FEED.subs.push(f); };
+  async function feedPoll() {
+    if (document.hidden || FEED.busy || !FEED.subs.length) return;
+    FEED.busy = true;
+    try {
+      var head = Number(BigInt(await rpc("eth_blockNumber", [])));
+      if (!FEED.from) {
+        var ageS = Math.max(0, (Date.now() - (D.pubAt || D.at || Date.now())) / 1000);
+        FEED.from = head - Math.min(2000, Math.ceil((ageS + 90) * 10)); FEED.startHead = head;
+      }
+      if (head < FEED.from) return;
+      var from = Math.max(FEED.from, head - 2000);
+      var logs = await rpc("eth_getLogs", [{ topics: [[T_CURVE, T_LAUNCH]], fromBlock: hex(from), toBlock: hex(head) }]);
+      FEED.from = head + 1;
+      if (logs && logs.length) FEED.subs.forEach(function (f) { try { f(logs, "poll"); } catch (x) {} });
+    } catch (e) { /* next tick retries from the same block */ } finally { FEED.busy = false; }
+  }
+  setTimeout(feedPoll, 400); setInterval(feedPoll, 2500);
+
+  // ---- NEW TOKENS ON HOME without waiting for the indexer: a TokenLaunched log (poll, or the user's own
+  // receipt) becomes a card at the top of "New" and in its pair list. Name/ticker from the token contract,
+  // logo via /api/token-image (reads metadataURI on-chain when the indexer has not got it), launch price
+  // from the event's startPriceX; CurveTrade logs then move price / market cap. Deduped by address.
+  var LIVE_BUSY = {};
+  function clean64(s) { return String(s || "").replace(/[<>&"'`\\]/g, "").slice(0, 64); }
+  function abiString(h) {
+    try { if (!h || h.length < 130) return ""; var len = parseInt(h.slice(66, 130), 16), hx = h.slice(130, 130 + 2 * len), b = []; for (var i = 0; i < hx.length; i += 2) b.push(parseInt(hx.slice(i, i + 2), 16)); return new TextDecoder().decode(new Uint8Array(b)); } catch (e) { return ""; }
+  }
+  function pairOf(stock) { var p = null; (D.pairs || []).forEach(function (x) { if (String(x.address).toLowerCase() === stock) p = x; }); return p; }
+  function liveTokList() { return window.__courTokens || null; }
+  function findTok(a) { var T = liveTokList() || D.tokens || [], hit = null; T.forEach(function (t) { if (String(t.address).toLowerCase() === a) hit = t; }); return hit; }
+  var RENDER_T = 0;
+  function rerenderHome() {
+    if (RENDER_T) return;
+    RENDER_T = setTimeout(function () { RENDER_T = 0; try { if (typeof window.render === "function") window.render(); } catch (x) {} }, 300);
+  }
+  async function liveLaunch(l) {
+    var a = "0x" + String(l.topics[1]).slice(26).toLowerCase();
+    if (LIVE_BUSY[a] || findTok(a)) return null;
+    LIVE_BUSY[a] = 1;
+    try {
+      var stock = "0x" + l.data.slice(26, 66).toLowerCase(), feeBps = Number(word(l.data, 1)), mode = Number(word(l.data, 2)), startX = word(l.data, 4);
+      var curve = "0x" + String(l.topics[2]).slice(26).toLowerCase(), creator = "0x" + String(l.topics[3]).slice(26).toLowerCase();
+      var r = await Promise.all([rpc("eth_call", [{ to: a, data: "0x06fdde03" }, "latest"]), rpc("eth_call", [{ to: a, data: "0x95d89b41" }, "latest"])]);
+      var name = clean64(abiString(r[0])), sym = clean64(abiString(r[1])).toUpperCase();
+      if (!sym) return null; // not a COUR token we can read: leave it to the indexer
+      var p = pairOf(stock), sdec = (p && p.decimals) || 18, pairSym = p ? p.symbol : "";
+      var ps = Number(startX) / 1e18 * Math.pow(10, 18 - sdec), pu = pairSym && PX[pairSym] != null ? PX[pairSym] : null;
+      var priceUsd = pu != null ? ps * pu : null, mc = priceUsd != null ? priceUsd * 1e9 : 0;
+      var blk = parseInt(l.blockNumber, 16), me = (window.__V8BRIDGE__.wallet && window.__V8BRIDGE__.wallet.addr && String(window.__V8BRIDGE__.wallet.addr).toLowerCase()) || "";
+      var tok = {
+        name: name || sym, tick: sym, mc: fmtMcap(mc), fdv: "—", chg: 0, cat: "new", badge: "New", age: "now",
+        addr: a.slice(0, 6) + "…" + a.slice(-4), h: [4, 4, 4, 4, 4, 4, 4, 4], hue: hueOf(a), logo: "/api/token-image/" + a,
+        pair: pairSym, desc: "", _mc: mc, _p0: priceUsd || 0, mine: !!me && me === creator, creatorFee: feeBps / 100,
+        address: a, curve: curve, pairedStock: stock, stockDecimals: sdec, mode: mode, graduated: false, progressBps: 0,
+        lastPriceUsd: priceUsd, priceStock: ps, chainId: CHAIN, ranks: { new: -blk / 1e9 }, live: true,
+      };
+      // same rule as the server (app/v8doc/route.ts): only the official CA may be called COUR
+      var OFF = D.officialCour ? String(D.officialCour).toLowerCase() : null;
+      if (OFF && a === OFF) tok.official = true;
+      else if (/^\$?cour$/i.test(tok.tick) || /^\$?cour$/i.test(tok.name)) { tok.tick = "COUR·" + a.slice(2, 6); tok.notOfficial = true; }
+      if (findTok(a)) return null; // raced with the launcher's own insert
+      var T = liveTokList(); if (T) T.unshift(tok);
+      if (D.tokens && D.tokens !== T) D.tokens.unshift(tok);
+      if (blk > FEED.startHead && FEED.startHead) try { add("l:" + a, { cat: "newtoken", tick: tok.tick, hue: tok.hue, msg: "New launch: <b>$" + tok.tick + "</b>" }); } catch (x) {}
+      try { console.info("[cour] new token " + tok.tick + " on Home from block " + blk + " (" + ((window.__courLaunchSeen = window.__courLaunchSeen || {})[a] = Date.now()) + ")"); } catch (x) {}
+      return tok;
+    } catch (e) { return null; } finally { LIVE_BUSY[a] = 0; }
+  }
+  async function liveTokens(logs) {
+    var fac = String((chainNet() || {}).factory || "").toLowerCase(), changed = false;
+    var launches = logs.filter(function (l) { return l.topics && l.topics[0] === T_LAUNCH && (!fac || String(l.address).toLowerCase() === fac); });
+    var made = await Promise.all(launches.map(liveLaunch));
+    if (made.some(Boolean)) changed = true;
+    logs.forEach(function (l) {
+      if (!l.topics || l.topics[0] !== T_CURVE) return;
+      // only tokens the feed added itself: indexed tokens keep the indexer's numbers (the open token page
+      // has its own realtime path, and the order panel's Max must see one consistent price)
+      var t = findTok("0x" + String(l.topics[1]).slice(26).toLowerCase()); if (!t || !t.live || t.graduated) return;
+      var sdec = t.stockDecimals || 18, vS = Number(word(l.data, 5)) / Math.pow(10, sdec), vT = Number(word(l.data, 6)) / 1e18;
+      if (!(vT > 0)) return;
+      var ps = vS / vT, pu = t.pair && PX[t.pair] != null ? PX[t.pair] : null; if (pu == null) return;
+      t.priceStock = ps; t.lastPriceUsd = ps * pu; t._mc = t.lastPriceUsd * 1e9; t.mc = fmtMcap(t._mc);
+      changed = true;
+    });
+    if (changed) rerenderHome();
+  }
+  B.onChainLogs(function (logs) { liveTokens(logs).catch(function () {}); });
+  if (B.onReceiptLogs) B.onReceiptLogs(function (logs) { liveTokens(logs).catch(function () {}); });
+
+  // =====================================================================
   // LIVE TRADES (E6) — v9's news panel shows every COUR trade on this network in real time:
   // history from the indexer, then CurveTrade logs from ALL COUR curves via /api/rpc every 2.5 s
   // (≤ 3–4 s block → screen). "Moving now" = last-hour volume + traders.
@@ -1266,9 +1392,9 @@
       var t = TOK[x.token], tick = t ? t.tick : short(x.token), el = document.createElement("div");
       el.className = "news-card" + (fresh ? " enter" : ""); el.style.cursor = t ? "pointer" : "";
       var url = B.explorerUrl(CHAIN, "tx", x.tx);
-      el.innerHTML = '<span class="news-tag ' + (x.buy ? "nt-web3" : "nt-market") + '">' + (x.buy ? "BUY" : "SELL") + '</span><span class="news-new">NEW</span>'
+      el.innerHTML = '<span class="news-tag ' + (x.launch || x.buy ? "nt-web3" : "nt-market") + '">' + (x.launch ? "LAUNCH" : x.buy ? "BUY" : "SELL") + '</span><span class="news-new">NEW</span>'
         + '<div class="news-title"></div><div class="news-meta"><span class="news-src"></span><span class="news-time"></span></div>';
-      el.querySelector(".news-title").textContent = (x.buy ? "Bought " : "Sold ") + fmtK(x.amount) + " $" + tick + (x.usd != null ? " · " + usdTxt(x.usd) : "");
+      el.querySelector(".news-title").textContent = x.launch ? "Launched $" + tick : (x.buy ? "Bought " : "Sold ") + fmtK(x.amount) + " $" + tick + (x.usd != null ? " · " + usdTxt(x.usd) : "");
       var src = el.querySelector(".news-src");
       if (url) { var a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener"; a.className = "cour-xl"; a.textContent = short(x.trader) + " ↗"; src.appendChild(a); }
       else src.textContent = short(x.trader);
@@ -1277,7 +1403,7 @@
       var empty = list.querySelector(".news-empty"); if (empty) empty.remove();
       if (fresh) list.insertBefore(el, list.firstChild); else list.appendChild(el);
       feed.push(el); while (feed.length > 30) { var old = feed.shift(); if (old.parentNode) old.remove(); }
-      hour.push({ ts: x.ts, usd: x.usd, trader: x.trader });
+      if (!x.launch) hour.push({ ts: x.ts, usd: x.usd, trader: x.trader });
     }
     function ago() { feed.forEach(function (el) { var s = Math.max(0, Math.floor((Date.now() - el._t) / 1000)); var tm = el.querySelector(".news-time"); if (tm) tm.textContent = s < 60 ? s + "s ago" : s < 3600 ? Math.floor(s / 60) + "m ago" : Math.floor(s / 3600) + "h ago"; }); }
     // 1) history from the indexer
@@ -1290,35 +1416,32 @@
       feed.slice().sort(function (a, b) { return b._t - a._t; }).forEach(function (el) { list.appendChild(el); });
       moving(); ago();
     });
-    // 2) realtime: CurveTrade logs from any COUR curve on this network
-    async function poll() {
-      if (document.hidden || busy) return; busy = true;
-      try {
-        var head = Number(BigInt(await rpc("eth_blockNumber", [])));
-        // first poll: cover the indexer's lag window (~700 blocks ≈ 75 s); indexed trades are deduped
-        if (!from) { from = head - 700; }
-        if (head < from) return;
-        var logs = await rpc("eth_getLogs", [{ topics: [T_CURVE], fromBlock: hex(Math.max(from, head - 2000)), toBlock: hex(head) }]);
-        from = head + 1;
-        await handle(logs);
-      } catch (e) { /* next tick retries */ } finally { busy = false; }
-    }
-    // the user's own trade: drawn from its receipt the moment it is mined (bridge OPTIMISTIC)
-    if (B.onReceiptLogs) B.onReceiptLogs(function (logs) { handle(logs.filter(function (l) { return l.topics && l.topics[0] === T_CURVE; })).catch(function () {}); });
+    // 2) realtime: the shared CHAIN FEED (CurveTrade + TokenLaunched from every COUR contract on this
+    //    network, polled once for the whole app) and the user's own receipts; deduped by txHash:logIndex
+    var fac = String((chainNet() || {}).factory || "").toLowerCase();
+    B.onChainLogs(function (logs) { handle(logs).catch(function () {}); });
+    if (B.onReceiptLogs) B.onReceiptLogs(function (logs) { handle(logs).catch(function () {}); });
     async function handle(logs) {
-        if (!logs || !logs.length) return;
+        logs = (logs || []).filter(function (l) { return l.topics && (l.topics[0] === T_CURVE || (l.topics[0] === T_LAUNCH && (!fac || String(l.address).toLowerCase() === fac))); });
+        if (!logs.length) return;
         logs = logs.filter(function (l) { return !seenTx[l.transactionHash + ":" + parseInt(l.logIndex, 16)]; });
         if (!logs.length) return;
         var blocks = {}; logs.forEach(function (l) { blocks[l.blockNumber] = 1; });
         await Promise.all(Object.keys(blocks).map(function (b) { return rpc("eth_getBlockByNumber", [b, false]).then(function (blk) { blocks[b] = parseInt(blk.timestamp, 16); }).catch(function () { blocks[b] = Math.floor(Date.now() / 1000); }); }));
         for (var i = 0; i < logs.length; i++) {
           var l = logs[i], tok = "0x" + String(l.topics[1] || "").slice(26);
-          if (!TOK[tok]) { // a token launched after page load: fetch its tick once
-            TOK[tok] = { tick: short(tok), address: tok };
-            // not indexed yet (fresh launch): read symbol() on-chain so the row shows $TICK
-            await rpc("eth_call", [{ to: tok, data: "0x95d89b41" }, "latest"]).then(function (h) {
-              try { var len = parseInt(h.slice(130, 194), 16), hexs = h.slice(194, 194 + 2 * len), str = ""; for (var k = 0; k < hexs.length; k += 2) str += String.fromCharCode(parseInt(hexs.slice(k, k + 2), 16)); if (str) TOK[tok].tick = safe(str); } catch (x) {}
-            }).catch(function () {});
+          if (!TOK[tok] || TOK[tok].stub) { // a token launched after page load
+            var lt = findTok(tok); // already on Home via the chain feed (name, tick, pair, price)
+            if (lt) TOK[tok] = lt;
+            else {
+              TOK[tok] = { tick: short(tok), address: tok, stub: true };
+              // not indexed yet (fresh launch): read symbol() on-chain so the row shows $TICK
+              await rpc("eth_call", [{ to: tok, data: "0x95d89b41" }, "latest"]).then(function (h) { var str = safe(abiString(h)); if (str) TOK[tok].tick = str; }).catch(function () {});
+            }
+          }
+          if (l.topics[0] === T_LAUNCH) {
+            row({ tx: l.transactionHash, li: parseInt(l.logIndex, 16), token: tok, trader: "0x" + String(l.topics[3] || "").slice(26), launch: true, amount: 0, usd: null, ts: blocks[l.blockNumber] }, true);
+            continue;
           }
           var t = TOK[tok], buy = word(l.data, 0) !== 0n, sAmt = Number(word(l.data, 1)) / Math.pow(10, (t && t.stockDecimals) || 18);
           var usd = t && t.pair ? sAmt * pairUsd(t) : null;
@@ -1326,7 +1449,7 @@
         }
         moving();
     }
-    setInterval(poll, 2500); setInterval(function () { ago(); moving(); }, 5000); poll();
+    setInterval(function () { ago(); moving(); }, 5000);
   };
 
   // stock history (7 d hourly) is loaded after the page renders (CDN-cached endpoint), one at a time

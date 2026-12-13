@@ -14,7 +14,7 @@ export async function indexerFetch(
   const url = INDEXER_URL + (path.startsWith("/") ? path : "/" + path);
   return fetch(url, {
     headers: { accept: "application/json" },
-    next: { revalidate: opts.revalidate ?? 10 },
+    next: { revalidate: opts.revalidate ?? 4 }, // ≤ 4 s: lists / trades must not lag more than the indexer itself
     signal: AbortSignal.timeout(4000), // a slow indexer must never hold a page (callers fall back)
   });
 }

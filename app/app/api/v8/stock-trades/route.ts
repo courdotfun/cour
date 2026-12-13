@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
     const pts = await v4PointsUsd(e, STOCK_REGISTRY);
     const trades = pts.filter((x) => x.q != null && x.q !== 0).slice(-30).reverse()
       .map((x) => ({ ts: x.t, side: (x.q as number) > 0 ? "buy" : "sell", amount: Math.abs(x.q as number), priceUsd: x.p, valueUsd: x.v, tx: x.h ?? null }));
-    return NextResponse.json({ sym, trades }, { headers: { "cache-control": "public, max-age=2, s-maxage=3, stale-while-revalidate=15" } });
+    return NextResponse.json({ sym, trades }, { headers: { "cache-control": "public, max-age=2, s-maxage=3, stale-while-revalidate=2" } });
   } catch {
     return NextResponse.json({ sym, trades: [] }, { status: 502 });
   }
