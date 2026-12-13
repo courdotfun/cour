@@ -79,7 +79,7 @@ export default async function Image({ params }: { params: Promise<{ address: str
     if (!c) return fallback(origin);
     const green = "#4ade80", cream = "#fdf6e9", muted = "#a9b8c9";
     const pct = c.graduated ? 100 : c.progress;
-    return new ImageResponse(
+    const img = new ImageResponse(
       (
         <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", padding: "56px 64px", fontFamily: "Fredoka", color: cream,
           backgroundColor: "#07100c",
@@ -99,7 +99,7 @@ export default async function Image({ params }: { params: Promise<{ address: str
               <div style={{ width: 150, height: 150, borderRadius: 32, display: "flex", alignItems: "center", justifyContent: "center", background: "#1f6f46", fontSize: 80, fontWeight: 700 }}>{c.tick.slice(0, 1) || "?"}</div>
             )}
             <div style={{ display: "flex", flexDirection: "column", marginLeft: 36, maxWidth: 760 }}>
-              <div style={{ fontSize: 84, fontWeight: 700, lineHeight: 1, textShadow: "0 6px 0 #14532d" }}>${c.tick}</div>
+              <div style={{ fontSize: 84, fontWeight: 700, lineHeight: 1, textShadow: "0 6px 0 #14532d" }}>{"$" + c.tick}</div>
               <div style={{ fontSize: 36, fontWeight: 600, color: muted, marginTop: 10 }}>{c.name}</div>
             </div>
           </div>
@@ -116,14 +116,14 @@ export default async function Image({ params }: { params: Promise<{ address: str
           <div style={{ display: "flex", flexDirection: "column", marginTop: 34, width: 760 }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 24, fontWeight: 600, color: muted }}>
               <span>{c.graduated ? "Graduated → Uniswap v4" : "Progress to graduation"}</span>
-              <span style={{ color: green }}>{pct.toFixed(pct < 10 && pct > 0 ? 1 : 0)}%</span>
+              <span style={{ color: green }}>{`${pct.toFixed(pct < 10 && pct > 0 ? 1 : 0)}%`}</span>
             </div>
             <div style={{ display: "flex", height: 22, borderRadius: 11, background: "rgba(255,255,255,0.08)", marginTop: 10 }}>
               <div style={{ width: `${Math.max(pct, 1.5)}%`, height: 22, borderRadius: 11, background: "linear-gradient(90deg,#22c55e,#4ade80)" }} />
             </div>
           </div>
           <div style={{ display: "flex", marginTop: "auto", fontSize: 30, fontWeight: 600 }}>
-            <span>cour.fun</span><span style={{ color: muted, marginLeft: 12 }}>· LP burned at graduation</span>
+            <span>cour.fun</span><span style={{ color: muted, marginLeft: 12 }}>{"· LP burned at graduation"}</span>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={pig} width={210} height={220} alt="" style={{ position: "absolute", right: 48, bottom: 40, borderRadius: 105, border: "4px solid rgba(74,222,128,0.35)", objectFit: "cover" }} />
@@ -135,6 +135,9 @@ export default async function Image({ params }: { params: Promise<{ address: str
         headers: { "cache-control": "public, max-age=60, s-maxage=60, stale-while-revalidate=300" },
       },
     );
+    // render here (ImageResponse renders lazily while streaming) so any render error still falls back
+    const png = await img.arrayBuffer();
+    return new Response(png, { headers: { "content-type": "image/png", "cache-control": "public, max-age=60, s-maxage=60, stale-while-revalidate=300" } });
   } catch {
     return fallback(origin);
   }
