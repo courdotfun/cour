@@ -1,5 +1,15 @@
 # Indexer realtime lag — analysis + options (2026-12-10)
 
+## 24h GATE PASSED 2026-12-11 14:02 UTC — Ponder stopped, stopgap removed
+- `/lag-history?hours=24` (4663): `stable:true`, 1440/1440 samples (coverage 100%, 23.98 h),
+  lag p50 9 s · p99 18 s · max 20 s, **0 samples > 60 s**. `envio_indexing_source_rate_limited_seconds`
+  = 66 s over 25.6 h of process time; getLogs 12,829 (empty 0).
+- Old Ponder service `indexer` (f3f314b9…): active deployment 0534c273… **removed**
+  (`deploymentRemove`). Service + Postgres schema `cour13` **kept for rollback** (redeploy the
+  service and point Vercel `INDEXER_URL` back to it). cour.fun keeps reading HyperIndex.
+- Monitor: lag stopgap (auto-restart of Ponder) deleted (`monitor/src/lagStopgap.ts` + wiring +
+  config); monitor redeployed (d5e1e97f…, SUCCESS, `/health` ok).
+
 ## RESOLVED 2026-12-10 — (b) HyperIndex is live (read this first)
 - `hyperindex/` (Envio HyperIndex 3.19.0) runs as Railway service **hyperindex**
   (https://hyperindex-production-11670b70.up.railway.app, schema `hx1`, same Postgres).

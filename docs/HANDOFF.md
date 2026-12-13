@@ -15,6 +15,17 @@ Branch: **v8-port**. Owner's full brief = the "LIVE ELYSIUM DULU" prompt (sectio
 5. **HyperSync**: free tier is far too slow for 99901 history (a paged query crawled for 40 min);
    **Starter (~$70/mo)** recommended for the indexer + Live trades.
 
+## 0000. UPDATE 2026-12-11 14:05 UTC — HyperIndex 24h gate PASSED
+- 4663 stable 24h: p50 9 s / p99 18 s / max 20 s, 0 samples > 60 s, coverage 100%.
+- Old Ponder deployment removed (service + schema `cour13` kept for rollback); monitor lag
+  stopgap removed + monitor redeployed healthy. Details: docs/INDEXER_LAG.md top.
+- v8 port work is on branch `v8-port` (docs/V8_PORT_MAP.md); production cour.fun unchanged.
+
+## 000. UPDATE 2026-12-11 — trading live, parity closed, Elysium researched
+**Rules (unchanged):** no domain moves, no mainnet Safe txs without the user. **Upgrade HyperSync to
+Starter BEFORE activating Elysium or any 2nd chain** — the Free quota (15k units/60 s, 1k/query ≈ 15
+q/min) is shared by every chain and tool using `ENVIO_API_TOKEN`; Robinhood alone uses ~7.6 q/min.
+
 ## Done (this session, all on v8-port, pushed unless noted)
 - Phone fixes live on preview.cour.fun: decimal comma, % from real balance, copy fallback,
   explorer links (`app/public/v8/ux.js`); WebKit/Bitget E2E 18/18; Chrome 12/12.
