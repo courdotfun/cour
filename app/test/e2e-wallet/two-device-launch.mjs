@@ -29,7 +29,7 @@ async function walletRpc(method, params) {
     case "eth_sendTransaction": {
       const tx = params[0];
       const h = await wc.sendTransaction({ to: tx.to, data: tx.data, value: tx.value ? BigInt(tx.value) : undefined, gas: tx.gas ? BigInt(tx.gas) : 5_000_000n });
-      const rc = await pc.getTransactionReceipt({ hash: h }).catch(() => null); // anvil automine: mined now
+      const rc = await pc.waitForTransactionReceipt({ hash: h, pollingInterval: 100, timeout: 30000 }).catch(() => null); // anvil automine: mined now
       if (rc && rc.logs.some((l) => l.topics[0] === T_LAUNCH)) { launchMinedAt = Date.now(); launchHash = h; }
       return h;
     }
@@ -52,7 +52,7 @@ const wb = await webkit.launch();
 const ctxB = await wb.newContext({ ...devices["iPhone 13"], locale: "id-ID" });
 await ctxB.addInitScript(() => { try { localStorage.setItem("cour_legal_ok", "1"); sessionStorage.setItem("cour-oink-greeted", "1"); } catch (e) {} });
 const B = await ctxB.newPage(); const errB = [];
-B.on("pageerror", (e) => errB.push(e.message.slice(0, 160))); B.on("console", (m) => { if (m.type() === "error") errB.push(m.text().slice(0, 160)); });
+B.on("pageerror", (e) => errB.push(e.message.slice(0, 160))); B.on("console", (m) => { if (m.text().startsWith("[toast-cover]")) console.log("B " + m.text()); if (m.type() === "error") errB.push(m.text().slice(0, 160)); });
 // the launch's logo CID is a test stub (upload mocked) → its /api/token-image 404 is expected; any other failed request counts
 const bad404 = []; B.on("response", (r) => { if (r.status() >= 400) bad404.push(r.url()); });
 await B.exposeFunction("__mark", (what, at) => { marks[what] ??= at; });
@@ -66,6 +66,14 @@ await B.evaluate((tk) => {
       const t = e.textContent || "";
       if (t === "Launched $" + tk) window.__mark("launchRow", at);
       if (t.startsWith("Bought ") && t.includes("$" + tk)) window.__mark("buyRow", at);
+    });
+    document.querySelectorAll("#toaster .toast").forEach((e) => {
+      if ((e.textContent || "").includes("$" + tk)) {
+        e.style.pointerEvents = "auto"; // .toaster is pointer-events:none → elementFromPoint would skip it
+        const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
+        window.__mark("toast", at); if (top && e.contains(top)) window.__mark("toastVisible", at);
+        else if (!window.__coverLogged) { window.__coverLogged = 1; const cs = getComputedStyle(e.parentNode); console.log("[toast-cover] " + JSON.stringify({ rect: [r.left, r.top, r.width, r.height], top: top ? top.tagName + "#" + top.id + "." + String(top.className).slice(0, 60) : null, host: { display: cs.display, z: cs.zIndex, top: cs.top, vis: cs.visibility, op: cs.opacity } })); }
+      }
     });
   };
   new MutationObserver(check).observe(document.body, { subtree: true, childList: true, characterData: true });
@@ -93,14 +101,18 @@ await Promise.race([A.waitForSelector("#ctDone.on", { timeout: 180000 }), A.wait
 console.log("A launched", tick, launchHash);
 
 // ---- wait on B (up to 30 s after the launch was mined)
-const t0 = Date.now(); while (Date.now() - t0 < 30000 && !(marks.card && marks.launchRow && marks.buyRow)) await B.waitForTimeout(250);
+const t0 = Date.now(); while (Date.now() - t0 < 30000 && !(marks.card && marks.launchRow && marks.buyRow && marks.toastVisible)) await B.waitForTimeout(250);
 const s = (k) => (marks[k] ? +((marks[k] - launchMinedAt) / 1000).toFixed(2) : null);
-console.log("seconds from launch mined → device B:", JSON.stringify({ homeCard: s("card"), liveLaunchRow: s("launchRow"), liveInitialBuy: s("buyRow") }));
+console.log("seconds from launch mined → device B:", JSON.stringify({ homeCard: s("card"), liveLaunchRow: s("launchRow"), liveInitialBuy: s("buyRow"), toast: s("toast"), toastVisible: s("toastVisible") }));
+ok("B: 'New launch $TICK' toast shown on top (not covered), < 5 s", s("toastVisible") != null && s("toastVisible") < 5, { toast: s("toast"), visible: s("toastVisible") });
 ok("B: new token card on Home without reload, < 5 s", s("card") != null && s("card") < 5, s("card"));
 ok("B: 'Launched $TICK' in Live trades, < 5 s", s("launchRow") != null && s("launchRow") < 5, s("launchRow"));
 ok("B: initial buy in Live trades, < 5 s", s("buyRow") != null && s("buyRow") < 5, s("buyRow"));
 const cardB = await B.evaluate((tk) => { const t = (window.__courTokens || []).find((x) => x.tick === tk); return t ? { name: t.name, tick: t.tick, pair: t.pair, mc: t.mc, logo: t.logo, cards: [...document.querySelectorAll("#sections *")].filter((e) => e.children.length === 0 && e.textContent.includes(tk)).length } : null; }, tick);
 ok("B: metadata read from the chain (name, ticker, pair, market cap, logo url)", !!cardB && cardB.name === "Two Device" && cardB.pair === "WHYPE" && cardB.mc !== "0" && /\/api\/token-image\/0x/.test(cardB.logo), cardB);
+// launcher's own card: market cap at once (not "0" until the indexer), and B's matches it
+const mcA = await A.evaluate((tk) => { const t = (window.__courTokens || []).find((x) => x.tick === tk); return t ? { mc: t.mc, live: !!t.live } : null; }, tick);
+ok("A: launcher's own Home card has a market cap right after launch (not 0)", !!mcA && mcA.mc !== "0" && mcA.live, { A: mcA, B: cardB && cardB.mc });
 const dupA = await A.evaluate((tk) => (window.__courTokens || []).filter((x) => x.tick === tk).length, tick);
 ok("A: launcher has the token exactly once (feed + own insert deduped)", dupA === 1, dupA);
 const expected = bad404.filter((u) => u.includes("/api/token-image/0x")), other = bad404.filter((u) => !u.includes("/api/token-image/0x"));
