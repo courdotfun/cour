@@ -96,7 +96,7 @@ let s1; for (let i = 0; i < 20; i++) { s1 = await state(hBuy); if (s1.mineRows) 
 console.log("after buy", JSON.stringify({ ...s1, shownAfterSuccessMs: Date.now() - tBuy }));
 ok("buy row on screen", s1.mineRows === 1, s1);
 let ch1; for (let i = 0; i < 12; i++) { ch1 = await chartOf(); if (ch1.lastT === ch1.cur) break; await page.waitForTimeout(500); }
-ok("chart: the buy drew a candle in the current 5M bucket (chart only moves on trades), also on the TradingView chart", ch1.lastT === ch1.cur && ch1.bars === ch1.n && ch1.bars > ch0.bars, { before: ch0, after: ch1 });
+ok("chart: the buy drew a candle in the current 5M bucket (price moved with it), also on the TradingView chart", ch1.lastT === ch1.cur && ch1.bars === ch1.n && ch1.lastC !== ch0.lastC, { before: ch0, after: ch1 });
 let s1r; for (let i = 0; i < 20; i++) { s1r = await state(hBuy); if (s1r.rcpt) break; await page.waitForTimeout(250); }
 ok("own tx receipt read right after success (optimistic path)", s1r.rcpt >= 1, { rcpt: s1r.rcpt, drawnVia: s1.via });
 let s1h; for (let i = 0; i < 20; i++) { s1h = await state(hBuy); if (s1h.holders !== s0.holders) break; await page.waitForTimeout(300); }

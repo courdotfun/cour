@@ -22,6 +22,11 @@ const sp = await p.evaluate(() => [...document.querySelectorAll("#sections .card
 }));
 const mixed = sp.filter((x) => x.cols.length > 1 || (x.cols[0] && x.cols[0] !== (x.up ? "#4ade80" : "#f87171")));
 ok("Home: every card sparkline is one colour = its 24 h change", sp.length > 0 && mixed.length === 0, { cards: sp.length, mixed: mixed.slice(0, 3) });
+// Crypto / Stock cards: line = 5-minute closes from /api/v8/sparks (realtime), many points, one colour
+await p.waitForTimeout(7000);
+const st = await p.evaluate(() => ({ whype: (window.__V8BRIDGE__.spark5m("WHYPE") || []).length, cards: [...document.querySelectorAll(".stk-sp svg")].map((g) => ({ pts: g.querySelectorAll("line").length + 1, cols: [...new Set([...g.querySelectorAll("line")].map((l) => l.getAttribute("stroke")))].length })) }));
+const rich = st.cards.filter((c) => c.pts >= 12).length;
+ok("Home: Crypto/Stock card lines use 5-minute data (realtime), one colour each", st.whype >= 12 && rich >= 2 && st.cards.every((c) => c.cols <= 1), { whypePoints: st.whype, cardsWith12plusPoints: rich, cards: st.cards.length });
 // token page
 await p.goto(APP + "/token/" + TOKEN, { waitUntil: "load" }); await p.waitForTimeout(7000);
 const ui = await p.evaluate(() => ({
@@ -49,7 +54,8 @@ const snap = () => p.evaluate(() => { const a = window._tkCandles || []; const l
 for (const T of ["1S", "1M", "5M"]) {
   await p.evaluate((T) => window.tkSetTf && window.tkSetTf(T), T); await p.waitForTimeout(1500);
   const a = await snap(); await p.waitForTimeout(6000); const z = await snap();
-  ok(`${T}: no trade → chart still (no candle added in 6 s)`, a.n === z.n && a.lastT === z.lastT && a.bars === z.bars && z.tf === T, { before: a, after: z });
+  const sec = { "1S": 1, "1M": 60, "5M": 300 }[T], cur = Math.floor(Date.now() / 1000 / sec) * sec;
+  ok(`${T}: realtime — the chart reaches the current bucket and keeps moving${T === "1S" ? " (new candle every second)" : ""}`, z.tf === T && z.bars === z.n && z.lastT >= cur - sec && (T !== "1S" || z.lastT > a.lastT), { before: a, after: z, cur });
 }
 ok("no page errors", errs.length === 0, errs.slice(0, 3));
 await b.close();

@@ -48,11 +48,19 @@
   }
   function seriesOptions(kind, up) {
     var pf = { type: "custom", formatter: fmtP, minMove: 1e-12 };
+    // a flat stretch (no trade for a while) would give a zero-height scale with the same label repeated:
+    // keep at least ±0.2 % around the price
+    var asp = function (orig) {
+      var r = orig(); if (!r || !r.priceRange) return r;
+      var lo = r.priceRange.minValue, hi = r.priceRange.maxValue, mid = (lo + hi) / 2, half = Math.abs(mid) * 0.002;
+      if (hi - lo < 2 * half) { r.priceRange.minValue = mid - half; r.priceRange.maxValue = mid + half; }
+      return r;
+    };
     if (kind === "line") {
       var col = up ? UP : DN;
-      return { lineColor: col, topColor: fade(col, 0.28), bottomColor: fade(col, 0), lineWidth: 2, priceFormat: pf, priceLineStyle: 2, lastValueVisible: true };
+      return { lineColor: col, topColor: fade(col, 0.28), bottomColor: fade(col, 0), lineWidth: 2, priceFormat: pf, priceLineStyle: 2, lastValueVisible: true, autoscaleInfoProvider: asp };
     }
-    return { upColor: UP, downColor: DN, borderVisible: false, wickUpColor: UP, wickDownColor: DN, priceFormat: pf, priceLineStyle: 2, lastValueVisible: true };
+    return { upColor: UP, downColor: DN, borderVisible: false, wickUpColor: UP, wickDownColor: DN, priceFormat: pf, priceLineStyle: 2, lastValueVisible: true, autoscaleInfoProvider: asp };
   }
 
   function ensure() {
@@ -141,12 +149,16 @@
       return true;
     }
     // same series: only what changed (live price of the open candle, a new trade's candle)
-    var prev = S.data, n0 = prev.length, n1 = bars.length, i, fullSet = false;
-    if (n1 < n0) fullSet = true;
-    else for (i = 0; i < n0 - 1; i++) if (!same(prev[i], bars[i])) { fullSet = true; break; }
-    if (!fullSet && n0 && bars[n0 - 1].time !== prev[n0 - 1].time) fullSet = true;
-    if (fullSet) { var r = S.chart.timeScale().getVisibleLogicalRange(); S.series.setData(bars); if (r) S.chart.timeScale().setVisibleLogicalRange(r); }
-    else for (i = Math.max(0, n0 - 1); i < n1; i++) if (i >= n0 || !same(prev[i], bars[i])) S.series.update(bars[i]);
+    // align old and new by time: the realtime window slides (oldest bar drops off, a new one arrives every
+    // bucket) → only the changed / new bars go through update(); anything else = full setData
+    var prev = S.data, n0 = prev.length, n1 = bars.length, i, k = -1, ok = false;
+    if (n0 && n1) for (i = 0; i < n0; i++) if (prev[i].time === bars[0].time) { k = i; break; }
+    if (k >= 0) {
+      var overlap = n0 - k; ok = overlap <= n1;
+      for (i = 0; ok && i < overlap - 1; i++) if (!same(prev[k + i], bars[i])) ok = false;
+      if (ok) for (i = overlap - 1; i < n1; i++) if (i >= overlap || !same(prev[k + i], bars[i])) S.series.update(bars[i]);
+    }
+    if (!ok) { var r = S.chart.timeScale().getVisibleLogicalRange(); S.series.setData(bars); if (r) S.chart.timeScale().setVisibleLogicalRange(r); }
     S.data = bars; if (!S.hover) showLegend(null);
     return true;
   }

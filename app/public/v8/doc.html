@@ -5761,7 +5761,7 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   function syncStockPx(){ EX_SYMS.forEach(function(s){ STOCK_PX[s]=mark(s); STOCK_CHG[s]=+chg(s).toFixed(2); }); }
   syncStockPx();
 
-  function stockSpark(s){ var h=EX.hist[s]||(EX.hist[s]=window.__V8BRIDGE__.stockHist(s)), pts=[]; for(var i=0;i<h.length;i+=7) pts.push(h[i]); pts.push(h[h.length-1]); return spark(pts,chg(s)>=0); }
+  function stockSpark(s){ var _h5=window.__V8BRIDGE__.spark5m&&window.__V8BRIDGE__.spark5m(s); if(_h5) return spark(_h5,chg(s)>=0); var h=EX.hist[s]||(EX.hist[s]=window.__V8BRIDGE__.stockHist(s)), pts=[]; for(var i=0;i<h.length;i+=7) pts.push(h[i]); pts.push(h[h.length-1]); return spark(pts,chg(s)>=0); }
   function stockCard(s){
     var c=chg(s), up=c>=0, mo=marketOpen().open, held=W.connected&&W.stocks[s]>0;
     return '<div class="card stk-card" data-stk="'+s+'" onclick="openStock(\''+s+'\')">'

@@ -552,6 +552,8 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   ["ex-hist-lazy-mark", `function mark(s){ var h=EX.hist[s]; return`, `function mark(s){ var h=EX.hist[s]||(EX.hist[s]=window.__V8BRIDGE__.stockHist(s)); return`],
   ["ex-hist-lazy-chg", `if(c!=null) return c; var h=EX.hist[s];`, `if(c!=null) return c; var h=EX.hist[s]||(EX.hist[s]=window.__V8BRIDGE__.stockHist(s));`],
   ["ex-hist-lazy-spark", `function stockSpark(s){ var h=EX.hist[s], pts`, `function stockSpark(s){ var h=EX.hist[s]||(EX.hist[s]=window.__V8BRIDGE__.stockHist(s)), pts`],
+  // Crypto / Stock cards: the line = 5-minute closes (bridge.spark5m, realtime); hourly history only as fallback
+  ["spark-5m-stocks", `function stockSpark(s){ var h=EX.hist[s]||`, `function stockSpark(s){ var _h5=window.__V8BRIDGE__.spark5m&&window.__V8BRIDGE__.spark5m(s); if(_h5) return spark(_h5,chg(s)>=0); var h=EX.hist[s]||`],
   ["ex-hist-lazy-tick", `EX_SYMS.forEach(function(s){ var h=EX.hist[s], p=`, `EX_SYMS.forEach(function(s){ var h=EX.hist[s]||(EX.hist[s]=window.__V8BRIDGE__.stockHist(s)), p=`],
   // ---- token / stock chart on TradingView Lightweight Charts (public/v8/chart-lwc.js); v9's SVG chart
   // stays only as the fallback when the library did not load
