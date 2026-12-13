@@ -426,11 +426,11 @@
   //    indexer's own 1h/1d candles; the open candle always closes at the live price.
   //  • stock / pair asset: every Uniswap v4 swap of its pool (/api/v8/stock-points, 3 s) and the
   //    hourly closes for 1H/4H/1D.
-  // No trade in a bucket = a flat candle at the previous close (the price did not move).
+  // No trade in a bucket = no candle: the chart stays still until the next trade.
   // Rebuilt every second; v9's own open-candle easing (tgt) animates the move.
   // =====================================================================
   var TFS = { "1S": 1, "5S": 5, "1M": 60, "5M": 300, "1H": 3600, "4H": 14400, "1D": 86400 };
-  var NC = 150, PTS = {}, PTS_ID = {}, BASE = {}, BASE_AT = {}, SP_AT = {};
+  var NC = 600, PTS = {}, PTS_ID = {}, BASE = {}, BASE_AT = {}, SP_AT = {};
   /** price-pane height: v9's 196 on phone/tablet, scaled to the window on desktop (300–420) */
   window.tkPriceH = function () { var w = window.innerWidth || 0, h = window.innerHeight || 800; return w >= 1024 ? Math.max(300, Math.min(420, Math.round(h * 0.4))) : 196; };
   B.chartTfs = function () { return Object.keys(TFS); };
@@ -488,32 +488,34 @@
     });
     return out.sort(function (a, b) { return a.t - b.t; });
   }
+  // Only buckets that HAVE a trade become candles: no trade = no new candle, the chart stays still
+  // (no flat "–" candle every second / minute); the next trade draws the next candle. The last NC
+  // traded buckets are shown; each candle opens at the previous candle's close.
   function build(t, tf) {
     var s = TFS[tf] || 60, key = keyOf(t), now = Math.floor(Date.now() / 1000), cur = Math.floor(now / s) * s;
-    var start = cur - (NC - 1) * s, pts = PTS[key] || [], base = baseCandles(t, tf), live = B.tokenPx(t);
-    var by = {}, first = Infinity, prev = null, i;
-    base.forEach(function (k) { if (k.t < start) prev = k.c; else by[k.t] = { t: k.t, o: k.o, h: k.h, l: k.l, c: k.c, v: k.v }; first = Math.min(first, k.t); });
+    var pts = PTS[key] || [], base = baseCandles(t, tf), live = B.tokenPx(t), by = {}, i;
+    base.forEach(function (k) { by[k.t] = { t: k.t, o: k.o, h: k.h, l: k.l, c: k.c, v: k.v }; });
     for (i = 0; i < pts.length; i++) {
-      var x = pts[i], b = Math.floor(x.t / s) * s;
-      first = Math.min(first, b);
-      if (b < start) { if (!base.length) prev = x.p; continue; }
-      var k = by[b];
-      if (k && k.base !== false && base.length && !k.pt) continue; // the indexer candle already holds it
-      if (!k) { k = by[b] = { t: b, o: null, h: x.p, l: x.p, c: x.p, v: 0, pt: 1 }; }
+      var x = pts[i], b = Math.floor(x.t / s) * s, k = by[b];
+      if (k && !k.pt) continue; // the indexer candle already holds it
+      if (!k) k = by[b] = { t: b, o: null, f: x.p, h: x.p, l: x.p, c: x.p, v: 0, pt: 1 };
       k.c = x.p; k.h = Math.max(k.h, x.p); k.l = Math.min(k.l, x.p); k.v += x.v || 0;
     }
-    if (first === Infinity && !(live > 0)) return [];
-    // no candles before the asset's first known price (fresh token) — v9 needs ≥ 2 points
-    var from = Math.max(start, first === Infinity ? cur - s : Math.min(first, cur - s));
-    if (prev == null) prev = by[from] && by[from].o != null ? by[from].o : (by[from] ? by[from].c : live);
-    var out = [];
-    for (var tb = from; tb <= cur; tb += s) {
-      var c = by[tb];
-      if (c) { if (c.o == null) c.o = prev; c.h = Math.max(c.h, c.o); c.l = Math.min(c.l, c.o); out.push({ t: tb, o: c.o, h: c.h, l: c.l, c: c.c, v: c.v }); prev = c.c; }
-      else out.push({ t: tb, o: prev, h: prev, l: prev, c: prev, v: 0 });
+    var keys = Object.keys(by).map(Number).sort(function (p, q) { return p - q; });
+    if (!keys.length) { // no trade known yet: one still price line (v9 needs 2 points)
+      if (!(live > 0)) return [];
+      return [{ t: cur - s, o: live, h: live, l: live, c: live, v: 0 }, { t: cur, o: live, h: live, l: live, c: live, v: 0 }];
     }
+    var out = [], prev = null;
+    keys.forEach(function (tb) {
+      var c = by[tb], o = c.o != null ? c.o : prev != null ? prev : c.f != null ? c.f : c.c;
+      out.push({ t: tb, o: o, h: Math.max(c.h, o), l: Math.min(c.l, o), c: c.c, v: c.v }); prev = c.c;
+    });
+    if (out.length > NC) out = out.slice(out.length - NC);
     var lk = out[out.length - 1];
-    if (lk && live > 0) { lk.c = live; lk.h = Math.max(lk.h, live); lk.l = Math.min(lk.l, live); }
+    // the open candle (a trade in the CURRENT bucket) closes at the live price; older ones never move
+    if (lk.t === cur && live > 0) { lk.c = live; lk.h = Math.max(lk.h, live); lk.l = Math.min(lk.l, live); }
+    if (out.length === 1) out.unshift({ t: lk.t - s, o: lk.o, h: lk.o, l: lk.o, c: lk.o, v: 0 }); // v9 needs ≥ 2
     return out;
   }
   B.tokenCandles = function (t, tf) {
@@ -1879,4 +1881,14 @@
       .then(function (j) { if (j && j.stocks) loadStocks(j.stocks); })
       .catch(function () {});
   }, 30000);
+})();
+
+// deep link /token/… or /stock/…: the server hides Home from the first paint (html.tok-boot) so no Home
+// flashes before the token view; drop the class once the token view is up (or after 6 s, whatever happens)
+(function () {
+  var root = document.documentElement; if (!root.classList.contains("tok-boot")) return;
+  var t0 = Date.now(), iv = setInterval(function () {
+    var tv = document.getElementById("token");
+    if ((tv && tv.classList.contains("active")) || Date.now() - t0 > 6000) { root.classList.remove("tok-boot"); clearInterval(iv); }
+  }, 40);
 })();

@@ -1,5 +1,6 @@
 import { NextRequest, after } from "next/server";
 import { loadMarket } from "@/lib/server/market";
+import { spark24 } from "@/lib/server/spark24";
 import { loadStocks } from "@/lib/server/stocks";
 import type { UiToken } from "@/lib/live/map";
 import { snapshotCandles } from "@/lib/server/stock";
@@ -128,6 +129,15 @@ async function buildPublic(origin: string): Promise<PublicData> {
       return t;
     })
     .sort((x, y) => Number(!!(y as { official?: boolean }).official) - Number(!!(x as { official?: boolean }).official));
+  // card sparkline + change = the real last 24 h (hourly closes), green/red by the 24 h change.
+  // Never holds the page: whatever is not back in 2.5 s keeps its flat line (next rebuild has it cached).
+  await Promise.race([
+    Promise.all(tokens.map(async (t) => {
+      const s = await spark24(t.address, t.lastPriceUsd).catch(() => null);
+      if (s) { t.h = s.h; t.chg = s.chg; }
+    })),
+    new Promise((r) => setTimeout(r, 2500)),
+  ]);
   const data = {
     tokens,
     stocks: stocks.map((s, i) => ({ sym: clean(s.sym), name: clean(s.name), token: s.token, decimals: STOCK_REGISTRY.find((x) => x.token.toLowerCase() === String(s.token).toLowerCase() && x.chainId === s.chainId)?.tokenDecimals ?? 18, priceUsd: s.priceUsd, chg24h: s.chg24h, chainId: s.chainId, hist: hist[i] })),
@@ -148,7 +158,15 @@ async function buildPublic(origin: string): Promise<PublicData> {
       discord: /^https:\/\/discord\.(gg|com)\/[\w/]+$/.test(process.env.COUR_DISCORD_URL ?? "") ? process.env.COUR_DISCORD_URL : null,
     },
   };
-  return { html, data, tokens, at: Date.now() };
+  // first paint already names the live network: v9's static markup says "Robinhood Chain" until the
+  // bridge script runs (seconds on a slow phone) — Robinhood must never show while it is hidden
+  let page = html;
+  if (!VISIBLE_CHAIN_IDS.includes(4663)) {
+    const netName = clean(getChain(DEFAULT_CHAIN_ID)?.name ?? "Elysium");
+    page = page.replace(/<span data-net>Robinhood Chain<\/span>/g, () => `<span data-net>${netName}</span>`)
+      .replace("<!--V8DATA-->", "<style>[data-rh]{display:none!important}</style><!--V8DATA-->");
+  }
+  return { html: page, data, tokens, at: Date.now() };
 }
 function refreshPublic(origin: string): Promise<PublicData> {
   if (!pubBusy) pubBusy = buildPublic(origin).then((p) => { pub = p; return p; }).finally(() => { pubBusy = null; });
@@ -208,6 +226,8 @@ export async function GET(req: NextRequest) {
   const inject =
     // /docs: hide Home + the side column from the first paint (no Home flash before the docs view)
     (docs || rm ? `<script>document.documentElement.classList.add("docs-boot");</script><style>.docs-boot #home,.docs-boot .news-panel{display:none!important}</style>` : "") +
+    // /token/… and /stock/…: no Home flash before the token view opens (bridge.js drops the class)
+    (tm || /^\/stock\/[^/]+\/?$/.test(path) ? `<script>document.documentElement.classList.add("tok-boot");</script><style>.tok-boot #home{display:none!important}</style>` : "") +
     `<script>window.__V8DATA__=${JSON.stringify(data).replace(/</g, "\\u003c")};` +
     (hash ? `if(!window.__initHash)window.__initHash=${JSON.stringify(hash)};` : "") +
     `</script>`;
