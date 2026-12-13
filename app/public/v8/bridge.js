@@ -10,8 +10,34 @@
   // purpose are not errors: WebKit rejects them as "… due to access control checks" / "Load failed".
   // While leaving, or for an AbortError, swallow the rejection so it never reaches the console.
   // Real failures (server errors, bad JSON, revert messages) are untouched.
-  var LEAVING = false;
-  ["pagehide", "beforeunload"].forEach(function (ev) { window.addEventListener(ev, function () { LEAVING = true; }); });
+  var LEAVING = false, LEAVE_T = 0, INFLIGHT = [];
+  // WebKit prints "Fetch API cannot load … due to access control checks" for a request the NAVIGATION
+  // cancels (before pagehide, whatever .catch the caller has). So same-origin READ requests (GET, and
+  // POST /api/rpc — read-only allowlist) carry our own AbortController and are aborted when the page is
+  // left: the browser then sees a plain AbortError. Writes (auth, upload, …) are never touched.
+  if (window.fetch && window.AbortController) {
+    var nativeFetch = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      var url = typeof input === "string" ? input : input instanceof URL ? input.href : null;
+      var method = String((init && init.method) || "GET").toUpperCase();
+      var same = url != null && (url.charAt(0) === "/" && url.charAt(1) !== "/" || url.indexOf(location.origin + "/") === 0);
+      var read = method === "GET" || (method === "POST" && /^(https?:\/\/[^/]+)?\/api\/rpc(\?|$)/.test(url || ""));
+      if (!same || !read || (init && init.signal)) return nativeFetch(input, init);
+      var ac = new AbortController(), p = nativeFetch(input, Object.assign({}, init, { signal: ac.signal }));
+      INFLIGHT.push(ac);
+      var done = function () { var i = INFLIGHT.indexOf(ac); if (i >= 0) INFLIGHT.splice(i, 1); };
+      p.then(done, done);
+      return p;
+    };
+  }
+  function leaving() {
+    LEAVING = true;
+    INFLIGHT.splice(0).forEach(function (ac) { try { ac.abort(); } catch (e) {} });
+    // still here 3 s later (wallet deep link, download, cancelled navigation)? then we did not leave:
+    // real failures must surface again
+    clearTimeout(LEAVE_T); LEAVE_T = setTimeout(function () { LEAVING = false; }, 3000);
+  }
+  ["pagehide", "beforeunload"].forEach(function (ev) { window.addEventListener(ev, leaving); });
   window.addEventListener("pageshow", function (e) { if (e.persisted) LEAVING = false; }); // back/forward cache restore
   function cancelled(e) { return LEAVING || (!!e && e.name === "AbortError"); }
   window.addEventListener("unhandledrejection", function (e) { if (cancelled(e.reason)) e.preventDefault(); });
