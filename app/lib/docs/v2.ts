@@ -268,7 +268,7 @@ Crypto pair assets (HYPE, KNTQ) are not stock tokens; see [Pair assets](/docs/pa
     desc: "COUR's own token: buyback & burn, airdrops in $COUR, staking in Q1 2027.",
     md: `**$COUR is live on Elysium.** It launched on cour.fun on Monday 14 December 2026 with the same contracts and rules as every other token: no presale, no private allocation.
 
-::metrics 20 %=Of trading volume → buyback & burn|$COUR=Airdrops, paid with vesting|Q1 2027=Staking $COUR|1B=Fixed supply
+::metrics 20 %=Of fees → buyback & burn|$COUR=Airdrops, paid with vesting|Q1 2027=Staking $COUR|1B=Fixed supply
 
 | $COUR | |
 |---|---|
@@ -281,7 +281,7 @@ Only this address is the official $COUR. On cour.fun it carries a gold **Officia
 
 ## Buyback & burn
 
-**20 % of trading volume** is used to buy $COUR on the market and burn it: the bought $COUR is sent to \`0x…dEaD\`, where nobody can move it. The supply only goes down.
+**20 % of fees** is used to buy $COUR on the market and burn it: the bought $COUR is sent to \`0x…dEaD\`, where nobody can move it. The supply only goes down.
 
 Every buyback is an on-chain transaction anyone can check, and the totals are listed in the weekly report on [X](https://x.com/courdotfun).
 
