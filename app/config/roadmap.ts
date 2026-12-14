@@ -35,7 +35,7 @@ export const ROADMAP: Roadmap = {
         { month: 1, title: "Community + Airdrop Season 1", airdrop: 1, status: "planned",
           text: "Leaderboards for trading, creators and token launches, with rewards paid in $COUR (vested). Airdrop Season 1 starts; points earned this season set your pack allocation in the Oink Collection." },
         { month: 2, title: "Staking $COUR", status: "planned",
-          text: "Stake $COUR to earn a share (20%) of platform revenue, paid in real yield. Audited before launch." },
+          text: "Stake $COUR to earn from the platform: 20% of platform revenue goes to staking rewards and $KNTQ buybacks. Audited before launch." },
         { month: 3, title: "Oink Collection", status: "planned",
           text: "Oink becomes NFTs and packs. Season 1 airdrops are claimed as packs in the Oink Collection, and NFTs trade on the Oink marketplace on cour.fun." },
       ],

@@ -264,14 +264,38 @@ Crypto pair assets (HYPE, KNTQ) are not stock tokens; see [Pair assets](/docs/pa
   },
   {
     slug: "cour", title: "$COUR", group: "For everyone",
-    desc: "COUR's own token.",
-    md: `**$COUR launches on Elysium through cour.fun on Monday 14 December 2026.** It uses the same contracts and rules as every other token — no presale, no private allocation.
+    desc: "COUR's own token: buyback & burn, airdrops in $COUR, staking in Q1 2027.",
+    md: `**$COUR is live on Elysium.** It launched on cour.fun on Monday 14 December 2026 with the same contracts and rules as every other token: no presale, no private allocation.
 
-Details (contract address, parameters, team initial buy) will be published here and on [X](https://x.com/courdotfun) right after the launch transaction.
+::metrics 20 %=Of trading volume → buyback & burn|$COUR=Airdrops, paid with vesting|Q1 2027=Staking $COUR|1B=Fixed supply
 
-## What's next
+| | |
+|---|---|
+| Contract | ${a("0xe1f86f20eb53bc08044c9c9fff7ac307cb78bbbe")} |
+| Network | Elysium |
+| Pair asset | KNTQ |
+| Supply | 1,000,000,000 $COUR (18 decimals) |
 
-The 2027 plan for $COUR starts with community leaderboards and seasonal airdrops, then staking: stake $COUR to earn a share (20%) of platform revenue, paid in real yield. Audited before launch. See the full [Roadmap](/roadmap) for each quarter and its status.`,
+Only this address is the official $COUR. On cour.fun it carries a gold **Official** badge; any other token named COUR is shown as "Not the official COUR".
+
+## Buyback & burn
+
+**20 % of trading volume** is used to buy $COUR on the market and burn it: the bought $COUR is sent to \`0x…dEaD\`, where nobody can move it. The supply only goes down.
+
+Every buyback is an on-chain transaction anyone can check, and the totals are listed in the weekly report on [X](https://x.com/courdotfun).
+
+## Airdrops
+
+Airdrops are **paid in $COUR**, with **vesting**: each allocation unlocks over time instead of all at once. Allocations come from seasonal points (trading, creating and launching on cour.fun); the schedule for each season is published before it starts. See the [Roadmap](/roadmap).
+
+## Staking (Q1 2027)
+
+Stake $COUR to earn from the platform. **20 % of platform revenue** goes to staking rewards and to buybacks of $KNTQ. Staking is audited before it goes live.
+
+## Good to know
+
+- Buyback & burn, airdrops and staking are run by the COUR team. They are commitments, not rules written into the $COUR contract, and they can change; any change is announced first.
+- $COUR can lose value like any token. Nothing here is investment advice. See [Risks](/docs/risks).`,
   },
   {
     slug: "faq", title: "FAQ & Glossary", group: "For everyone",
