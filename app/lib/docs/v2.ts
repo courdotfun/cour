@@ -269,7 +269,7 @@ Crypto pair assets (HYPE, KNTQ) are not stock tokens; see [Pair assets](/docs/pa
 
 ::metrics 20 %=Of trading volume → buyback & burn|$COUR=Airdrops, paid with vesting|Q1 2027=Staking $COUR|1B=Fixed supply
 
-| | |
+| $COUR | |
 |---|---|
 | Contract | ${a("0xe1f86f20eb53bc08044c9c9fff7ac307cb78bbbe")} |
 | Network | Elysium |
