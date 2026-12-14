@@ -168,6 +168,8 @@
     /** tests: visible logical range + bar count */
     view: function () { if (!S.chart) return null; var r = S.chart.timeScale().getVisibleLogicalRange(); return { from: r && r.from, to: r && r.to, bars: S.data.length, kind: S.kind, tf: S.tf }; },
   };
+  // loaded with defer: the old chart was kept invisible meanwhile (html.lwc-pending) — release it either way
+  document.documentElement.classList.remove("lwc-pending");
   // the library may load after v9 already drew the open token (deep link): take over now
   if (window._tkTok && typeof window.renderChart === "function") try { window.renderChart(null); } catch (e) {}
 })();
