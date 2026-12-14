@@ -36,7 +36,7 @@ Uniswap v4 on Elysium (third party): PoolManager [`0xE2e105d3F7209A9DA11f83cCf3E
 
 ## Detect new tokens
 
-The Factory emits **`TokenLaunched`** once per token.
+The Factory emits `TokenLaunched` once per token.
 
 | Field | Value |
 |---|---|
@@ -69,7 +69,7 @@ Real example: the $COUR launch, tx `0x93b736ade5933a47fd9da8c40cf687cf986885435a
 | Uniswap v4 `Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)` | `0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f` | PoolManager | every trade after graduation (topic1 = the token's poolId) |
 
 - **Curve trades:** `CurveTrade` comes from the curve, not the Factory. Filter by topic0 + topic1 = the token (no address filter), or by the curve address from `TokenLaunched`.
-- **`stockAmount`** is the gross pair asset in (buy, incl. fee + tax) or out (sell, before the fee). `tax` is the anti-snipe tax.
+- `stockAmount` is the gross pair asset in (buy, incl. fee + tax) or out (sell, before the fee). `tax` is the anti-snipe tax.
 - **Graduated:** topic0 and poolId checked on a fork. No token has graduated on mainnet yet. In the graduating buy any pair asset not needed is refunded.
 
 **Price, market cap, progress** (pair asset with `sd` decimals; read `decimals()`, EQX tokens use 8):
@@ -81,7 +81,7 @@ Real example: the $COUR launch, tx `0x93b736ade5933a47fd9da8c40cf687cf986885435a
 | Progress | `curve.progressBps()` (10000 = graduates) = `(vT0 − vT) / (vT0 − vTStop)` | 100 % |
 | Phase | `curve.graduated() == false` | `true` |
 
-Pair asset USD prices: `GET https://cour.fun/api/stocks`. Everything at once for one token: **`GET https://cour.fun/api/public/token/<address>`** (read on-chain, 60 requests/min/IP, CORS open):
+Pair asset USD prices: `GET https://cour.fun/api/stocks`. Everything at once for one token: `GET https://cour.fun/api/public/token/<address>` (read on-chain, 60 requests/min/IP, CORS open):
 
 ```json
 {"chainId":99901,"address":"0xe1f8…bbbe","name":"cour","symbol":"COUR","decimals":18,
