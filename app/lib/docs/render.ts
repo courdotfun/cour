@@ -21,10 +21,10 @@ export interface Rendered { html: string; toc: { id: string; title: string }[]; 
 
 export function renderMd(md: string): Rendered {
   // links whose label is inline code: render before splitting code spans
-  md = md.replace(/\[`([^`]+)`\]\(([^)\s]+)\)/g, (_, c, u) => `\u0000L${encodeURIComponent(c)}|${encodeURIComponent(u)}\u0000`);
+  md = md.replace(/\[`([^`]+)`\]\(([^)\s]+)\)/g, (_, c, u) => `\u0000L${encodeURIComponent(c)}\u0001${encodeURIComponent(u)}\u0000`);
   const lines = md.split("\n"), out: string[] = [], toc: { id: string; title: string }[] = [];
   let i = 0;
-  const fix = (h: string) => h.replace(/\u0000L([^|]+)\|([^\u0000]+)\u0000/g, (_, c, u) => { const url = decodeURIComponent(u); return `<a href="${esc(url)}" target="_blank" rel="noopener"><code>${esc(decodeURIComponent(c))}</code></a>`; });
+  const fix = (h: string) => h.replace(/\u0000L([^\u0001]+)\u0001([^\u0000]+)\u0000/g, (_, c, u) => { const url = decodeURIComponent(u); return `<a href="${esc(url)}" target="_blank" rel="noopener"><code>${esc(decodeURIComponent(c))}</code></a>`; });
   while (i < lines.length) {
     const l = lines[i];
     if (!l.trim()) { i++; continue; }
@@ -64,7 +64,7 @@ export function renderMd(md: string): Rendered {
     while (i < lines.length && lines[i].trim() && !/^(#{2,3}\s|\||```|::|\d+\.\s|-\s)/.test(lines[i])) para.push(lines[i++]);
     out.push(`<p>${fix(inline(para.join(" ")))}</p>`);
   }
-  const text = md.replace(/\u0000L([^|]+)\|[^\u0000]+\u0000/g, (_, c) => decodeURIComponent(c)).replace(/[#*`|>]/g, " ").replace(/\s+/g, " ").trim();
+  const text = md.replace(/\u0000L([^\u0001]+)\u0001[^\u0000]+\u0000/g, (_, c) => decodeURIComponent(c)).replace(/[#*`|>]/g, " ").replace(/\s+/g, " ").trim();
   return { html: out.join("\n"), toc, text };
 }
 
