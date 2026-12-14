@@ -82,7 +82,7 @@
 
   // ── one router for the whole app: /docs/<slug> is a real path (no hash), every other view keeps
   //    v9's "#/view" hash on "/". Docs pages switch client-side from one prefetched JSON. ──
-  var LEGACY = { "how-cour-works": "overview", "holder-rewards": "fee-modes", elysium: "getting-on-elysium", "robinhood-chain": "overview", keeper: "overview" };
+  var LEGACY = { "how-cour-works": "overview", "holder-rewards": "fee-modes", elysium: "getting-on-elysium", "robinhood-chain": "overview", keeper: "overview", integrating: "trade-via-contract" };
   var ALL = null, ALL_P = null, NAV = D0 ? D0.nav : null, INDEX = D0 ? D0.index : null, CUR = null, SEC = null;
   function slugOf(path) { var m = /^\/docs(?:\/([a-z0-9-]+))?\/?$/.exec(path || ""); if (!m) return null; var s = m[1] || "overview"; return LEGACY[s] || s; }
   function prefetch() {

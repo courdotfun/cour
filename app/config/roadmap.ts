@@ -28,7 +28,7 @@ export const ROADMAP: Roadmap = {
   lead: "Community and airdrops first, DeFi features next, more chains at the end of the year. Four quarters, one airdrop season each.",
   quarters: [
     {
-      q: "Q1 2027", months: "Jan – Mar", focus: "Community, staking & the Oink Collection", airdrop: 1,
+      q: "Q1 2027", months: "Jan – Mar", focus: "Community, staking, Oink Collection & COUR v2", airdrop: 1,
       goal: "An active community, with 30-day retention measured.",
       gate: "Leaderboards & Airdrop S1 running",
       items: [
@@ -36,6 +36,8 @@ export const ROADMAP: Roadmap = {
           text: "Leaderboards for trading, creators and token launches, with rewards paid in $COUR (vested). Airdrop Season 1 starts; points earned this season set your pack allocation in the Oink Collection." },
         { month: 2, title: "Staking $COUR", status: "planned",
           text: "Stake $COUR to earn from the platform: 20% of platform revenue goes to staking rewards and $KNTQ buybacks. Audited before launch." },
+        { month: 3, title: "COUR v2: curve as a Uniswap v4 hook", status: "planned",
+          text: "COUR v2: bonding curve as a Uniswap v4 hook, so tokens are tradable on any v4 app from the first block." },
         { month: 3, title: "Oink Collection", status: "planned",
           text: "Oink becomes NFTs and packs. Season 1 airdrops are claimed as packs in the Oink Collection, and NFTs trade on the Oink marketplace on cour.fun." },
       ],

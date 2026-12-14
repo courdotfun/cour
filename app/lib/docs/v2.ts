@@ -5,6 +5,7 @@
 //   ::metrics a=label|b=label…   ::curve   ::fees   ::modes   ::timeline   ::snipe
 import deployment from "@/lib/chain/deployment-99901.json";
 import { pairAssets } from "@/lib/chains/registry";
+import { KIT_INTEGRATIONS_MD, KIT_TRADE_MD } from "./kit.gen";
 
 export type DocGroup = "For everyone" | "For builders" | "Legal";
 export interface Doc2 { slug: string; title: string; group: DocGroup; desc: string; md: string }
@@ -323,6 +324,16 @@ Stake $COUR to earn from the platform. **20 % of platform revenue** goes to stak
   },
   // ───────────────────────────── FOR BUILDERS
   {
+    slug: "integrations", title: "Integrations", group: "For builders",
+    desc: "Everything a bot, terminal or aggregator needs to list and trade COUR tokens: contracts, events, quotes, fees, brand.",
+    md: KIT_INTEGRATIONS_MD,
+  },
+  {
+    slug: "trade-via-contract", title: "Trade via contract", group: "For builders",
+    desc: "Quote, buy and sell any COUR token from your own code, before and after graduation.",
+    md: KIT_TRADE_MD,
+  },
+  {
     slug: "contracts", title: "Contracts", group: "For builders",
     desc: "Every COUR contract on Elysium, who owns it, and what the owner can do.",
     md: `Elysium (chain 99901), final set, verified on the explorer. Deployment block 22714785.
@@ -360,10 +371,11 @@ Factory, Router, FeeVault and PriceReaderV4 are owned by the EOA ${a(OWNER)} (Ow
   {
     slug: "api", title: "Public API", group: "For builders",
     desc: "Read-only HTTP endpoints served by cour.fun.",
-    md: `All endpoints are \`GET\`, read-only, JSON, CORS same-origin. Responses are cached for a few seconds at the edge; please poll no faster than every 2 s.
+    md: `All endpoints are \`GET\`, read-only, JSON. \`/api/public/*\` is open to any origin (CORS *); the others are same-origin. Responses are cached for a few seconds at the edge; please poll no faster than every 2 s.
 
 | Endpoint | Returns |
 |---|---|
+| \`/api/public/token/<address>\` | one token straight from the contracts: phase, price, market cap, progress, pool key (CORS open, 60/min) |
 | \`/api/ix/tokens?filter=new\\|trending\\|graduated&limit=\` | token list |
 | \`/api/ix/token/<address>\` | one token (curve state, volume, trade count) |
 | \`/api/ix/trades?token=<address>&trader=<address>&limit=\` | trades, newest first |
@@ -386,29 +398,6 @@ GET /api/ix/trades?token=0x564b3e6736c62ba584ebdbe640d599d65310c1a3&limit=1
 Amounts are raw integers (token: 18 decimals; pair asset: its own decimals).`,
   },
   {
-    slug: "integrating", title: "Integrating", group: "For builders",
-    desc: "Quote and trade a COUR token from your own code.",
-    md: `Trades go through the **Router** ${a(d.router)}. It works before and after graduation.
-
-\`\`\`ts
-import { createPublicClient, createWalletClient, http, parseAbi } from "viem";
-const ROUTER = "${d.router}";
-const abi = parseAbi([
-  "function quoteBuy(address token, uint256 stockIn) view returns (uint256 tokensOut)",
-  "function quoteSell(address token, uint256 tokensIn) view returns (uint256 stockOut)",
-  "function buy(address token, uint256 stockIn, uint256 minOut, uint256 deadline) returns (uint256)",
-  "function sell(address token, uint256 tokensIn, uint256 minOut, uint256 deadline) returns (uint256)",
-]);
-// 1. approve the pair asset (buy) or the token (sell) to ROUTER
-// 2. quote, then send with a 1 % minimum and a deadline
-const out = await pc.readContract({ address: ROUTER, abi, functionName: "quoteBuy", args: [token, stockIn] });
-await wc.writeContract({ address: ROUTER, abi, functionName: "buy",
-  args: [token, stockIn, (out * 99n) / 100n, BigInt(Math.floor(Date.now() / 1000) + 600)] });
-\`\`\`
-
-Find a token's curve with \`Factory.curveOf(token)\`; \`curve.graduated()\` tells you which phase it is in. Pair-asset decimals vary (EQX tokens use 8) — always read \`decimals()\`.`,
-  },
-  {
     slug: "events", title: "Events & ABIs", group: "For builders",
     desc: "What the contracts emit.",
     md: `| Event | Emitted by | When |
@@ -416,13 +405,13 @@ Find a token's curve with \`Factory.curveOf(token)\`; \`curve.graduated()\` tell
 | \`TokenLaunched\` | Factory | a token is created |
 | \`CurveTrade(token, trader, isBuy, stockAmount, tokenAmount, fee, tax, vS, vT)\` | Curve | every curve trade |
 | \`Graduated\` | Factory / curve | a curve graduates (positionId is 0: the LP NFT is at \`0x…dEaD\`) |
-| \`FeeTaken(token, payer, fee, creatorSide, platformSide)\` | Hook | every pool swap fee |
+| \`FeeTaken(token, payer, fee, creatorSide, platformSide)\` | FeeVault (curve trades) / Hook (pool swaps) | every fee |
 | \`FeeClaimed\` / \`HolderClaimed\` / \`PlatformClaimed\` | FeeVault | claims |
 | \`BuybackExecuted(token, stockIn, tokensOut, burned)\` | FeeVault | buybacks |
 | \`FeeRecipientChanged\` | FeeVault | recipient handover |
 | \`StockSet\`, \`LaunchParamsSet\`, \`LaunchesPausedSet\`, \`TreasurySet\` | Factory / FeeVault | admin changes |
 
-Verified sources and ABIs are on the explorer pages listed in [Contracts](/docs/contracts).`,
+Verified sources and ABIs are on the explorer pages listed in [Contracts](/docs/contracts). Full signatures and topic0 of each event: [Integrations](/docs/integrations).`,
   },
   {
     slug: "security", title: "Security", group: "For builders",
@@ -438,7 +427,8 @@ What has been done: unit, fuzz and invariant tests; fork tests against Elysium m
     desc: "What changed and when.",
     md: `| Date | Change |
 |---|---|
-| 14 Dec 2026 | $COUR launch (planned) |
+| 14 Dec 2026 | Integration kit for bots, terminals and aggregators ([Integrations](/docs/integrations)) and the public token API \`/api/public/token/<address>\` |
+| 14 Dec 2026 | $COUR launched: \`0xe1f86f20eb53bc08044c9c9fff7ac307cb78bbbe\` |
 | 13 Dec 2026 | cour.fun moves to Elysium |
 | 12 Dec 2026 | Elysium contract set live (PriceReaderV4 spot pricing, owner handover, 17 pair assets) |`,
   },
