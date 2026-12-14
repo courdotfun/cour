@@ -558,17 +558,36 @@ body.theme-cartoon .cf{border-top:2.5px solid var(--ink,#14161a)}
   // ---- token / stock chart on TradingView Lightweight Charts (public/v8/chart-lwc.js); v9's SVG chart
   // stays only as the fallback when the library did not load
   ["lwc-scripts", `<script src="/v8/bridge.js"></script>`, `<script src="/v8/bridge.js"></script>
-<script src="/v8/vendor/lightweight-charts-5.4.0.js"></script>
-<script src="/v8/chart-lwc.js"></script>`],
+<script>document.documentElement.classList.add("lwc-pending");</script>
+<script src="/v8/vendor/lightweight-charts-5.4.0.js" defer onerror="document.documentElement.classList.remove('lwc-pending')"></script>
+<script src="/v8/chart-lwc.js" defer></script>`], // defer: the chart library never holds the first paint (black screen on a cold load)
   ["lwc-render", `function renderChart(burst){var host=document.getElementById("tkChart");if(!host)return;`, `function renderChart(burst){if(window.courLwc&&window.courLwc.draw())return;var host=document.getElementById("tkChart");if(!host)return;`],
   ["lwc-css", `  .tk-draws,.tk-inds{display:none!important}`, `  .tk-draws,.tk-inds{display:none!important}
   #token.lwc-on #tkChartWrap{display:none}
+  .lwc-pending #tkChartWrap{visibility:hidden}
   .tk-lwc{position:relative;width:100%;margin-top:6px}
   .tk-lwc-legend{position:absolute;left:8px;top:4px;z-index:3;font:600 11px var(--mono);color:var(--text);pointer-events:none;display:none;white-space:nowrap}
   .tk-lwc-legend .m{color:var(--muted);font-weight:500}
   .tk-lwc-empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:0 16px;color:var(--muted);font:500 13px var(--sans);pointer-events:none;z-index:2}
   .tk-lwc-credit{font:500 10.5px var(--sans);color:var(--muted);text-align:right;margin:4px 2px 0}
   .tk-lwc-credit a{color:inherit;text-decoration:underline}`],
+  // first paint: Home's token rows are drawn by v9's script at the end of an ~800 KB page (seconds on a slow
+  // phone) — until then the area was an empty black block ("kedip hitam"). Theme-coloured card skeletons
+  // sit there instead; v9's render() replaces them (#sections.innerHTML).
+  ["home-skeleton", `<div id="sections"></div>`, `<div id="sections"><div class="sk-wrap" aria-hidden="true"><div class="row-head"><i class="sk sk-h"></i></div><div class="hscroll sk-row"><div class="card sk-card"><div class="sk-top"><i class="sk sk-ava"></i><div><i class="sk sk-l1"></i><i class="sk sk-l2"></i></div></div><i class="sk sk-mc"></i><i class="sk sk-sp"></i><i class="sk sk-ft"></i></div><div class="card sk-card"><div class="sk-top"><i class="sk sk-ava"></i><div><i class="sk sk-l1"></i><i class="sk sk-l2"></i></div></div><i class="sk sk-mc"></i><i class="sk sk-sp"></i><i class="sk sk-ft"></i></div><div class="card sk-card"><div class="sk-top"><i class="sk sk-ava"></i><div><i class="sk sk-l1"></i><i class="sk sk-l2"></i></div></div><i class="sk sk-mc"></i><i class="sk sk-sp"></i><i class="sk sk-ft"></i></div><div class="card sk-card"><div class="sk-top"><i class="sk sk-ava"></i><div><i class="sk sk-l1"></i><i class="sk sk-l2"></i></div></div><i class="sk sk-mc"></i><i class="sk sk-sp"></i><i class="sk sk-ft"></i></div></div><div class="row-head"><i class="sk sk-h"></i></div><div class="hscroll sk-row"><div class="card sk-card"><div class="sk-top"><i class="sk sk-ava"></i><div><i class="sk sk-l1"></i><i class="sk sk-l2"></i></div></div><i class="sk sk-mc"></i><i class="sk sk-sp"></i><i class="sk sk-ft"></i></div><div class="card sk-card"><div class="sk-top"><i class="sk sk-ava"></i><div><i class="sk sk-l1"></i><i class="sk sk-l2"></i></div></div><i class="sk sk-mc"></i><i class="sk sk-sp"></i><i class="sk sk-ft"></i></div><div class="card sk-card"><div class="sk-top"><i class="sk sk-ava"></i><div><i class="sk sk-l1"></i><i class="sk sk-l2"></i></div></div><i class="sk sk-mc"></i><i class="sk sk-sp"></i><i class="sk sk-ft"></i></div><div class="card sk-card"><div class="sk-top"><i class="sk sk-ava"></i><div><i class="sk sk-l1"></i><i class="sk sk-l2"></i></div></div><i class="sk sk-mc"></i><i class="sk sk-sp"></i><i class="sk sk-ft"></i></div></div></div></div>`],
+  ["home-skeleton-css", `  .tk-draws,.tk-inds{display:none!important}`, `  .tk-draws,.tk-inds{display:none!important}
+  .sk-wrap .sk{display:block;background:var(--surface-2);border-radius:8px;opacity:.6;animation:skPulse 1.3s ease-in-out infinite}
+  @keyframes skPulse{50%{opacity:.28}}
+  .sk-wrap .sk-h{width:150px;height:22px}
+  .sk-wrap .sk-card{min-height:190px;display:flex;flex-direction:column;gap:12px;pointer-events:none}
+  .sk-wrap .sk-top{display:flex;gap:10px;align-items:center}
+  .sk-wrap .sk-ava{width:44px;height:44px;border-radius:12px;flex:none}
+  .sk-wrap .sk-l1{width:96px;height:13px;margin-bottom:7px}
+  .sk-wrap .sk-l2{width:58px;height:10px}
+  .sk-wrap .sk-mc{width:84px;height:20px;margin-top:6px}
+  .sk-wrap .sk-sp{width:100%;height:40px}
+  .sk-wrap .sk-ft{width:60%;height:10px}
+  @media (prefers-reduced-motion:reduce){.sk-wrap .sk{animation:none}}`],
 ];
 
 const applied = [];
