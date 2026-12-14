@@ -53,3 +53,6 @@ docs/lighthouse/
 
 # internal notes (repo is public)
 docs/internal/
+
+# Internal drafts (outreach DMs): local only, never pushed — the repo is public
+docs/OUTREACH.md
