@@ -32,7 +32,7 @@ All verified on the Elysium explorer (source + ABI). Final set, deployment block
 
 Uniswap v4 on Elysium (third party): PoolManager [`0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1`](https://elysium.kinetiq.xyz/explorer/address/0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1), Universal Router [`0xa13f7611115752deb2b13813bdde16a5073e4b45`](https://elysium.kinetiq.xyz/explorer/address/0xa13f7611115752deb2b13813bdde16a5073e4b45), V4Quoter [`0x379f556c5a748bd7cc9baf0f7a344094ac1814f5`](https://elysium.kinetiq.xyz/explorer/address/0x379f556c5a748bd7cc9baf0f7a344094ac1814f5), StateView [`0x27ed73ae0652fdcf71d6793412a7525f32be9dfe`](https://elysium.kinetiq.xyz/explorer/address/0x27ed73ae0652fdcf71d6793412a7525f32be9dfe), Permit2 [`0x000000000022D473030F116dDEE9F6B43aC78BA3`](https://elysium.kinetiq.xyz/explorer/address/0x000000000022D473030F116dDEE9F6B43aC78BA3), WHYPE [`0xba876237b0f021a6c6d852d6c26e107997cc5e81`](https://elysium.kinetiq.xyz/explorer/address/0xba876237b0f021a6c6d852d6c26e107997cc5e81).
 
-⚠ Token contracts and curve clones are not verified on the explorer one by one. Every token runs the same `COURToken` code and every curve is a minimal proxy of the verified Curve implementation above. To check that an address is a real COUR token, call `Factory.isCOURToken(token)` (or `Factory.curveOf(token) != 0`).
+The official $COUR token is verified on the explorer. ⚠ Other token contracts and the curve clones are not verified one by one. Every token runs the same `COURToken` code and every curve is a minimal proxy of the verified Curve implementation above. To check that an address is a real COUR token, call `Factory.isCOURToken(token)` (or `Factory.curveOf(token) != 0`).
 
 ## Detect new tokens
 
