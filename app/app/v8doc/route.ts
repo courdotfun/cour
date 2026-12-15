@@ -216,7 +216,7 @@ export async function GET(req: NextRequest) {
       title,
       description: `${listed?.name ?? token.name ?? tick} ($${tick}) is paired with ${pair} on COUR. Bonding curve → Uniswap v4, LP burned at graduation.`,
       url: `${SITE}/token/${token.address}`,
-      image: `${SITE}/token/${token.address}/opengraph-image?v=2`,
+      image: `${SITE}/token/${token.address}/opengraph-image?v=3`,
       alt: `$${tick} on COUR — paired with ${pair}`,
     };
   }

@@ -4,7 +4,8 @@
 export const SITE = "https://cour.fun";
 export const OG_TITLE = "COUR — Token launchpad on Elysium";
 export const OG_DESC = "Launch tokens paired with stocks & crypto. Bonding curve → Uniswap v4, LP burned at graduation.";
-export const OG_IMAGE = `${SITE}/og/cour-og.png?v=2`;
+export const OG_IMAGE_PATH = "/og/cour-og-v2.png?v=3";
+export const OG_IMAGE = `${SITE}${OG_IMAGE_PATH}`;
 export const OG_ALT = "COUR — launch tokens paired with stocks & crypto on Elysium";
 export const TWITTER_SITE = "@courdotfun";
 
