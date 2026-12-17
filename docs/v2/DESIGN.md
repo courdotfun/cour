@@ -1,6 +1,23 @@
 # COUR v2 — bonding curve as a Uniswap v4 hook · DESIGN (stage 1, no contract code)
 
-Status: **DRAFT FOR OWNER APPROVAL** · 2026-12-17 · supersedes the sketch in `docs/V2_CURVE_HOOK.md`.
+Status: **APPROVED 2026-12-18** (owner) · supersedes the sketch in `docs/V2_CURVE_HOOK.md`.
+
+> **Revisions 2026-12-18 (owner decisions + fork proof) — these override the text below where they differ.**
+> - Decisions: D1 = B · D2 = only the initial buy is tax-free · D3 = official Universal Router, no COUR router ·
+>   D4 = LP NFT → `0x…dEaD` · D5 = WHYPE only, UI auto-wraps · D6 = unpriced quotes allowed, badge "USD unavailable" ·
+>   D7 = min buyback 0.40 % of the graduation raise · D8 = TWAP guard in both phases · D9 = exact-output rejected ·
+>   D10 = open quotes + denylist + `customQuoteEnabled` default ON · D12 = **no allowlist**, public at mainnet ·
+>   D13 = owner `0xBfD4F1E813A0287918517e2f8F2B57884bD7c488` · D11 = origin traced, see `docs/CHAIN_FACTS.md`.
+> - **Direction (final): the new contracts ARE "COUR".** Publicly there is no v1/v2: no version labels, badges,
+>   "v1 closed" pages, v1 endpoints/ABIs/events in frontend, docs, API (`/api/public/token/:address`, no `/v2`), kit,
+>   SDK, ABIs, brand. Frontend/indexer read only the new Factory; the old indexer is switched off after the transition.
+>   The new official $COUR is launched by the owner through the new Factory; the old $COUR address is never presented as
+>   $COUR. No migration/snapshot. The only on-chain action on the old contracts: `setLaunchesPaused(true)` on the old
+>   Factory via an `admin.html` button the owner clicks when the new contracts go live. "v1/v2" below = internal only.
+>   §9–§11 are superseded accordingly (no v1 labels, merged views or legacy pages).
+> - **Graduation is a FULL FILL in `beforeSwap`** (fork-proven, `docs/v2/PROOF_FORK.md`): the official V4Quoter
+>   rejects partial fills, so the `afterSwap` partial-fill graduation of §4.4 is now only a defensive fallback.
+> - Trader attribution everywhere (indexer, live trades, leaderboard, top users) = **`tx.from`**, never an event's `sender`.
 Chain: Elysium 99901 (facts: `docs/CHAIN_FACTS.md`, Elysium section). v1 = tag `elysium-v1`, live, **never modified**.
 
 ---
@@ -163,6 +180,15 @@ Input = quote (buy) / token (sell); price direction depends on `tokenIsZero` (ha
 - **Exemptions**: `sender == FactoryV2` (initial buy: fee yes, tax no), `sender == FeeVaultV2` (buyback: no fee, no tax), as v1.
 
 ### 4.4 Graduation in the same swap
+
+**Production path (fork-proven): `beforeSwap`, full fill.** When `gross − fee ≥ needed` and the trader's
+`sqrtPriceLimitX96` allows P_grad, the hook (a) mints the fee, (b) self-swaps `needed` quote on its own pool with limit
+P_grad (own callbacks skipped by v4 `noSelfCall`), receiving the remaining curve tokens, (c) graduates (steps 1, 3–5 below;
+the price is already exactly P_grad), and (d) returns `BeforeSwapDelta(+(qIn + fee), −tOut)`: the trader receives the
+curve tokens through the unspecified delta and the rest of the input swaps against the new full-range LP in the same
+swap. Fee/tax are on the full input (all of it is used). Quotable by the official V4Quoter.
+
+Fallback path (partial fill, below): only if the price reaches P_grad without the crossing branch (rounding edge).
 
 `afterSwap` sees `sqrtP` at or beyond P_grad (the buy filled the curve to P_grad; any unfilled input was never taken from
 the trader — partial fill, same economic result as v1's refund):

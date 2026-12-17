@@ -123,11 +123,20 @@ State read 2026-12-17: Factory `owner() = 0xBfD4F1E813A0287918517e2f8F2B57884bD7
 `launchesPaused() = false`, `launchAllowlistEnabled() = false`, start/grad MC 4,000 / 60,000 USD, `minRefLiqUsd = 5,000`.
 FeeVault `owner()` and `treasury()` = `0xBfD4…c488`.
 
-**Discrepancy to clear up:** `docs/ELYSIUM_DEPLOY_PLAN.md` (deploy table) lists Factory `0x597e0FE5254FBeA0EE7C9b8345Aa98AD6fb68383`
-(+ Router/FeeVault/PriceReader/Hook `0x4CFa…`, `0x9aA5…`, `0x7487…`, `0xdd96…`). On-chain that factory is owned by the old deployer
-`0x7902…8eD4` and `launchesPaused() = true`. It is NOT the factory the app, indexer or integration kit use. Most likely an earlier
-deployment that was superseded; confirm with the owner and label it in the deploy plan. v1 close-out (`setLaunchesPaused`) targets
-`0x6F0B…ee10` only.
+**Factory `0x597e0FE5254FBeA0EE7C9b8345Aa98AD6fb68383` — label: unknown to the owner, NOT used by the app.**
+Listed in `docs/ELYSIUM_DEPLOY_PLAN.md` (deploy table, with Router/FeeVault/PriceReader/Hook `0x4CFa…`, `0x9aA5…`, `0x7487…`,
+`0xdd96…`). Origin traced read-only on 2026-12-18 (Blockscout `getcontractcreation` + git history; no call to the contract):
+- created in tx `0x82fe52b6ea8f21b469df6af1728ab53cb49db40224103dcf0bd5dc52ab304264`, block 22,575,274,
+  **2026-12-11 17:26:14 UTC**, by the COUR deployer `0x79024445A8C532ec460Da587a7008815858c8eD4` (the same deployer that
+  created the live set);
+- the live Factory `0x6F0B…ee10` was created by the same deployer ~4 h later (tx `0xdcb8f71e…cd2c7`, block 22,715,065,
+  2026-12-11 21:37:56 UTC);
+- git: `26a8a53` marks "old 99901 set DEPRECATED" (that first set used the keeper-based PriceReader) and `a6410ed`
+  "FINAL set live on 99901 (PriceReaderV4 spot) … old set paused". The deploy-plan line "DeployCore: … Factory `0x82fe52b6…4264`"
+  is this creation tx hash.
+- Conclusion: the **first Elysium deployment (keeper PriceReader), superseded the same day by the PriceReaderV4 set, launches
+  paused, ownership never handed over** (owner = deployer, read on 2026-12-17 before the "no calls" instruction).
+  The old-Factory close-out (`setLaunchesPaused(true)`) targets `0x6F0B…ee10` only.
 
 ## Pair / quote assets with v4 routes
 
