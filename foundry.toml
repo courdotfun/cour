@@ -15,7 +15,11 @@ fs_permissions = [
     { access = "read-write", path = "./docs" },
     { access = "read-write", path = "./deployments" },
 ]
-gas_reports = ["COURFactory", "COURCurve", "COURHook", "COURFeeVault", "COURRouter"]
+# Per-file optimizer: COURHook must fit EIP-170 (24,576 B). Runs 2000 for that file only; everything else keeps
+# the global via_ir + 44,444,444 runs (verification: pass --optimizer-runs 2000 for COURHook).
+additional_compiler_profiles = [{ name = "hook", optimizer_runs = 2000 }]
+compilation_restrictions = [{ paths = "src/COURHook.sol", optimizer_runs = 2000 }]
+gas_reports = ["COURFactory", "COURHook", "COURFeeVault", "COURPriceReader", "COURToken"]
 fuzz = { runs = 1000 }
 invariant = { runs = 256, depth = 32, fail_on_revert = false }
 
