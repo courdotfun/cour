@@ -86,3 +86,51 @@ also run on the anvil fork during the deploy rehearsal.)
 - Robinhood Universal Router's v4 struct has an extra `minHopPriceX36` field → COUR core never uses it; `COURRouter` and `COURFeeVault` swap against the PoolManager directly via `unlock`.
 - Stock tokens are ERC-20 + ERC-8056; all COUR accounting uses **raw** amounts. Decimals are read via `decimals()`, never assumed (tested 6/8/18).
 - Stock tokens may be paused → only transfers/claims revert transiently; accrual accounting never corrupts.
+
+---
+
+# Chain Facts (Elysium, chainId 99901) — COUR v1 live, v2 design input
+
+Gas token HYPE. RPC `https://rpc.elysium.kinetiq.xyz` (public, rate limited). Explorer (Blockscout):
+`https://elysium.kinetiq.xyz/explorer`. Uniswap addresses: Uniswap/contracts `deployments/99901.md` (official),
+recorded in `script/config/elysium.json`.
+
+## Uniswap v4 / Permit2 — re-checked on-chain 2026-12-17 (block ~26.63M, read-only `cast`)
+
+| Contract | Address | Check |
+|---|---|---|
+| PoolManager | `0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1` | code 24,009 B; `protocolFeeController() = 0x0` (no protocol fee today); `owner() = 0xA9aE0c5eb238a519b7f5Af27415eb6Dd0744Da8D` (can set a controller later) |
+| PositionManager | `0x1d1C51b9d07fD27d36412A2b66CC23D19Eb3E518` | `poolManager()` = PoolManager ✓; selectors present in bytecode: `modifyLiquidities` `0xdd46508f`, **`modifyLiquiditiesWithoutUnlock` `0x4afe393c`** (needed for in-swap graduation), `nextTokenId` `0x75794a3c` |
+| StateView | `0x27ed73ae0652fdcf71d6793412a7525f32be9dfe` | code 3,531 B |
+| V4Quoter | `0x379f556c5a748bd7cc9baf0f7a344094ac1814f5` | code 6,118 B; `poolManager()` = PoolManager ✓ |
+| Universal Router | `0xa13f7611115752deb2b13813bdde16a5073e4b45` | code 24,380 B (official; command set / version still to confirm before v2 SDK work) |
+| Permit2 | `0x000000000022D473030F116dDEE9F6B43aC78BA3` | code 9,152 B (canonical) |
+
+## COUR v1 (tag `elysium-v1`) — LIVE, never modified by v2
+
+Source of truth: `deployments/99901.json` = `app/lib/chain/deployment-99901.json` = `docs/INTEGRATION_KIT.md`.
+
+| Contract | Address |
+|---|---|
+| Factory | `0x6F0B7F6D5818998B0000eEeD4D1FEfbed7Cbee10` |
+| Router | `0x6C3229f0BC33bD8d3709c0215d62BBF099C907F6` |
+| Hook | `0xc13a12318251A85D1819714d9972d8D4D4A8a0CC` |
+| FeeVault | `0x4f07776ccca39C37263f903F817b6F207538BB7D` |
+| PriceReaderV4 | `0xB95A3c6296ffb228EC4ce825F29F4CC3D4ACD006` |
+| Curve impl / GraduationImpl | `0xa71d3e3F67FDEfd7910A27dB35759F4D1ede2df7` / `0xAa76ba8FfE95DaC40eDd0dA2B397eB48C8E46F39` |
+
+State read 2026-12-17: Factory `owner() = 0xBfD4F1E813A0287918517e2f8F2B57884bD7c488`, `pendingOwner() = 0`,
+`launchesPaused() = false`, `launchAllowlistEnabled() = false`, start/grad MC 4,000 / 60,000 USD, `minRefLiqUsd = 5,000`.
+FeeVault `owner()` and `treasury()` = `0xBfD4…c488`.
+
+**Discrepancy to clear up:** `docs/ELYSIUM_DEPLOY_PLAN.md` (deploy table) lists Factory `0x597e0FE5254FBeA0EE7C9b8345Aa98AD6fb68383`
+(+ Router/FeeVault/PriceReader/Hook `0x4CFa…`, `0x9aA5…`, `0x7487…`, `0xdd96…`). On-chain that factory is owned by the old deployer
+`0x7902…8eD4` and `launchesPaused() = true`. It is NOT the factory the app, indexer or integration kit use. Most likely an earlier
+deployment that was superseded; confirm with the owner and label it in the deploy plan. v1 close-out (`setLaunchesPaused`) targets
+`0x6F0B…ee10` only.
+
+## Pair / quote assets with v4 routes
+
+`script/config/elysium-pairs.json` (17 routes): WHYPE `0xba87…5e81` (18 dec, vs USDC), KNTQ `0xe45a…acf0` (18, vs HYPE),
+wNVDAx/wSPYx/wQQQx (18), EQ stock tokens EQNVDA/EQTSLA/EQAAPL/EQGOOG/EQMETA/EQMSFT/EQAMZN/EQMU/EQSPCX/EQANT/EQSPY/EQQQQ (**8 dec**,
+vs USDC, pools with their own dynamic-fee hooks). USDC `0xb47c…0b65` (6 dec) is the USD-stable leg.
