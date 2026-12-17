@@ -54,7 +54,8 @@ library Constants {
     /// @notice Launch fee (creator pays only gas).
     uint256 internal constant LAUNCH_FEE = 0;
 
-    /// @notice Burn sink: owner of the graduation LP NFT; destination of BUYBACK_BURN tokens.
+    /// @notice Burn sink: destination of BUYBACK_BURN tokens and of graduation token rounding dust. (The graduation
+    ///         LP is NOT here: it is a position owned by COURHook, locked forever.)
     address internal constant DEAD = 0x000000000000000000000000000000000000dEaD;
 
     /// @notice Canonical Permit2 singleton.

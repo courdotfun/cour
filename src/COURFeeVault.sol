@@ -4,6 +4,7 @@ pragma solidity 0.8.26;
 import { Ownable, Ownable2Step } from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import { ReentrancyGuardTransient } from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
+import { FixedPointMathLib } from "solady/utils/FixedPointMathLib.sol";
 
 import { IPoolManager } from "v4-core/interfaces/IPoolManager.sol";
 import { IUnlockCallback } from "v4-core/interfaces/callback/IUnlockCallback.sol";
@@ -158,18 +159,22 @@ contract COURFeeVault is ICOURFeeVault, IUnlockCallback, Ownable2Step, Reentranc
         else if (!fe && te) t.eligibleSupply += amount;
     }
 
+    /// @dev 512-bit products (a tiny eligible supply can make accPerShare huge: no overflow DoS on transfers).
+    ///      Entitlements round DOWN, debts round UP: holders can never claim more than was distributed.
     function _settleToNewBalance(address token, address holder, uint256 newBal, uint256 acc) internal {
-        uint256 accumulated = (IERC20(token).balanceOf(holder) * acc) / Constants.ACC_PRECISION;
+        uint256 accumulated = FixedPointMathLib.fullMulDiv(IERC20(token).balanceOf(holder), acc, Constants.ACC_PRECISION);
         uint256 d = _debt[token][holder];
         if (accumulated > d) _pending[token][holder] += accumulated - d;
-        _debt[token][holder] = (newBal * acc) / Constants.ACC_PRECISION;
+        _debt[token][holder] = FixedPointMathLib.fullMulDivUp(newBal, acc, Constants.ACC_PRECISION);
     }
 
     function _accrue(address token, address holder) internal {
-        uint256 accumulated = (IERC20(token).balanceOf(holder) * _td[token].accPerShare) / Constants.ACC_PRECISION;
+        uint256 acc = _td[token].accPerShare;
+        uint256 bal = IERC20(token).balanceOf(holder);
+        uint256 accumulated = FixedPointMathLib.fullMulDiv(bal, acc, Constants.ACC_PRECISION);
         uint256 d = _debt[token][holder];
         if (accumulated > d) _pending[token][holder] += accumulated - d;
-        _debt[token][holder] = accumulated;
+        _debt[token][holder] = FixedPointMathLib.fullMulDivUp(bal, acc, Constants.ACC_PRECISION);
     }
 
     /// @dev unsold supply (hook / PoolManager), the locked LP and protocol contracts never earn dividends
@@ -311,7 +316,8 @@ contract COURFeeVault is ICOURFeeVault, IUnlockCallback, Ownable2Step, Reentranc
     function pendingHolder(address token, address holder) external view returns (uint256) {
         TokenData storage t = _td[token];
         if (t.mode != CreatorMode.HOLDERS || !_eligible(holder)) return 0;
-        uint256 accumulated = (IERC20(token).balanceOf(holder) * t.accPerShare) / Constants.ACC_PRECISION;
+        uint256 accumulated =
+            FixedPointMathLib.fullMulDiv(IERC20(token).balanceOf(holder), t.accPerShare, Constants.ACC_PRECISION);
         uint256 d = _debt[token][holder];
         return _pending[token][holder] + (accumulated > d ? accumulated - d : 0);
     }

@@ -17,6 +17,10 @@ Status: **APPROVED 2026-12-18** (owner) · supersedes the sketch in `docs/V2_CUR
 >   §9–§11 are superseded accordingly (no v1 labels, merged views or legacy pages).
 > - **Graduation is a FULL FILL in `beforeSwap`** (fork-proven, `docs/v2/PROOF_FORK.md`): the official V4Quoter
 >   rejects partial fills, so the `afterSwap` partial-fill graduation of §4.4 is now only a defensive fallback.
+> - **D4 changed 2026-12-18 (owner accepted the fallback):** the graduation LP is a full-range position owned by the
+>   immutable COURHook (salt `LP_SALT`), locked forever — NOT an NFT at `0x…dEaD` (an in-swap PositionManager mint cannot
+>   be funded for quotes the PoolManager does not hold yet; `docs/v2/STAGE2A.md`). Public copy: "LP locked forever (owned
+>   by the immutable COUR hook, no withdrawal path)"; never "burned to 0x…dEaD". Every "NFT → 0x…dEaD" below is superseded.
 > - Trader attribution everywhere (indexer, live trades, leaderboard, top users) = **`tx.from`**, never an event's `sender`.
 Chain: Elysium 99901 (facts: `docs/CHAIN_FACTS.md`, Elysium section). v1 = tag `elysium-v1`, live, **never modified**.
 
@@ -305,7 +309,7 @@ Known v1 risk carried over (owner decision 2026-12-12): a large swap in the laun
 - I-4 Mode, fee bps, quote, poolId of a token never change after launch.
 - I-5 Anti-snipe: buys at dt = 0 revert (except initial buy); tax(dt) matches `LaunchTax`; sells untaxed; vault/factory exemptions only.
 - I-6 Per-pool isolation: no action on pool A changes balances/accounting of pool B (incl. same quote asset).
-- I-7 Graduation happens exactly once, in the swap that reaches P_grad, at sold ≈ 79.5 % (tolerance from tick rounding); position owner `0x…dEaD`; no path reduces its liquidity.
+- I-7 Graduation happens exactly once, in the swap that reaches P_grad, at sold ≈ 79.5 % (tolerance from tick rounding); LP position owned by COURHook (salt `LP_SALT`, full range); no path reduces its liquidity (dedicated invariant).
 - I-8 No liquidity other than the curve position exists before graduation; no donate before graduation.
 - I-9 Curve-phase price ∈ [P0, P_grad] after every swap.
 - I-10 Zero balances: factory, hook (except the graduation reserve before graduation), and any COUR helper hold no stray funds after each call; no unsettled deltas.
