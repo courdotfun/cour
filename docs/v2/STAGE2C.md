@@ -46,6 +46,16 @@ approving this stage. Nothing here opens them.
   `scripts/verify-onchain.ts` = "indexer matches the chain" (CTEST: listed=false, absent from /tokens, 2 trades,
   holders = balances, Σ = totalSupply); lib progress == COURHook.progressBps on a fork through graduation (7/7).
   Live indexer lag after the new service: 24 s (unchanged range).
+- **C** ✅ `2d2baad` + `a4a49a2` — trading via the official Universal Router (V4_SWAP single, Permit2, amountOutMinimum,
+  1.5× gas), quotes via V4Quoter (both phases) with the hook's fee/tax rounding, pay-with-HYPE (wrap / v4 route), new
+  CreateParams + launch form (open quotes D10, HYPE via WHYPE auto-wrap D5, unpriced quote → start MC + "USD
+  unavailable" D6, "Launches are not open yet" while paused), claims/buyback on the new vault guards, SDK ported.
+  Tests: app unit 21 + fork (app calldata through the real router: buy == quote, fee == hook), SDK fork 22/22.
+- **Finding (C):** without an initial buy the Factory pulls a 0.01-unit quote probe (returned in the same tx,
+  COURFactory._probe) — the launch needs that balance + allowance. Fixed in the app; documented in the SDK README;
+  must be in the public docs / kit (H).
+- **Finding (C):** the anti-snipe table in PUBLIC_COPY used the NatSpec's unrounded values; the contract uses whole bps
+  (t=2 4.61 %, t=3 0.40 %, t=4 0). Corrected; proven by app/test/trade-math.test.ts.
 - **Finding for C/H:** send swaps with a gas buffer — a bare estimate can run out when the swap lands in a block with
   a newer timestamp (COURHook TWAP storage writes). Reproduced on a fork (193,919 / 199,202 gas, revert); 1.5× fixes it.
 - **Open owner question:** BUYBACK_BURN copy — "burned (sent to the burn address)" without showing the address?
