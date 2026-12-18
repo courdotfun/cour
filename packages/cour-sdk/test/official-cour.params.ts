@@ -8,7 +8,7 @@ export const PROBE = 10n ** 18n / 100n; // 0.01 KNTQ: what the Factory pulls (an
 export const COUR_PARAMS = {
   name: "COUR",
   symbol: "COUR",
-  metadataURI: "ipfs://QmNyxtRoVPWyx7zEXTjz9vf95s7iPdF5CHh6xLTUvrjHPD",
+  metadataURI: "ipfs://QmcfQRSKk2eLSEW1mZ7bMVTYTdfgQNgBG51Yd8mHYMhkuN",
   quote: KNTQ,
   creatorFeeBps: 300,
   creatorMode: 0, // CREATOR

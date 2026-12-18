@@ -1,18 +1,18 @@
-fork block 27380406 · launcher 0xBfD4F1E813A0287918517e2f8F2B57884bD7c488 · fee recipient 0xBfD4F1E813A0287918517e2f8F2B57884bD7c488
+fork block 27384947 · launcher 0xBfD4F1E813A0287918517e2f8F2B57884bD7c488 · fee recipient 0xBfD4F1E813A0287918517e2f8F2B57884bD7c488
 PASS mainnet state: launches are paused
 PASS launcher holds ≥ 0.01 KNTQ for the probe — {"kntq":"1.629662"}
 PASS paused: createToken refused (also for the owner) — "The contract function \"createToken\" reverted with the following signature:"
-PASS token address = the address simulated before sending (deterministic: launcher + salt + params) — {"token":"0xd12220428281EF871Fc8D1100049703723878CBa"}
+PASS token address = the address simulated before sending (deterministic: launcher + salt + params) — {"token":"0x1E31693575F6C12291be82cF06C689d724ddb4d5"}
 PASS Factory.isCOURToken(token)
-PASS name / symbol / metadataURI as given — {"nm":"COUR","sy":"COUR","uri":"ipfs://QmNyxtRoVPWyx7zEXTjz9vf95s7iPdF5CHh6xLTUvrjHPD"}
+PASS name / symbol / metadataURI as given — {"nm":"COUR","sy":"COUR","uri":"ipfs://QmcfQRSKk2eLSEW1mZ7bMVTYTdfgQNgBG51Yd8mHYMhkuN"}
 PASS TokenLaunched: quote KNTQ, fee 300 bps, mode CREATOR, usdPriced
-PASS start market cap = $4,000 (startMcQuote × KNTQ USD at launch) — {"startMcKNTQ":"19527.279887","kntqUsd":0.2048416381155646,"startMcUsd":"4000.00","poolSpotMcUsd":"4008.97"}
+PASS start market cap = $4,000 (startMcQuote × KNTQ USD at launch) — {"startMcKNTQ":"19521.422875","kntqUsd":0.20490309675245322,"startMcUsd":"4000.00","poolSpotMcUsd":"4010.17"}
 PASS FeeVault: mode CREATOR, fee recipient = treasury, creator = launcher — {"mode":0,"feeRecipient":"0xBfD4F1E813A0287918517e2f8F2B57884bD7c488","creator":"0xBfD4F1E813A0287918517e2f8F2B57884bD7c488"}
 PASS 0.01 KNTQ probe returned in the same tx (launcher KNTQ unchanged)
 PASS launches paused again right after
-PASS launcher gas (approve + create) at the current gas price is covered by its HYPE — {"gasUsed":"2104574","gasPriceGwei":1.437675001,"costHype":"0.003026","launcherHype":"0.039538","ownerTxsGas":"59604"}
-PASS buy (HYPE → KNTQ → COUR) while launches are paused; no anti-snipe tax after 5 s — {"kntqIn":"3173.837474","fee":"95.215124"}
-PASS creator side owed = 80 % of the fee — {"owed":"76.172099","fee":"95.215124"}
-PASS treasury claims the creator fee in KNTQ — {"claimedKNTQ":"76.172099"}
+PASS launcher gas (approve + create) at the current gas price is covered by its HYPE — {"gasUsed":"2103658","gasPriceGwei":1.437718751,"costHype":"0.003024","launcherHype":"0.039538","ownerTxsGas":"59604"}
+PASS buy (HYPE → KNTQ → COUR) while launches are paused; no anti-snipe tax after 5 s — {"kntqIn":"3173.065197","fee":"95.191956"}
+PASS creator side owed = 80 % of the fee — {"owed":"76.153565","fee":"95.191956"}
+PASS treasury claims the creator fee in KNTQ — {"claimedKNTQ":"76.153565"}
 
 ALL PASS

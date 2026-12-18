@@ -45,9 +45,9 @@ once, then badge, then open for the public. Steps 3–5 are one sitting in admin
 3. admin.html → **Open public launches** (owner account, type OPEN).
 4. admin.html → **Launch the official $COUR** (any account; fee recipient is fixed to the treasury): Approve 0.01 KNTQ →
    type COUR → Simulate (shows the token address) → Launch. Parameters: COUR/COUR, KNTQ, 300 bps, mode CREATOR, fee
-   recipient 0xBfD4…c488, no initial buy, metadata ipfs://QmNyxtRoVPWyx7zEXTjz9vf95s7iPdF5CHh6xLTUvrjHPD, salt
+   recipient 0xBfD4…c488, no initial buy, metadata ipfs://QmcfQRSKk2eLSEW1mZ7bMVTYTdfgQNgBG51Yd8mHYMhkuN, salt
    keccak256("COUR official token"). Launched from 0xBfD4…c488 the address is
-   **0xd12220428281EF871Fc8D1100049703723878CBa** (deterministic; fork dry runs + admin.html button test).
+   **0x1E31693575F6C12291be82cF06C689d724ddb4d5** (deterministic; fork dry runs + admin.html button test).
 5. admin.html → **Pause public launches** (owner) right after.
 6. **Set NEXT_PUBLIC_OFFICIAL_COUR_TOKEN** = the $COUR address (build-time variable) on production; set the roadmap item
    "Curve as a Uniswap v4 hook" (app/config/roadmap.ts) to `live`.
