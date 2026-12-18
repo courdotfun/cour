@@ -8,7 +8,7 @@ import { connect, getWallet } from "@/lib/chain/wallet";
 import { publicClientFor } from "@/lib/chain/client";
 import { erc20Abi, factoryAbi, priceReaderAbi } from "@/lib/chain/abi";
 import { erc20Balance, quoteUsd } from "@/lib/data/onchain";
-import { createToken, launchesPaused, uploadImageToIpfs, uploadMetadata, randomSalt } from "@/lib/features/launch";
+import { createToken, launchQuotePull, launchesPaused, uploadImageToIpfs, uploadMetadata, randomSalt } from "@/lib/features/launch";
 import { nativeToAsset, wrappedNative } from "@/lib/features/v4swap";
 import type { Hex } from "@/lib/data/types";
 import { friendlyError } from "@/lib/ui/errors";
@@ -140,10 +140,12 @@ export function CreateForm() {
       const startMcQuote = quote.priced ? 0n : startMc && parseFloat(startMc) > 0 ? parseUnits(startMc.trim(), quote.decimals) : 0n;
       if (!quote.priced && startMcQuote === 0n) throw new Error(`Set the starting market cap in ${quote.symbol}.`);
       const addr = await ensureWallet();
-      // D5: HYPE is paired through WHYPE — wrap what the initial buy is missing
-      if (initialBuyQuote > 0n && quote.address === WHYPE) {
+      // D5: HYPE is paired through WHYPE — wrap what the launch pulls (initial buy, or the 0.01 probe the Factory
+      // returns in the same transaction) if the wallet is short
+      if (quote.address === WHYPE) {
+        const need = await launchQuotePull(WHYPE, initialBuyQuote, LAUNCH_CHAIN_ID);
         const have = await erc20Balance(WHYPE, addr as Hex, LAUNCH_CHAIN_ID);
-        if (have < initialBuyQuote) await nativeToAsset({ chainId: LAUNCH_CHAIN_ID, asset: WHYPE, amountIn: initialBuyQuote - have, minOut: initialBuyQuote - have });
+        if (have < need) await nativeToAsset({ chainId: LAUNCH_CHAIN_ID, asset: WHYPE, amountIn: need - have, minOut: need - have });
       }
       setPhase(0);
       let image: string | undefined;

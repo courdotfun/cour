@@ -37,6 +37,14 @@ export interface LaunchResult {
   poolId: Hex;
 }
 
+/** Quote the Factory pulls from the launching wallet: the initial buy, or the 0.01-unit probe (10^decimals / 100),
+ *  returned in the same transaction, when there is no initial buy (COURFactory._probe). */
+export async function launchQuotePull(quote: Hex, initialBuyQuote: bigint, chainId: number = DEFAULT_CHAIN_ID): Promise<bigint> {
+  if (initialBuyQuote > 0n) return initialBuyQuote;
+  const dec = Number(await publicClientFor(chainId).readContract({ address: quote, abi: erc20Abi, functionName: "decimals" }));
+  return 10n ** BigInt(dec) / 100n;
+}
+
 /** Factory.launchesPaused() — public launches are open only when this is false. */
 export async function launchesPaused(chainId: number = DEFAULT_CHAIN_ID): Promise<boolean> {
   const { contracts } = requireActiveChain(chainId);
@@ -49,17 +57,22 @@ export async function createToken(params: CreateParams, chainId: number = DEFAUL
   // Network guard: wallet on chainId + session signed on chainId (prompts if not).
   const { address } = await guardAction({ chainId, to: contracts.factory, label: "Launch token" });
 
-  // The initial buy is paid in the quote asset; approve the factory if needed.
-  if (params.initialBuyQuote > 0n) {
+  // The Factory pulls quote from the launching wallet: the initial buy, or — without one — a 0.01-unit probe that it
+  // returns in the same transaction (COURFactory._probe: proves the quote moves 1:1). Either way it needs an
+  // allowance and that balance.
+  const pull = await launchQuotePull(params.quote, params.initialBuyQuote, chainId);
+  const have = (await publicClient.readContract({ address: params.quote, abi: erc20Abi, functionName: "balanceOf", args: [address] })) as bigint;
+  if (have < pull) throw new Error("Your wallet needs at least the launch amount of the quote asset (0.01 when there is no initial buy — it is returned in the same transaction).");
+  {
     const current = await erc20Allowance(params.quote, address, contracts.factory, chainId);
-    if (current < params.initialBuyQuote) {
+    if (current < pull) {
       await guardAction({ chainId, to: params.quote, label: "Approve quote asset" });
       onPhase?.("approve");
       const ah = await requireWalletClient().writeContract({
         address: params.quote,
         abi: erc20Abi,
         functionName: "approve",
-        args: [contracts.factory, params.initialBuyQuote],
+        args: [contracts.factory, pull],
         account: address,
         chain: null,
       });
