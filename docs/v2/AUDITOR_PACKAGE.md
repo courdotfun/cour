@@ -61,7 +61,7 @@ change an existing token's fee, mode or curve.**
 8. The vault is solvent: claims owed ≤ ERC-6909 balance held, per currency (`vaultSolvent`).
 
 Runs: default 256×32; profile `audit` 10,000 runs × depth 40 (`FOUNDRY_PROFILE=audit`), log
-`docs/evidence/2026-12-18/invariant-10k.log`.
+`docs/evidence/2026-12-18/audit-10k-dd66bee.txt` (47/47, EXIT 0; see `AUDIT.md` for the evidence correction).
 
 ## 5. Areas we consider most delicate
 

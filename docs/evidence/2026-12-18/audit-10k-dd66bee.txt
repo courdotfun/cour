@@ -1,0 +1,277 @@
+commit dd66beee628f6290b0ebc09f7a9206a2384db651  profile=audit (fuzz 10000, invariant 10000x40)  --threads 2  start 2026-12-18T15:14:53Z
+No files changed, compilation skipped
+
+Ran 8 tests for test/fork/Graduation.t.sol:GraduationForkTest
+[PASS] test_antiSnipe_firstSecondReverts() (gas: 2276675)
+[PASS] test_edge_exactStopAtGraduationPrice() (gas: 17299019)
+[PASS] test_edge_oneWeiShort_noGraduation() (gas: 4753987)
+[PASS] test_edge_sellRightAfterGraduation_sameBlock() (gas: 4899260)
+[PASS] test_feeAndTax_twoSegments_split_seconds1to5() (gas: 7999146)
+[PASS] test_graduatesExactlyOnce_remainderOnNewPool() (gas: 2710147)
+[PASS] test_quoteParity_crossing_token0() (gas: 7914235)
+[PASS] test_quoteParity_crossing_token1() (gas: 7432508)
+Suite result: ok. 8 passed; 0 failed; 0 skipped; finished in 98.48s (82.52s CPU time)
+
+Ran 3 tests for test/proof/ProofCurveHookFork.t.sol:ProofCurveHookForkTest
+[PASS] test_proof_afterSwapGraduation_bothOrientations() (gas: 7383805)
+[PASS] test_proof_tokenIsCurrency0() (gas: 3722327)
+[PASS] test_proof_tokenIsCurrency1() (gas: 4944497)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 124.34s (118.07s CPU time)
+
+Ran 2 tests for test/fork/Reentrancy.t.sol:ReentrancyForkTest
+[PASS] test_callbackQuote_noQuoteCodeRunsDuringGraduation() (gas: 7607635)
+[PASS] test_lock_refusesSwapAddDonate() (gas: 2691028)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 64.13s (49.71s CPU time)
+
+Ran 19 tests for test/fork/Core.t.sol:CoreForkTest
+[PASS] testFuzz_tradeSequence_invariants(uint256) (runs: 24, μ: 3741713, ~: 3736547)
+[PASS] test_buyWithBindingPriceLimitReverts() (gas: 2558723)
+[PASS] test_buyback_floorIsMinOfMinBuybackAndCap() (gas: 2841337)
+[PASS] test_buyback_lowDecimalQuote_works() (gas: 3345793)
+[PASS] test_clamp_freeSellAtStartIsReverted() (gas: 3109076)
+[PASS] test_curvePhase_noLiquidity_noDonate_noExactOut_noForeignInit() (gas: 3014574)
+[PASS] test_initialBuy_feeYes_taxNo_cap() (gas: 5837310)
+[PASS] test_launchParamRules() (gas: 78466)
+[PASS] test_launch_failClosed_whenRouteCannotPrice() (gas: 95335)
+[PASS] test_launch_unpricedQuotes_6and18decimals_trade() (gas: 6459185)
+[PASS] test_launch_usdPriced_WHYPE_start4k_grad79pct() (gas: 2286524)
+[PASS] test_mode_buyback_guards_bothPhases() (gas: 6472518)
+[PASS] test_mode_creator_and_platform_claims() (gas: 2448136)
+[PASS] test_mode_holders_dividends() (gas: 2716107)
+[PASS] test_poolQuoteReserve_ignoresThirdPartyNarrowLiquidity() (gas: 3095523)
+[PASS] test_quoteRules() (gas: 6285124)
+[PASS] test_realQuotes_KNTQ_EQNVDA_USDC() (gas: 8743836)
+[PASS] test_twap_recordsPostSwapTick_exactMean() (gas: 4723234)
+[PASS] test_usdcPricedAtOneDollar() (gas: 2400835)
+Suite result: ok. 19 passed; 0 failed; 0 skipped; finished in 206.80s (194.18s CPU time)
+
+Ran 3 tests for test/unit/CurveLib.t.sol:CurveLibTest
+[PASS] testFuzz_curveShape(uint256,bool) (runs: 10000, μ: 13722, ~: 13916)
+[PASS] testFuzz_feeSplitExact(uint256) (runs: 10000, μ: 1263, ~: 1193)
+[PASS] testFuzz_launchTax_monotone_boundedAndZeroAfter5s(uint256,uint256) (runs: 10000, μ: 1931, ~: 1692)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 1.34s (1.34s CPU time)
+
+Ran 12 tests for test/invariant/COURInvariants.t.sol:COURInvariantsTest
+[PASS] invariant_callSummary() (runs: 10000, calls: 400000, reverts: 0)
+
+╭----------+---------------+-------+---------+----------╮
+| Contract | Selector      | Calls | Reverts | Discards |
++=======================================================+
+| Handler  | attack        | 44589 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buy           | 44501 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buyback       | 44453 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimCreator  | 44399 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimHolder   | 44769 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimPlatform | 44541 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | sell          | 44248 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | transfer      | 44324 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | warp          | 44176 | 0       | 0        |
+╰----------+---------------+-------+---------+----------╯
+
+[PASS] invariant_curvePriceInRange() (runs: 10000, calls: 400000, reverts: 0)
+
+╭----------+---------------+-------+---------+----------╮
+| Contract | Selector      | Calls | Reverts | Discards |
++=======================================================+
+| Handler  | attack        | 44589 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buy           | 44501 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buyback       | 44453 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimCreator  | 44399 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimHolder   | 44769 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimPlatform | 44541 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | sell          | 44248 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | transfer      | 44324 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | warp          | 44176 | 0       | 0        |
+╰----------+---------------+-------+---------+----------╯
+
+[PASS] invariant_hookHoldsOnlyItsReserve() (runs: 10000, calls: 400000, reverts: 0)
+
+╭----------+---------------+-------+---------+----------╮
+| Contract | Selector      | Calls | Reverts | Discards |
++=======================================================+
+| Handler  | attack        | 44589 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buy           | 44501 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buyback       | 44453 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimCreator  | 44399 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimHolder   | 44769 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimPlatform | 44541 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | sell          | 44248 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | transfer      | 44324 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | warp          | 44176 | 0       | 0        |
+╰----------+---------------+-------+---------+----------╯
+
+[PASS] invariant_lockedLpNeverDecreases() (runs: 10000, calls: 400000, reverts: 0)
+
+╭----------+---------------+-------+---------+----------╮
+| Contract | Selector      | Calls | Reverts | Discards |
++=======================================================+
+| Handler  | attack        | 44589 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buy           | 44501 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buyback       | 44453 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimCreator  | 44399 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimHolder   | 44769 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimPlatform | 44541 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | sell          | 44248 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | transfer      | 44324 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | warp          | 44176 | 0       | 0        |
+╰----------+---------------+-------+---------+----------╯
+
+[PASS] invariant_outsidersNeverTouchLpOrCurve() (runs: 10000, calls: 400000, reverts: 0)
+
+╭----------+---------------+-------+---------+----------╮
+| Contract | Selector      | Calls | Reverts | Discards |
++=======================================================+
+| Handler  | attack        | 44589 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buy           | 44501 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buyback       | 44453 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimCreator  | 44399 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimHolder   | 44769 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimPlatform | 44541 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | sell          | 44248 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | transfer      | 44324 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | warp          | 44176 | 0       | 0        |
+╰----------+---------------+-------+---------+----------╯
+
+[PASS] invariant_phaseMonotonic_graduateOnce() (runs: 10000, calls: 400000, reverts: 0)
+
+╭----------+---------------+-------+---------+----------╮
+| Contract | Selector      | Calls | Reverts | Discards |
++=======================================================+
+| Handler  | attack        | 44589 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buy           | 44501 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buyback       | 44453 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimCreator  | 44399 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimHolder   | 44769 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimPlatform | 44541 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | sell          | 44248 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | transfer      | 44324 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | warp          | 44176 | 0       | 0        |
+╰----------+---------------+-------+---------+----------╯
+
+[PASS] invariant_poolIsolation() (runs: 10000, calls: 400000, reverts: 0)
+
+╭----------+---------------+-------+---------+----------╮
+| Contract | Selector      | Calls | Reverts | Discards |
++=======================================================+
+| Handler  | attack        | 44589 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buy           | 44501 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buyback       | 44453 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimCreator  | 44399 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimHolder   | 44769 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimPlatform | 44541 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | sell          | 44248 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | transfer      | 44324 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | warp          | 44176 | 0       | 0        |
+╰----------+---------------+-------+---------+----------╯
+
+[PASS] invariant_supplyConserved() (runs: 10000, calls: 400000, reverts: 0)
+
+╭----------+---------------+-------+---------+----------╮
+| Contract | Selector      | Calls | Reverts | Discards |
++=======================================================+
+| Handler  | attack        | 44589 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buy           | 44501 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buyback       | 44453 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimCreator  | 44399 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimHolder   | 44769 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimPlatform | 44541 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | sell          | 44248 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | transfer      | 44324 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | warp          | 44176 | 0       | 0        |
+╰----------+---------------+-------+---------+----------╯
+
+[PASS] invariant_vaultSolvent() (runs: 10000, calls: 400000, reverts: 0)
+
+╭----------+---------------+-------+---------+----------╮
+| Contract | Selector      | Calls | Reverts | Discards |
++=======================================================+
+| Handler  | attack        | 44589 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buy           | 44501 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | buyback       | 44453 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimCreator  | 44399 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimHolder   | 44769 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | claimPlatform | 44541 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | sell          | 44248 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | transfer      | 44324 | 0       | 0        |
+|----------+---------------+-------+---------+----------|
+| Handler  | warp          | 44176 | 0       | 0        |
+╰----------+---------------+-------+---------+----------╯
+
+[PASS] test_holders_flashBorrowGetsNoDividend() (gas: 1170995)
+[PASS] test_holders_sellerGetsNoShareOfOwnSellFee() (gas: 635370)
+[PASS] test_holders_tinyEligibleSupply_noOverflowDoS() (gas: 1026154)
+Suite result: ok. 12 passed; 0 failed; 0 skipped; finished in 3660.98s (5985.63s CPU time)
+
+Ran 6 test suites in 3661.01s (4156.07s CPU time): 47 tests passed, 0 failed, 0 skipped (47 total tests)
+EXIT 0  end 2026-12-18T16:15:56Z

@@ -2,8 +2,39 @@
 
 Scan: pashov `solidity-auditor` 4.1, 3 passes × 12 Opus agents, scope `src/` + `script/Deploy.s.sol` at `87bc8ab`.
 Full report: `docs/v2/audit/internal-audit-20261218.md` (16 findings, 20 leads; run files alongside).
-Status: **all findings below fixed in `295ff02`** (owner decisions D-A..D-D taken 2026-12-18). 44/44 tests; 10k-run
-invariant rerun after the fixes: `docs/evidence/2026-12-18/invariant-10k.log`.
+Status: fixes in `295ff02`, dedicated tests in `dd66bee` (owner decisions D-A..D-D taken 2026-12-18). Frozen as tag
+`audit-freeze-v2`.
+
+**Evidence correction (2026-12-18):** the file previously cited here as the 10k rerun,
+`docs/evidence/2026-12-18/invariant-10k.log`, contains only compiler lines and `EXIT 1` — no test ran. It is not
+evidence. The valid audit pass is the single run below, made after all fixes and tests.
+
+| Run | Result |
+|---|---|
+| `docs/evidence/2026-12-18/audit-10k-dd66bee.txt` — commit `dd66bee`, `FOUNDRY_PROFILE=audit`, `--threads 2`, all suites (unit + fork + invariant) | **47/47 passed, EXIT 0** (15:14–16:15 UTC) |
+| 9 invariants (vault solvent, locked LP never decreases, pool isolation, supply conserved, …) | 10,000 runs × depth 40 = 400,000 calls each, 0 failures |
+| unit fuzz (curve shape, launch tax, fee split) | 10,000 runs each |
+| fork fuzz `testFuzz_tradeSequence_invariants` | **24 runs** — inline `forge-config: default.fuzz.runs = 24` since `87bc8ab` (each run is a live-RPC fork launch, ~3.7 M gas). The same properties are covered locally by the 10k invariants above |
+| dev runs during fixing | `docs/evidence/2026-12-18/dev-suite-256.txt` — 47/47 at 256 runs |
+
+## Status per finding (final, at `audit-freeze-v2`)
+
+| # | Finding | Status | Proof |
+|---|---|---|---|
+| 1,3 | flash-borrowed PoolManager tokens earn HOLDERS dividends | **fixed** (D-A, one-block delay) | `test_holders_flashBorrowGetsNoDividend` |
+| 7,9 | HOLDERS seller earns part of own sell fee | **fixed** (D-A) | `test_holders_sellerGetsNoShareOfOwnSellFee` |
+| 5,10 | anti-snipe tax recaptured by creator / first holder | **fixed** (D-B, tax 100 % to treasury) | `test_feeAndTax_twoSegments_split_seconds1to5` |
+| 2 | TWAP recorded the pre-swap tick | **fixed** (post-swap tick in `afterSwap`, mean floored toward −∞) | `test_twap_recordsPostSwapTick_exactMean` (both token orders) |
+| 4,6 | floored ×1e18 prices broke the 3 % guard for 6/8-dec quotes | **fixed** (tick guard, 296 ticks) | `test_buyback_lowDecimalQuote_works` |
+| 8 | buyback minimum above the 2 % cap locks the budget | **fixed** (floor = min(minBuyback, cap)) | `test_buyback_floorIsMinOfMinBuybackAndCap` |
+| 12 | narrow third-party LP inflates the reserve / 2 % cap | **fixed** (hook's own `lpLiquidity` only) | `test_poolQuoteReserve_ignoresThirdPartyNarrowLiquidity` (mutant: reserve ×100) |
+| 11 | fee/tax on full input of a price-limited buy that stops early | **fixed** (D-C, extreme limit only) | `test_buyWithBindingPriceLimitReverts` |
+| 13 | contracts that cannot claim dilute HOLDERS dividends | **accepted** (D-D, documented in `PUBLIC_COPY.md`) | — |
+| 14–16 | launch pricing fail-open; USDC via pool | **fixed** (fail closed, USDC = $1); spot-price launch risk **accepted** (documented) | `test_launch_failClosed_whenRouteCannotPrice`, `test_usdcPricedAtOneDollar` |
+| — | HOLDERS rounding, overflow DoS (pre-scan) | **fixed** | `test_holders_tinyEligibleSupply_noOverflowDoS`, `invariant_vaultSolvent` |
+
+Each test added in `dd66bee` was mutation-checked: it fails with its fix reverted. Leads below remain **accepted /
+for the external auditor**, not fixed.
 
 ## Fixed before the scan (found by the invariant suite)
 
@@ -52,3 +83,5 @@ are a documented user risk), `cour-token-quote-blocked` (deliberate), others in 
   issues therefore affect no existing token, only future HOLDERS launches on the old set.
 - `launchesPaused() = false` at block 27,204,166 → the owner closes it with the "Close old launches" button in
   `script/owner/admin.html` (`setLaunchesPaused(true)`, nothing else on the old contracts).
+- **Closed by the owner:** tx `0xf1746ed02dcccabb7c8cdfd480c09bd9e2ebe18e6c6842fe0d49065fc97cbc2e`, block 27,241,767
+  (2026-12-18 15:30 UTC), status success; `launchesPaused() = true` re-read at block 27,242,433 on two RPCs.
