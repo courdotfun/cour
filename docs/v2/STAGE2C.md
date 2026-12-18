@@ -35,3 +35,17 @@ approving this stage. Nothing here opens them.
 | G | Metadata / logo | Upload (`/api/upload`, IPFS) → `metadataURI`; `/api/token-image/:address` + OG image read the new `TokenLaunched.metadataURI`; size/type limits; fallback logo. |
 | H | Docs + integration kit | `app/lib/docs/v2.ts`, `docs/INTEGRATION_KIT.md` → `gen-docs-kit.mjs`: replace with `PUBLIC_COPY.md`, addresses, events, Universal Router examples. No version wording (grep gate). |
 | I | Go-live gate (owner) | Preview E2E with a wallet on mainnet (launch blocked while paused → verified via fork), copy grep gate, CTEST/previous-Factory filter checks, then the owner OKs, the deployment files are swapped, promote, owner opens launches. |
+
+## Progress
+
+- **A** ✅ `61f69eb` — sync script (single source → app/SDK/indexer), on-chain check 19/19, Elysium-only registry,
+  Robinhood removed (owner), exclusion list + Official badge config, unit tests 13/13.
+- **B** ✅ `a4d3403` + `18ce518` — indexer for the deployed set. Railway service **`hyperindex-cour`** (owner
+  decision 2026-12-19; Postgres schema `cour`, HyperSync throttle 300 blocks; the live `hyperindex-elysium` / `ely1`
+  is untouched) — `https://hyperindex-cour-production.up.railway.app`. Docker build (envio codegen + tsc) green;
+  `scripts/verify-onchain.ts` = "indexer matches the chain" (CTEST: listed=false, absent from /tokens, 2 trades,
+  holders = balances, Σ = totalSupply); lib progress == COURHook.progressBps on a fork through graduation (7/7).
+  Live indexer lag after the new service: 24 s (unchanged range).
+- **Finding for C/H:** send swaps with a gas buffer — a bare estimate can run out when the swap lands in a block with
+  a newer timestamp (COURHook TWAP storage writes). Reproduced on a fork (193,919 / 199,202 gas, revert); 1.5× fixes it.
+- **Open owner question:** BUYBACK_BURN copy — "burned (sent to the burn address)" without showing the address?
