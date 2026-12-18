@@ -93,6 +93,33 @@
     <pre id="olog"></pre>
   </section>
   <section>
+    <h2>Launch the official $COUR — COURFactory.createToken</h2>
+    <ol>
+      <li>Works from <b>any</b> MetaMask account (that account becomes the token's <i>creator</i>); the creator fee always goes to the treasury below — it is a launch parameter.</li>
+      <li>Launches must be <b>open</b> (the Factory refuses every launch while paused, the owner's too). Order: <b>Open</b> (above) → <b>Approve</b> → <b>Launch $COUR</b> → <b>Pause</b> (above) → set <code>NEXT_PUBLIC_OFFICIAL_COUR_TOKEN</code> + redeploy → open again.</li>
+      <li>The Factory pulls 0.01 KNTQ from the launching account and returns it in the same transaction (no initial buy): the account needs 0.01 KNTQ and an approval of exactly 0.01 KNTQ.</li>
+      <li>Parameters are fixed in this page (calldata below) and were dry-run on a mainnet fork (packages/cour-sdk/test/official-cour.fork.ts). Type <code>COUR</code> to unlock.</li>
+    </ol>
+    <dl>
+      <dt>name / symbol</dt><dd>COUR / COUR</dd>
+      <dt>Pair</dt><dd>KNTQ 0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0 (USD route: start market cap $4,000)</dd>
+      <dt>Creator fee / mode</dt><dd>300 bps (3 %) / 0 = CREATOR</dd>
+      <dt>Fee recipient</dt><dd>0xBfD4F1E813A0287918517e2f8F2B57884bD7c488 (treasury)</dd>
+      <dt>Initial buy</dt><dd>0</dd>
+      <dt>metadataURI</dt><dd><a href="https://gateway.pinata.cloud/ipfs/QmNyxtRoVPWyx7zEXTjz9vf95s7iPdF5CHh6xLTUvrjHPD" target="_blank" rel="noopener">ipfs://QmNyxtRoVPWyx7zEXTjz9vf95s7iPdF5CHh6xLTUvrjHPD</a></dd>
+      <dt>salt</dt><dd>keccak256("COUR official token")</dd>
+      <dt>Launching account</dt><dd id="cAcct">—</dd>
+      <dt>KNTQ balance / approval</dt><dd id="cKntq">—</dd>
+      <dt>Token address (for this account)</dt><dd id="cAddr">— (shown by the simulation)</dd>
+    </dl>
+    <button id="cRefresh">Refresh</button>
+    <button id="cApprove" disabled>Approve 0.01 KNTQ</button>
+    <input id="cConfirm" placeholder="type COUR" autocomplete="off" style="font:inherit;padding:8px;border-radius:8px;border:1px solid #2f3d50;background:#070b10;color:#e6edf3;margin:0 8px">
+    <button id="cSim" disabled>Simulate launch</button>
+    <button id="cSend" class="danger" disabled>Launch $COUR</button>
+    <pre id="clog"></pre>
+  </section>
+  <section>
     <h2>Price routes — COURPriceReader.setRoute</h2>
     <ol>
       <li>A route gives a pair asset a USD price for <b>launches only</b> (start market cap = $4,000 at that price). Trades, fees, graduation and buybacks never read it.</li>
@@ -445,6 +472,66 @@
   $("fRefresh").onclick = async () => { try { await readFreeze(); } catch (e) { flog("Read failed: " + errText(e), "bad"); } };
   const origConnect3 = $("connect").onclick;
   $("connect").onclick = async () => { await origConnect3(); try { await readFreeze(); } catch (e) { flog("Read failed: " + errText(e), "bad"); } };
+// ------------------------------------------------------------ official $COUR launch (params: packages/cour-sdk/test/official-cour.params.ts)
+  // calldata checked by packages/cour-sdk/test/official-cour.calldata.ts (must equal createToken(COUR_PARAMS))
+  const COUR_CREATE = "0xbe5507c60000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000016000000000000000000000000000000000000000000000000000000000000001a000000000000000000000000000000000000000000000000000000000000001e0000000000000000000000000e45a355d9e9cad2ad85f2d03e3ee3102a036acf0000000000000000000000000000000000000000000000000000000000000012c0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000bfd4f1e813a0287918517e2f8f2b57884bd7c4880000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004d093a286b0dbbd198aa28fd834379da98fc6b20435e3d33c162fae00583ad300000000000000000000000000000000000000000000000000000000000000004434f5552000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004434f5552000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000035697066733a2f2f516d4e797874526f5650577978377a4558546a7a39766639357337695064463543486836784c545576726a4850440000000000000000000000";
+  const COUR_APPROVE = "0x095ea7b300000000000000000000000023f305446f8bd8bff71d556f0d8c48237ef6c3fd000000000000000000000000000000000000000000000000002386f26fc10000";
+  const KNTQ = "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0", PROBE = 10n ** 16n;
+  const clog = (msg, cls) => { const p = $("clog"); const d = document.createElement("div"); if (cls) d.className = cls; d.textContent = msg; p.appendChild(d); };
+  let cTx = null, cAllow = 0n, cBal = 0n;
+  async function readCour() {
+    await ensureChain();
+    const accs = await rpc("eth_accounts", []); const me = accs && accs[0];
+    $("cAcct").textContent = me || "(connect a wallet)";
+    if (!me) return;
+    cBal = BigInt(await rpc("eth_call", [{ to: KNTQ, data: "0x70a08231" + pad32(me) }, "latest"]));
+    cAllow = BigInt(await rpc("eth_call", [{ to: KNTQ, data: "0xdd62ed3e" + pad32(me) + pad32(NEW.COURFactory) }, "latest"]));
+    const f = (x) => (Number(x) / 1e18).toFixed(4);
+    $("cKntq").textContent = f(cBal) + " KNTQ / approved " + f(cAllow) + (cBal < PROBE ? "  — NEEDS ≥ 0.01 KNTQ" : "");
+    $("cApprove").disabled = cAllow >= PROBE || cBal < PROBE;
+    cTx = null; $("cSend").disabled = true;
+    $("cSim").disabled = $("cConfirm").value !== "COUR" || cAllow < PROBE || cBal < PROBE;
+  }
+  $("cRefresh").onclick = async () => { try { await readCour(); } catch (e) { clog("Read failed: " + errText(e), "bad"); } };
+  $("cConfirm").oninput = () => { cTx = null; $("cSend").disabled = true; $("cSim").disabled = $("cConfirm").value !== "COUR" || cAllow < PROBE || cBal < PROBE; };
+  $("cApprove").onclick = async () => {
+    try {
+      const me = (await rpc("eth_accounts", []))[0];
+      const tx = { from: me, to: KNTQ, data: COUR_APPROVE, value: "0x0" };
+      await rpc("eth_call", [tx, "latest"]);
+      clog("Approve 0.01 KNTQ to the Factory — confirm in MetaMask", "ok");
+      await waitReceipt(await rpc("eth_sendTransaction", [tx]), clog);
+    } catch (e) { clog("Approve failed or rejected: " + errText(e), "bad"); }
+    await readCour();
+  };
+  $("cSim").onclick = async () => {
+    try {
+      const me = (await rpc("eth_accounts", []))[0];
+      const tx = { from: me, to: NEW.COURFactory, data: COUR_CREATE, value: "0x0" };
+      const ret = await rpc("eth_call", [tx, "latest"]);
+      const token = addr(ret.slice(0, 66));
+      const code = await rpc("eth_getCode", [token, "latest"]);
+      if (code && code !== "0x") { clog("A token already exists at " + token + " — $COUR was already launched from this account.", "bad"); return; }
+      const gas = BigInt(await rpc("eth_estimateGas", [tx]));
+      $("cAddr").textContent = token;
+      clog("Simulation OK — $COUR will be " + token + " · gas " + gas, "ok");
+      cTx = { ...tx, gas: "0x" + ((gas * 3n) / 2n).toString(16) };
+      $("cSend").disabled = false;
+    } catch (e) {
+      const t = errText(e);
+      clog("Simulation reverted: " + t + (/LaunchesPaused|0x07b3e48e/i.test(t) ? " — launches are paused: open them first (section above)." : ""), "bad");
+      $("cSend").disabled = true;
+    }
+  };
+  $("cSend").onclick = async () => {
+    if (!cTx || $("cConfirm").value !== "COUR") return;
+    $("cSend").disabled = true;
+    try { await waitReceipt(await rpc("eth_sendTransaction", [cTx]), clog); clog("Next: pause launches (section above), then set NEXT_PUBLIC_OFFICIAL_COUR_TOKEN = " + $("cAddr").textContent + " and redeploy.", "ok"); }
+    catch (e) { clog("Send failed or rejected: " + errText(e), "bad"); }
+    cTx = null; $("cConfirm").value = ""; await readCour();
+  };
+  const origConnect4 = $("connect").onclick;
+  $("connect").onclick = async () => { await origConnect4(); try { await readCour(); } catch (e) { clog("Read failed: " + errText(e), "bad"); } };
 })();
 </script>
 </body>

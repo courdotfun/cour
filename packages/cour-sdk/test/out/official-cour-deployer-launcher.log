@@ -1,0 +1,19 @@
+fork block 27380416 · launcher 0x4dD2eBF22f5b8Bc7987AeC7fbfA0059ad2AdfB00 · fee recipient 0xBfD4F1E813A0287918517e2f8F2B57884bD7c488
+PASS mainnet state: launches are paused
+PASS launcher holds ≥ 0.01 KNTQ for the probe — {"kntq":"0.010000"}
+PASS paused: createToken refused (also for the owner) — "The contract function \"createToken\" reverted with the following signature:"
+PASS token address = the address simulated before sending (deterministic: launcher + salt + params) — {"token":"0xE6cb22eEF8E2eFB52B06De6B9bd7367A8fC9bA2e"}
+PASS Factory.isCOURToken(token)
+PASS name / symbol / metadataURI as given — {"nm":"COUR","sy":"COUR","uri":"ipfs://QmNyxtRoVPWyx7zEXTjz9vf95s7iPdF5CHh6xLTUvrjHPD"}
+PASS TokenLaunched: quote KNTQ, fee 300 bps, mode CREATOR, usdPriced
+PASS start market cap = $4,000 (startMcQuote × KNTQ USD at launch) — {"startMcKNTQ":"19503.862375","kntqUsd":0.20508758332185972,"startMcUsd":"4000.00","poolSpotMcUsd":"4013.78"}
+PASS FeeVault: mode CREATOR, fee recipient = treasury, creator = launcher — {"mode":0,"feeRecipient":"0xBfD4F1E813A0287918517e2f8F2B57884bD7c488","creator":"0x4dD2eBF22f5b8Bc7987AeC7fbfA0059ad2AdfB00"}
+PASS 0.01 KNTQ probe returned in the same tx (launcher KNTQ unchanged)
+PASS launches paused again right after
+PASS launcher gas (approve + create) at the current gas price is covered by its HYPE — {"gasUsed":"2082494","gasPriceGwei":1.100748906,"costHype":"0.002292","launcherHype":"0.000000","ownerTxsGas":"59604"}
+PASS buy (HYPE → KNTQ → COUR) while launches are paused; no anti-snipe tax after 5 s — {"kntqIn":"3170.032084","fee":"95.100963"}
+PASS creator side owed = 80 % of the fee — {"owed":"76.080770","fee":"95.100963"}
+PASS launcher cannot claim (not the fee recipient)
+PASS treasury claims the creator fee in KNTQ — {"claimedKNTQ":"76.080770"}
+
+ALL PASS

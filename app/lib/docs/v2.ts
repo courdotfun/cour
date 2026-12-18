@@ -33,6 +33,14 @@ export const FACTS = {
   buybackMinOfRaise: 0.4, buybackMaxOfReserve: 2, twapSeconds: 300,
 };
 
+/** official $COUR launch terms (owner, 19 Dec 2026) — fixed by the launch transaction, never changeable */
+const COUR_TERMS = [
+  "| Pair asset | KNTQ (USD-priced: starts at a $4,000 market cap) |",
+  "| Creator fee | 3 % on every trade, fixed forever |",
+  "| Fee mode | Creator — the creator side (80 % of the fee) goes to the COUR treasury |",
+  "| Initial buy | none |",
+].join("\n");
+
 export const DOCS2: Doc2[] = [
   // ───────────────────────────── FOR EVERYONE
   {
@@ -148,7 +156,7 @@ Safeguards (contract rules):
 ## Numbers for every token
 | | Value |
 |---|---|
-| Start market cap | $4,000 for a pair with a USD price; otherwise set by the creator in the pair asset |
+| Start market cap | $4,000 for a pair with a USD price; otherwise set by the creator in the pair asset. The launch price is rounded up to the pool's tick grid (at most +0.6 %) |
 | Graduation price | 14.97 × the launch price (≈ $59.9K market cap from a $4,000 start, at the pair's launch price) |
 | Tokens sold at graduation | 794.6 M (79.46 % of the supply) |
 | Pair asset in the curve at graduation | ≈ 3.1 × the start market cap (≈ $12.3K from a $4,000 start, at launch prices, before fees) |
@@ -292,14 +300,20 @@ Crypto pair assets (HYPE, KNTQ) are not stock tokens; see [Pair assets](/docs/pa
 | Contract | ${a(OFFICIAL_COUR_TOKEN)} |
 | Network | Elysium |
 | Supply | 1,000,000,000 $COUR (18 decimals) |
+${COUR_TERMS}
 
 Only this address is the official $COUR. On cour.fun it carries a gold **Official** badge; any other token named COUR is shown as "Not the official COUR".`
-      : `**$COUR launches on cour.fun**, with the same contracts and rules as every other token. Its contract address will be published here, and on cour.fun it will carry a gold **Official** badge. Until then, no token is the official $COUR.`) + `
+      : `**$COUR launches on cour.fun**, with the same contracts and rules as every other token. Its contract address will be published here, and on cour.fun it will carry a gold **Official** badge. Until then, no token is the official $COUR.
 
+| $COUR at launch | |
+|---|---|
+| Network | Elysium |
+| Supply | 1,000,000,000 $COUR (18 decimals) |
+${COUR_TERMS}`) + `
 
 ## Good to know
 
-- Buyback & burn, airdrops and staking of $COUR are plans of the COUR team, not rules written into the $COUR contract. They can change; any change is announced first. See the [Roadmap](/roadmap).
+- Plans for $COUR are on the [Roadmap](/roadmap). They are plans of the COUR team, not rules written into the $COUR contract, and they can change; any change is announced first.
 - $COUR can lose value like any token. Nothing here is investment advice. See [Risks](/docs/risks).`,
   },
   {

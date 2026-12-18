@@ -35,17 +35,34 @@ approving this stage. Nothing here opens them.
 
 ## Go-live checklist (I) — order matters
 
+The Factory refuses EVERY launch while paused (`createToken`: `if (launchesPaused) revert LaunchesPaused()` — no owner
+exemption), so $COUR cannot be launched before opening. Owner decision 2026-12-19: open → launch $COUR → pause again at
+once, then badge, then open for the public. Steps 3–5 are one sitting in admin.html (≈ 1 minute, 4 transactions).
+
 1. Owner reviews the preview (stage-2c) and OKs it.
-2. Swap the deployment files (deployments/99901.json ← the deployed set), merge, promote the frontend.
-3. Owner opens public launches in admin.html (type OPEN).
-4. **Owner launches the official $COUR** on the COUR Factory.
-5. **Set NEXT_PUBLIC_OFFICIAL_COUR_TOKEN** = that token (build-time variable) on the production project.
-6. **Redeploy** the frontend (the variable is baked in at build).
-7. **Check**: Official badge on $COUR only; `/tokenlist.json` answers 200 and contains $COUR with the `official` tag
-   (validates against the token-lists schema); `/api/public/token/<$COUR>` official: true.
-8. **Roadmap:** set the "Curve as a Uniswap v4 hook" item in app/config/roadmap.ts to `live` (redeploy with step 6).
+2. Swap the deployment files (deployments/99901.json ← the deployed set), merge, promote the frontend (launches stay
+   paused). Production env: remove the old `OFFICIAL_COUR_ADDRESS` (previous $COUR; the new code does not read it).
+3. admin.html → **Open public launches** (owner account, type OPEN).
+4. admin.html → **Launch the official $COUR** (any account; fee recipient is fixed to the treasury): Approve 0.01 KNTQ →
+   type COUR → Simulate (shows the token address) → Launch. Parameters: COUR/COUR, KNTQ, 300 bps, mode CREATOR, fee
+   recipient 0xBfD4…c488, no initial buy, metadata ipfs://QmNyxtRoVPWyx7zEXTjz9vf95s7iPdF5CHh6xLTUvrjHPD, salt
+   keccak256("COUR official token"). Launched from 0xBfD4…c488 the address is
+   **0xd12220428281EF871Fc8D1100049703723878CBa** (deterministic; fork dry runs + admin.html button test).
+5. admin.html → **Pause public launches** (owner) right after.
+6. **Set NEXT_PUBLIC_OFFICIAL_COUR_TOKEN** = the $COUR address (build-time variable) on production; set the roadmap item
+   "Curve as a Uniswap v4 hook" (app/config/roadmap.ts) to `live`.
+7. **Redeploy** the frontend (the variable is baked in at build) and promote.
+8. **Check**: Official badge on $COUR only; /docs/cour shows the contract + terms; `/tokenlist.json` answers 200 and
+   contains $COUR with the `official` tag; `/api/public/token/<$COUR>` official: true.
 9. **Check F's first real run**: within ~2 min the monitor log shows "token verified (MIT)" for $COUR and the explorer
    shows it verified with licence MIT (`getsourcecode` → LicenseType MIT).
+10. admin.html → **Open public launches** (owner) — public go-live.
+
+Evidence for steps 3–5: packages/cour-sdk/test/official-cour.fork.ts (logs test/out/official-cour-*-launcher.log:
+start MC $4,000.00, mode CREATOR, fee recipient = treasury, probe returned, trade while paused, treasury claims 80 %
+of the fee; a launcher other than the fee recipient cannot claim) and script/owner/test/admin-cour.fork.mjs (the page's
+buttons against a fork: Open → Approve → Simulate → Launch → Pause, ALL PASS). Calldata in admin.html = the dry-run
+parameters (packages/cour-sdk/test/official-cour.calldata.ts).
 
 Other go-live items:
 - Route watch + token verify run on the Railway monitor (ROUTE_WATCH=1, TOKEN_VERIFY=1); alert delivery needs
@@ -89,9 +106,11 @@ Other go-live items:
 - **Finding (D):** the shared viem clients batch concurrent reads into one JSON-RPC batch; the public Elysium RPC
   refuses large batches (10/17 reads failed in a test) → values silently read as null. Fixed for launch quotes;
   other page-build reads (stocks, nativeUsd) share the same risk (pre-existing) — revisit with a keyed RPC.
-- **Open owner question (D):** the main UI offers 17 pair assets for a launch, but only WHYPE has a USD price route
+- **Resolved (D, owner 2026-12-19):** the main UI offers 17 pair assets for a launch, but only WHYPE has a USD price route
   on the deployed PriceReader → other quotes need a creator start market cap (not collected by the v9 form) or a
   price route set by the owner (PriceReader.setRoute).
+  → Resolved: USD routes for WHYPE / KNTQ / wNVDAx / EQSPCX (start $4,000); every other pair launches with the
+    creator's start market cap, prefilled ≈ $4,000 at the market price ("estimated from market price", editable).
 - **E** ✅ `6ca68e1` + `e0effb8` — /api/public/token on the deployed set; /tokenlist.json (official schema; 404 until a
   token is listed; the official $COUR always included once NEXT_PUBLIC_OFFICIAL_COUR_TOKEN is set).
 - **Routes + monitoring** ✅ `1e568d0` `6d77435` — live routes WHYPE, KNTQ, wNVDAx, EQSPCX (owner kept all, 2026-12-19).

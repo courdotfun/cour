@@ -48,6 +48,8 @@ describe("public copy gate", () => {
     const all = DOCS2.map((d) => `${d.title}\n${d.desc}\n${d.md}`).join("\n");
     expect(all).not.toMatch(/\$\{/); // no unrendered template
     expect(offenders(all)).toEqual([]);
+    // owner 19 Dec: the $COUR page never mentions buybacks
+    expect(DOCS2.find((d) => d.slug === "cour")!.md).not.toMatch(/buyback/i);
   });
   it("public static UI copy (docs widgets, SEO strings)", () => {
     const files = [
