@@ -2,10 +2,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { parseUnits } from "viem";
-import { DEFAULT_CHAIN_ID, launchablePairAssets } from "@/lib/chains/registry";
+import { DEFAULT_CHAIN_ID, launchablePairAssets, requireActiveChain } from "@/lib/chains/registry";
 import { TxTarget } from "@/components/chain/TxTarget";
 import { connect, getWallet } from "@/lib/chain/wallet";
-import { createToken, uploadImageToIpfs, uploadMetadata, randomSalt } from "@/lib/features/launch";
+import { publicClientFor } from "@/lib/chain/client";
+import { erc20Abi, factoryAbi, priceReaderAbi } from "@/lib/chain/abi";
+import { erc20Balance, quoteUsd } from "@/lib/data/onchain";
+import { createToken, launchesPaused, uploadImageToIpfs, uploadMetadata, randomSalt } from "@/lib/features/launch";
+import { nativeToAsset, wrappedNative } from "@/lib/features/v4swap";
 import type { Hex } from "@/lib/data/types";
 import { friendlyError } from "@/lib/ui/errors";
 
@@ -16,14 +20,47 @@ const MODES = [
   { v: 3, label: "Buyback & burn" },
 ];
 
-// Launches go to the header's network (the active chain); the pairing asset list is that
-// chain's launchable pair assets from the registry (today: NVDA on Robinhood Chain).
+// Launches go to the active chain. Quote assets are open on-chain (any 6–18-decimal ERC-20 that is not denied, D10):
+// the list offers the known pair assets (WHYPE first — HYPE is paired through WHYPE, the UI wraps, D5) plus any
+// token address. A quote with a USD route starts at the contract's USD start market cap; a quote without one
+// needs the creator's start market cap in quote units and shows "USD unavailable" (D6).
 const LAUNCH_CHAIN_ID = DEFAULT_CHAIN_ID;
-const PAIRS = launchablePairAssets(LAUNCH_CHAIN_ID);
+const WHYPE = wrappedNative(LAUNCH_CHAIN_ID);
+const PAIRS = [...launchablePairAssets(LAUNCH_CHAIN_ID)].sort((a, b) => (a.address === WHYPE ? -1 : b.address === WHYPE ? 1 : 0));
+const CUSTOM = -1;
+
+interface QuoteInfo {
+  address: Hex;
+  symbol: string;
+  decimals: number;
+  denied: boolean;
+  /** has a USD route in COURPriceReader → start MC is set by the contract */
+  routed: boolean;
+  /** routed AND priceable right now (the Factory refuses a routed quote it cannot price) */
+  priced: boolean;
+}
+
+/** Everything the launch form needs to know about a quote asset, read on-chain. */
+async function readQuote(address: Hex): Promise<QuoteInfo> {
+  const { contracts } = requireActiveChain(LAUNCH_CHAIN_ID);
+  const pc = publicClientFor(LAUNCH_CHAIN_ID);
+  const [symbol, decimals, denied, routed, usd] = await Promise.all([
+    pc.readContract({ address, abi: erc20Abi, functionName: "symbol" }) as Promise<string>,
+    pc.readContract({ address, abi: erc20Abi, functionName: "decimals" }).then(Number),
+    pc.readContract({ address: contracts.factory, abi: factoryAbi, functionName: "quoteDenied", args: [address] }) as Promise<boolean>,
+    pc.readContract({ address: contracts.priceReader, abi: priceReaderAbi, functionName: "hasRoute", args: [address] }) as Promise<boolean>,
+    quoteUsd(address, LAUNCH_CHAIN_ID),
+  ]);
+  return { address, symbol, decimals, denied, routed, priced: routed && usd !== null };
+}
 
 export function CreateForm() {
   const [pairIdx, setPairIdx] = useState(0);
-  const pair = PAIRS[pairIdx];
+  const [customAddr, setCustomAddr] = useState("");
+  const [quote, setQuote] = useState<QuoteInfo | null>(null);
+  const [quoteErr, setQuoteErr] = useState<string | null>(null);
+  const [startMc, setStartMc] = useState("");
+  const [paused, setPaused] = useState<boolean | null>(null);
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState("");
   const [tick, setTick] = useState("");
@@ -44,7 +81,33 @@ export function CreateForm() {
   useEffect(() => {
     const a = getWallet().address;
     if (a) setAccount(a);
+    launchesPaused(LAUNCH_CHAIN_ID).then(setPaused).catch(() => setPaused(null));
   }, []);
+
+  // resolve + check the selected quote asset on-chain
+  useEffect(() => {
+    let live = true;
+    setQuote(null);
+    setQuoteErr(null);
+    const addr = pairIdx === CUSTOM ? customAddr.trim() : PAIRS[pairIdx]?.address;
+    if (!addr) return;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) {
+      if (pairIdx === CUSTOM && addr) setQuoteErr("Enter a token contract address (0x…).");
+      return;
+    }
+    readQuote(addr.toLowerCase() as Hex)
+      .then((q) => {
+        if (!live) return;
+        if (q.denied) setQuoteErr(`${q.symbol} can't be used as a quote asset.`);
+        else if (q.decimals < 6 || q.decimals > 18) setQuoteErr(`${q.symbol} has ${q.decimals} decimals — quote assets need 6 to 18.`);
+        else if (q.routed && !q.priced) setQuoteErr(`${q.symbol} can't be priced right now — try again later or pick another quote asset.`);
+        setQuote(q);
+      })
+      .catch(() => live && setQuoteErr("That address isn't a readable ERC-20 token on this network."));
+    return () => {
+      live = false;
+    };
+  }, [pairIdx, customAddr]);
 
   async function ensureWallet(): Promise<string> {
     const w = getWallet();
@@ -72,7 +135,16 @@ export function CreateForm() {
   async function launch() {
     setErr(null);
     try {
+      if (!quote || quoteErr) throw new Error(quoteErr ?? "Pick a quote asset.");
+      const initialBuyQuote = initialBuy && parseFloat(initialBuy) > 0 ? parseUnits(initialBuy.trim(), quote.decimals) : 0n;
+      const startMcQuote = quote.priced ? 0n : startMc && parseFloat(startMc) > 0 ? parseUnits(startMc.trim(), quote.decimals) : 0n;
+      if (!quote.priced && startMcQuote === 0n) throw new Error(`Set the starting market cap in ${quote.symbol}.`);
       const addr = await ensureWallet();
+      // D5: HYPE is paired through WHYPE — wrap what the initial buy is missing
+      if (initialBuyQuote > 0n && quote.address === WHYPE) {
+        const have = await erc20Balance(WHYPE, addr as Hex, LAUNCH_CHAIN_ID);
+        if (have < initialBuyQuote) await nativeToAsset({ chainId: LAUNCH_CHAIN_ID, asset: WHYPE, amountIn: initialBuyQuote - have, minOut: initialBuyQuote - have });
+      }
       setPhase(0);
       let image: string | undefined;
       if (file) image = await uploadImageToIpfs(file);
@@ -88,12 +160,13 @@ export function CreateForm() {
         name,
         symbol: tick.replace(/^\$/, ""),
         metadataURI,
-        stock: pair.address as Hex,
+        quote: quote.address,
         creatorFeeBps: fee * 100,
         creatorMode: mode,
         feeRecipient: addr as Hex,
-        initialBuyStock: initialBuy && parseFloat(initialBuy) > 0 ? parseUnits(initialBuy.trim(), pair.decimals) : 0n,
+        initialBuyQuote,
         minInitialTokens: 0n,
+        startMcQuote,
         salt: randomSalt(),
       }, LAUNCH_CHAIN_ID);
       setPhase(3);
@@ -107,7 +180,7 @@ export function CreateForm() {
   }
 
   if (phase >= 0 && phase < 4) {
-    const steps = ["Uploading image to IPFS", "Deploying token contract", "Creating pool and burning liquidity", "Listing on COUR market"];
+    const steps = ["Uploading image to IPFS", "Deploying token contract", "Creating the pool and the bonding curve", "Listing on COUR market"];
     return (
       <div className="ct-steps" id="ctSteps">
         {steps.map((s, i) => (
@@ -171,11 +244,24 @@ export function CreateForm() {
         <div className="ct-stepwrap" data-step="2">
           <div className="field">
             <label>Pair with</label>
-            <select className="ct-select" disabled={PAIRS.length < 2} value={pairIdx} onChange={(e) => setPairIdx(Number(e.target.value))}>
-              {PAIRS.map((p, i) => <option key={p.address} value={i}>{p.symbol}</option>)}
+            <select className="ct-select" value={pairIdx} onChange={(e) => setPairIdx(Number(e.target.value))}>
+              {PAIRS.map((p, i) => <option key={p.address} value={i}>{p.address === WHYPE ? "HYPE (WHYPE)" : p.symbol}</option>)}
+              <option value={CUSTOM}>Other token…</option>
             </select>
-            <small style={{ color: "var(--muted)" }}>More stocks coming soon — beta launches pair with {PAIRS.map((p) => p.symbol).join(", ")}.</small>
+            {pairIdx === CUSTOM && (
+              <input style={{ marginTop: 8 }} value={customAddr} onChange={(e) => setCustomAddr(e.target.value)} placeholder="Token contract address (0x…)" spellCheck={false} />
+            )}
+            {quote && !quoteErr && !quote.priced && (
+              <small style={{ color: "var(--muted)" }}><b>USD unavailable</b> — {quote.symbol} has no USD price on COUR: prices and market cap are shown in {quote.symbol}.</small>
+            )}
+            {quoteErr && <small style={{ color: "#ff6b6b" }}>{quoteErr}</small>}
           </div>
+          {quote && !quoteErr && !quote.priced && (
+            <div className="field">
+              <label>Starting market cap ({quote.symbol})</label>
+              <input value={startMc} onChange={(e) => setStartMc(e.target.value)} placeholder={`e.g. 4000 ${quote.symbol}`} inputMode="decimal" />
+            </div>
+          )}
           <div className="field">
             <label>Fee mode</label>
             <select className="ct-select" value={mode} onChange={(e) => setMode(Number(e.target.value))}>
@@ -183,7 +269,7 @@ export function CreateForm() {
             </select>
           </div>
           <div className="field">
-            <label>Initial buy ({pair.symbol}, optional)</label>
+            <label>Initial buy ({quote ? (quote.address === WHYPE ? "HYPE" : quote.symbol) : "quote"}, optional)</label>
             <input value={initialBuy} onChange={(e) => setInitialBuy(e.target.value)} placeholder="0.00" inputMode="decimal" />
           </div>
           <div className="field">
@@ -205,7 +291,9 @@ export function CreateForm() {
           {err && <div className="ct-err" style={{ color: "#ff6b6b", margin: "6px 0" }}>{err}</div>}
           <div className="ct-nav2">
             <button type="button" className="ct-back" onClick={() => setStep(1)}>← Back</button>
-            <button className="launch" onClick={launch}>Launch token</button>
+            <button className="launch" onClick={launch} disabled={paused === true || !quote || !!quoteErr}>
+              {paused === true ? "Launches are not open yet" : "Launch token"}
+            </button>
           </div>
         </div>
       )}

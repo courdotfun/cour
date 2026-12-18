@@ -8,8 +8,8 @@ Source of truth for every number: `src/libraries/Constants.sol`, `src/COURHook.s
 ## Fees — anti-snipe tax (owner decision D-B)
 
 > **Anti-snipe tax.** For the first 5 seconds after a launch, buys pay an extra tax on top of the creator fee:
-> 99 % × ((5 − t) / 5)^6 of the buy, where t is whole seconds since launch (t=0: buys revert · t=1: 25.95 % ·
-> t=2: 4.62 % · t=3: 0.41 % · t=4: 0.006 % · from t=5: 0). **100 % of the anti-snipe tax goes to the COUR
+> 99 % × ((5 − t) / 5)^6 of the buy, where t is whole seconds since launch, rounded down to whole basis points
+> (t=0: buys revert · t=1: 25.95 % · t=2: 4.61 % · t=3: 0.40 % · from t=4: 0). **100 % of the anti-snipe tax goes to the COUR
 > platform treasury.** It is not shared with the creator, the holders or buybacks. The creator's own initial buy
 > in the launch transaction pays the creator fee but no tax.
 >
@@ -48,6 +48,10 @@ Source of truth for every number: `src/libraries/Constants.sol`, `src/COURHook.s
 > receive your share.
 
 ## Verified facts for buyback copy (checked against the deployed source, 2026-12-19)
+
+> Anti-snipe table above corrected 2026-12-19: the contract uses integer basis points (LaunchTax.taxBps), so t=2 is
+> 461 bps (4.61 %), t=3 is 40 bps (0.40 %) and t=4 is 0 — the NatSpec's "~4.62 % / ~0.41 % / ~0.0063 %" are the
+> unrounded values. Proven by app/test/trade-math.test.ts.
 
 Only these statements may be used. Source: `src/COURFeeVault.sol` `executeBuyback`, `src/COURFactory.sol` (registerToken
 call), `src/libraries/Constants.sol`, `src/COURHook.sol` (`_updateObs`, `_meanTick`, `twapWindowFull`).

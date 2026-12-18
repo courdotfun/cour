@@ -1,23 +1,22 @@
-// On-chain trade quotes for the order panel. Every number comes from a contract call —
-// nothing is estimated or hardcoded.
+// On-chain trade quotes for the order panel. Every number comes from a contract call — nothing is estimated or
+// hardcoded.
 //
-// Routes (same as COURRouter executes them):
-//   • curve (pre-graduation)  → COURCurve.quoteBuy / quoteSell (the call COURRouter.quoteBuy/
-//     quoteSell forwards to; the curve also returns the fee + anti-snipe tax breakdown).
-//   • pool (post-graduation)  → Uniswap v4 Quoter.quoteExactInputSingle on the COUR pool
-//     (PoolKey: sorted currencies, fee 0, tickSpacing 60, hooks = COURHook). The hook's creator
-//     fee is inside the quoted output; we show it as feeBps of the pair-asset leg.
-//   • ETH in (buyWithETH)     → Uniswap v3 QuoterV2.quoteExactInput(router.ethInPath(stock))
-//     for ETH→pair asset, then the curve/pool quote above.
+// Every COUR token trades in ONE Uniswap v4 pool whose hook is COURHook: the bonding curve is a hook-owned position
+// in that pool before graduation, the locked full-range LP after. So both phases quote the same way: the official
+// V4Quoter.quoteExactInputSingle on the token's PoolKey (the hook's fee, anti-snipe tax and graduation are inside the
+// quoted output). The fee / tax breakdown shown next to it uses the hook's own rounding (fee = ceil(gross·bps/1e4),
+// tax = LaunchTax.taxOn).
+// Pay with native HYPE (buys): HYPE → quote first (WHYPE: 1:1 wrap; other quotes: their v4 route), then the pool.
 // Price impact = how much worse the quoted rate is than a tiny (1/1000) quote on the same route.
+import { erc20Abi, feeVaultAbi, hookAbi } from "../chain/abi";
 import { publicClientFor } from "../chain/client";
-import { curveAbi, factoryAbi, routerAbi } from "../chain/abi";
-import { requireActiveChain, type Hex } from "../chains/registry";
+import { findPairAsset, requireActiveChain, type Hex } from "../chains/registry";
 import { userError } from "../ui/errors";
+import type { PoolKey } from "./permit2";
+import { quoteNativeToAsset, wrappedNative } from "./v4swap";
 
-const POOL_FEE = 0;
-const POOL_TICK_SPACING = 60;
-const ZERO: Hex = "0x0000000000000000000000000000000000000000";
+const PHASE_POOL = 2; // COURHook.Phase: NONE 0, CURVE 1, POOL 2
+const BPS = 10000n;
 
 const v4QuoterAbi = [
   {
@@ -53,72 +52,62 @@ const v4QuoterAbi = [
   },
 ] as const;
 
-export const v3QuoterAbi = [
-  {
-    type: "function",
-    name: "quoteExactInput",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "path", type: "bytes" },
-      { name: "amountIn", type: "uint256" },
-    ],
-    outputs: [
-      { name: "amountOut", type: "uint256" },
-      { name: "sqrtPriceX96AfterList", type: "uint160[]" },
-      { name: "initializedTicksCrossedList", type: "uint32[]" },
-      { name: "gasEstimate", type: "uint256" },
-    ],
-  },
-] as const;
-
 export interface TokenMarket {
   chainId: number;
   token: Hex;
-  curve: Hex;
-  stock: Hex; // pair asset
+  /** quote asset (internal name: pair asset / "stock") */
+  stock: Hex;
   stockDecimals: number;
-  feeBps: number; // creator fee (curve + pool hook)
-  mode: number;
+  feeBps: number; // creator fee charged by the hook on every trade
+  mode: number; // 0 CREATOR · 1 HOLDERS · 2 BUYBACK · 3 BUYBACK_BURN
   creator: Hex;
+  feeRecipient: Hex;
   graduated: boolean;
   launchedAt: number;
+  tokenIsZero: boolean;
+  key: PoolKey;
 }
 
-/** Live market parameters of a COUR token (factory + curve, never the indexer). */
-// curve address + config never change after launch: read once per token; "graduated" is re-read
-// at most every 15 s (a quote then costs one RPC round instead of two or three)
-const MKT = new Map<string, { curve: Hex; cfg: any; grad: boolean; gradAt: number }>();
+// pool key + config never change after launch: read once per token; the phase is re-read at most every 15 s
+const MKT = new Map<string, { base: Omit<TokenMarket, "graduated" | "feeRecipient">; grad: boolean; gradAt: number; feeRecipient: Hex }>();
+
+/** Live market parameters of a COUR token (COURHook + FeeVault, never the indexer). */
 export async function loadMarket(chainId: number, token: Hex): Promise<TokenMarket> {
   const { contracts } = requireActiveChain(chainId);
   const pc = publicClientFor(chainId);
-  const key = `${chainId}:${token.toLowerCase()}`;
-  let m = MKT.get(key);
+  const id = `${chainId}:${token.toLowerCase()}`;
+  let m = MKT.get(id);
   if (!m) {
-    const curve = (await pc.readContract({ address: contracts.factory, abi: factoryAbi, functionName: "curveOf", args: [token] })) as Hex;
-    if (!curve || curve === ZERO) throw new Error("Not a COUR token on this network");
-    const [cfg, graduated] = await Promise.all([
-      pc.readContract({ address: curve, abi: curveAbi, functionName: "config" }) as Promise<any>,
-      pc.readContract({ address: curve, abi: curveAbi, functionName: "graduated" }) as Promise<boolean>,
-    ]);
-    m = { curve, cfg, grad: graduated, gradAt: Date.now() };
-    MKT.set(key, m);
+    const [s, key, td] = (await Promise.all([
+      pc.readContract({ address: contracts.hook, abi: hookAbi, functionName: "poolState", args: [token] }),
+      pc.readContract({ address: contracts.hook, abi: hookAbi, functionName: "poolKeyOf", args: [token] }),
+      pc.readContract({ address: contracts.feeVault, abi: feeVaultAbi, functionName: "tokenData", args: [token] }),
+    ])) as [any, any, any];
+    if (!s || Number(s.phase) === 0) throw new Error("Not a COUR token on this network");
+    const stockDecimals = Number(await pc.readContract({ address: td.quote, abi: erc20Abi, functionName: "decimals" }));
+    m = {
+      base: {
+        chainId,
+        token,
+        stock: (td.quote as string).toLowerCase() as Hex,
+        stockDecimals,
+        feeBps: Number(s.feeBps),
+        mode: Number(td.mode),
+        creator: (td.creator as string).toLowerCase() as Hex,
+        launchedAt: Number(s.launchedAt),
+        tokenIsZero: Boolean(s.tokenIsZero),
+        key: { currency0: key.currency0, currency1: key.currency1, fee: Number(key.fee), tickSpacing: Number(key.tickSpacing), hooks: key.hooks },
+      },
+      grad: Number(s.phase) === PHASE_POOL,
+      gradAt: Date.now(),
+      feeRecipient: (td.feeRecipient as string).toLowerCase() as Hex,
+    };
+    MKT.set(id, m);
   } else if (!m.grad && Date.now() - m.gradAt > 15_000) {
-    m.grad = (await pc.readContract({ address: m.curve, abi: curveAbi, functionName: "graduated" })) as boolean;
+    m.grad = (await pc.readContract({ address: contracts.hook, abi: hookAbi, functionName: "graduated", args: [token] })) as boolean;
     m.gradAt = Date.now();
   }
-  const cfg = m.cfg;
-  return {
-    chainId,
-    token,
-    curve: m.curve,
-    stock: cfg.stock,
-    stockDecimals: Number(cfg.stockDecimals),
-    feeBps: Number(cfg.creatorFeeBps),
-    mode: Number(cfg.mode),
-    creator: cfg.creator,
-    graduated: m.grad,
-    launchedAt: Number(cfg.launchedAt),
-  };
+  return { ...m.base, graduated: m.grad, feeRecipient: m.feeRecipient };
 }
 
 export type Side = "buy" | "sell";
@@ -132,123 +121,83 @@ export interface TradeQuote {
   amountOut: bigint;
   minOut: bigint;
   slippageBps: number;
-  /** pair-asset amount entering the curve/pool (buy) — for ETH routes, after the v3 leg */
+  /** quote-asset amount entering the pool (buy) — for native pay, after the HYPE → quote leg */
   stockIn: bigint | null;
-  /** creator fee charged, in pair-asset raw units */
+  /** creator fee charged, in quote raw units */
   fee: bigint;
   feeBps: number;
-  /** anti-snipe launch tax, pair-asset raw units (curve buys only; 0 otherwise) */
+  /** anti-snipe tax (first 5 s after launch, buys only; 100 % to the COUR treasury), quote raw units */
   tax: bigint;
   /** 0..10000; null when it can't be computed (tiny inputs) */
   priceImpactBps: number | null;
-  /** human route, e.g. ["ETH","USDG","NVDA","$TICK"] with v3 fee tiers */
+  /** human route, e.g. ["HYPE","WHYPE","$TICK"] */
   path: string[];
   v3FeesBps: number[];
 }
 
-function poolKey(m: TokenMarket, hook: Hex) {
-  const tokenIs0 = BigInt(m.token) < BigInt(m.stock);
-  return {
-    key: {
-      currency0: tokenIs0 ? m.token : m.stock,
-      currency1: tokenIs0 ? m.stock : m.token,
-      fee: POOL_FEE,
-      tickSpacing: POOL_TICK_SPACING,
-      hooks: hook,
-    },
-    tokenIs0,
-  };
+/** LaunchTax.taxBps (src/libraries/LaunchTax.sol): 9900·(5−dt)^6/5^6 for whole-second dt < 5, else 0. */
+export function launchTaxBps(launchedAt: number, nowTs: number): bigint {
+  if (nowTs <= launchedAt) return 9900n;
+  const dt = BigInt(nowTs - launchedAt);
+  if (dt >= 5n) return 0n;
+  const base = 5n - dt;
+  return (9900n * base ** 6n) / 15625n;
+}
+
+const mulDivUp = (a: bigint, b: bigint, d: bigint) => (a * b + d - 1n) / d;
+
+/** fee + tax the hook charges on a buy of `gross` quote (COURHook.beforeSwap rounding) */
+export function buyCharges(m: Pick<TokenMarket, "feeBps" | "launchedAt">, gross: bigint, nowTs = Math.floor(Date.now() / 1000)) {
+  const fee = mulDivUp(gross, BigInt(m.feeBps), BPS);
+  const taxBps = launchTaxBps(m.launchedAt, nowTs);
+  const tax = taxBps === 0n ? 0n : mulDivUp(gross, taxBps, BPS);
+  return { fee, tax };
 }
 
 async function poolOut(m: TokenMarket, side: Side, amountIn: bigint): Promise<bigint> {
   const c = requireActiveChain(m.chainId);
-  if (!c.extra.v4Quoter) throw new Error("No v4 quoter on this network");
-  const { key, tokenIs0 } = poolKey(m, c.contracts.hook);
-  // buy: stock -> token. zeroForOne = input is currency0.
-  const zeroForOne = side === "buy" ? !tokenIs0 : tokenIs0;
+  // buy = quote → token; zeroForOne = the input is currency0
+  const zeroForOne = side === "buy" ? !m.tokenIsZero : m.tokenIsZero;
   const { result } = await publicClientFor(m.chainId).simulateContract({
-    address: c.extra.v4Quoter,
+    address: c.contracts.v4Quoter,
     abi: v4QuoterAbi,
     functionName: "quoteExactInputSingle",
-    args: [{ poolKey: key, zeroForOne, exactAmount: amountIn, hookData: "0x" }],
+    args: [{ poolKey: m.key, zeroForOne, exactAmount: amountIn, hookData: "0x" }],
   });
   return (result as readonly [bigint, bigint])[0];
 }
 
-/** Curve or pool leg: pair asset ⇄ token. */
+/** One pool leg: quote ⇄ token, with the hook's fee / tax breakdown. */
 export async function legOut(m: TokenMarket, side: Side, amountIn: bigint): Promise<{ out: bigint; fee: bigint; tax: bigint }> {
-  const pc = publicClientFor(m.chainId);
-  if (!m.graduated) {
-    if (side === "buy") {
-      const [out, fee, tax] = (await pc.readContract({ address: m.curve, abi: curveAbi, functionName: "quoteBuy", args: [amountIn] })) as [bigint, bigint, bigint];
-      return { out, fee, tax };
-    }
-    const [out, fee] = (await pc.readContract({ address: m.curve, abi: curveAbi, functionName: "quoteSell", args: [amountIn] })) as [bigint, bigint];
-    return { out, fee, tax: 0n };
-  }
   const out = await poolOut(m, side, amountIn);
+  if (side === "buy") return { out, ...buyCharges(m, amountIn) };
+  // sell: the hook takes ceil(gross·bps/1e4) from the quote output; `out` is after that fee
   const bps = BigInt(m.feeBps);
-  // Hook fee: buy → ceil(stockIn*bps/1e4) taken before the swap; sell → on the stock output.
-  const fee = side === "buy" ? (amountIn * bps + 9999n) / 10000n : out > 0n ? (out * bps) / (10000n - bps) : 0n;
-  return { out, fee, tax: 0n };
-}
-
-export function decodeV3Path(path: Hex): { tokens: Hex[]; fees: number[] } {
-  const hex = path.slice(2);
-  const tokens: Hex[] = [];
-  const fees: number[] = [];
-  let i = 0;
-  tokens.push(("0x" + hex.slice(i, i + 40)) as Hex);
-  i += 40;
-  while (i < hex.length) {
-    fees.push(parseInt(hex.slice(i, i + 6), 16));
-    i += 6;
-    tokens.push(("0x" + hex.slice(i, i + 40)) as Hex);
-    i += 40;
-  }
-  return { tokens, fees };
-}
-
-export async function ethPath(m: TokenMarket): Promise<Hex> {
-  const c = requireActiveChain(m.chainId);
-  const p = (await publicClientFor(m.chainId).readContract({
-    address: c.contracts.router,
-    abi: routerAbi,
-    functionName: "ethInPath",
-    args: [m.stock],
-  })) as Hex;
-  if (!p || p === "0x") throw userError("Buying with ETH isn't available for this token — pay with the pair asset instead.");
-  return p;
-}
-
-async function ethToStock(m: TokenMarket, path: Hex, ethIn: bigint): Promise<bigint> {
-  const c = requireActiveChain(m.chainId);
-  if (!c.extra.v3QuoterV2) throw new Error("No v3 quoter on this network");
-  const { result } = await publicClientFor(m.chainId).simulateContract({
-    address: c.extra.v3QuoterV2,
-    abi: v3QuoterAbi,
-    functionName: "quoteExactInput",
-    args: [path, ethIn],
-  });
-  return (result as readonly [bigint, ...unknown[]])[0];
+  const gross = out > 0n ? (out * BPS) / (BPS - bps) : 0n;
+  return { out, fee: gross - out, tax: 0n };
 }
 
 function symbolOf(chainId: number, addr: Hex): string {
   const c = requireActiveChain(chainId);
   const a = addr.toLowerCase();
-  if (c.extra.weth?.toLowerCase() === a) return c.nativeCurrency.symbol;
-  if (c.extra.usdg?.toLowerCase() === a) return "USDG";
-  return c.pairAssets.find((p) => p.address.toLowerCase() === a)?.symbol ?? `${addr.slice(0, 6)}…`;
+  return c.pairAssets.find((p) => p.address.toLowerCase() === a)?.symbol ?? (c.extra.usdg?.toLowerCase() === a ? "USDC" : `${addr.slice(0, 6)}…`);
 }
 
-async function routeOut(m: TokenMarket, side: Side, pay: Pay, amountIn: bigint, path: Hex | null) {
+/** HYPE → quote amount for a native-pay buy (1:1 wrap for WHYPE, the quote's v4 route otherwise). */
+async function nativeToQuote(m: TokenMarket, amountIn: bigint): Promise<bigint> {
+  if (m.stock === wrappedNative(m.chainId)) return amountIn;
+  if (!findPairAsset(m.chainId, m.stock)) {
+    throw userError(`Paying with ${requireActiveChain(m.chainId).nativeCurrency.symbol} isn't available for this token — pay with ${symbolOf(m.chainId, m.stock)} instead.`);
+  }
+  return quoteNativeToAsset(m.chainId, m.stock, amountIn);
+}
+
+async function routeOut(m: TokenMarket, side: Side, pay: Pay, amountIn: bigint) {
   let stockIn: bigint | null = null;
   let legIn = amountIn;
-  if (side === "buy" && pay === "native") {
-    stockIn = await ethToStock(m, path!, amountIn);
+  if (side === "buy") {
+    stockIn = pay === "native" ? await nativeToQuote(m, amountIn) : amountIn;
     legIn = stockIn;
-  } else if (side === "buy") {
-    stockIn = amountIn;
   }
   const leg = await legOut(m, side, legIn);
   return { ...leg, stockIn };
@@ -263,43 +212,30 @@ export async function quoteTrade(opts: {
   tick: string;
 }): Promise<TradeQuote> {
   const { market: m, side, amountIn, slippageBps } = opts;
-  const pay: Pay = side === "sell" ? "pair" : opts.pay; // router.sell always pays out the pair asset
+  const pay: Pay = side === "sell" ? "pair" : opts.pay; // sells always pay out the quote asset
   if (amountIn <= 0n) throw userError("Enter an amount");
-  const path = side === "buy" && pay === "native" ? await ethPath(m) : null;
 
   const small = amountIn / 1000n;
-  const mainP = routeOut(m, side, pay, amountIn, path).catch((e) => {
-    // Anti-snipe: the launch tax starts at 99% and decays to 0 over 5 s; in the launch second
-    // tax + creator fee exceed 100% and the curve reverts. Say so instead of a raw revert.
-    if (side === "buy" && !m.graduated && Math.floor(Date.now() / 1000) - m.launchedAt < 10) {
+  const mainP = routeOut(m, side, pay, amountIn).catch((e) => {
+    // Anti-snipe: in the launch second the tax (99 %) + creator fee reach 100 % and the hook refuses the buy.
+    if (side === "buy" && Math.floor(Date.now() / 1000) - m.launchedAt < 10) {
       throw userError("Launch protection is active for the first seconds after launch — try again in a moment.");
     }
     throw e;
   });
-  const [main, ref] = await Promise.all([
-    mainP,
-    small > 0n ? routeOut(m, side, pay, small, path).catch(() => null) : Promise.resolve(null),
-  ]);
+  const [main, ref] = await Promise.all([mainP, small > 0n ? routeOut(m, side, pay, small).catch(() => null) : Promise.resolve(null)]);
 
   let priceImpactBps: number | null = null;
   if (ref && ref.out > 0n && main.out > 0n) {
-    // rate = out/in ; impact = 1 - rate_main / rate_ref
     const rMain = (main.out * 10n ** 18n) / amountIn;
     const rRef = (ref.out * 10n ** 18n) / small;
     if (rRef > 0n) priceImpactBps = Math.max(0, Number(10000n - (rMain * 10000n) / rRef));
   }
 
-  const pair = symbolOf(m.chainId, m.stock);
-  let names: string[];
-  let v3Fees: number[] = [];
-  if (path) {
-    const d = decodeV3Path(path);
-    names = d.tokens.map((t) => symbolOf(m.chainId, t));
-    v3Fees = d.fees;
-    names.push(`$${opts.tick}`);
-  } else {
-    names = side === "buy" ? [pair, `$${opts.tick}`] : [`$${opts.tick}`, pair];
-  }
+  const quoteSym = symbolOf(m.chainId, m.stock);
+  const native = requireActiveChain(m.chainId).nativeCurrency.symbol;
+  const names =
+    side === "sell" ? [`$${opts.tick}`, quoteSym] : pay === "native" ? [native, quoteSym, `$${opts.tick}`] : [quoteSym, `$${opts.tick}`];
 
   return {
     side,
@@ -315,6 +251,6 @@ export async function quoteTrade(opts: {
     tax: main.tax,
     priceImpactBps,
     path: names,
-    v3FeesBps: v3Fees.map((f) => f / 100), // uniswap fee units (1e-6) → bps
+    v3FeesBps: [],
   };
 }

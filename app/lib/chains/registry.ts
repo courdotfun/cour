@@ -82,8 +82,8 @@ const ELY_PAIRS: PairAsset[] = (elyPairsJson as unknown as { routes: ElyRoute[] 
   address: r.asset.toLowerCase() as Hex,
   decimals: r.decimals,
   kind: "stock" as const,
-  // launch quote selection is reworked with the launch form (stage 2c, workstream C)
-  launchable: false,
+  // offered as a launch quote in the UI (quotes are open on-chain: any 6–18-decimal ERC-20 not denied — D10)
+  launchable: true,
   price: { kind: "v4-recorded" as const, poolId: r.poolId, quote: r.quoteSymbol, quoteDecimals: r.quoteSymbol === "USDC" ? 6 : 18, assetIs0: r.assetIs0, fee: r.fee, tickSpacing: r.tickSpacing, hooks: r.hooks },
 }));
 

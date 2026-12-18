@@ -1,6 +1,5 @@
-// Launch a new COUR token via factory.createToken(CreateParams).
-// Allowlist is ENABLED on-chain: the UI must gate the launch button on
-// isLaunchAllowed() before calling this.
+// Launch a new COUR token via factory.createToken(CreateParams). Anyone may launch while launches are open
+// (Factory.launchesPaused() — the owner opens them); there is no allowlist.
 import { erc20Abi, factoryAbi } from "../chain/abi";
 import { publicClientFor } from "../chain/client";
 import { requireWalletClient } from "../chain/wallet";
@@ -13,12 +12,16 @@ export interface CreateParams {
   name: string;
   symbol: string;
   metadataURI: string;
-  stock: Hex;
+  /** quote asset the token is paired with (WHYPE for HYPE) */
+  quote: Hex;
   creatorFeeBps: number; // 100..1000 (1%..10%)
-  creatorMode: number; // 0..3
-  feeRecipient: Hex;
-  initialBuyStock: bigint; // raw stock units, <= 50% supply
+  creatorMode: number; // 0 CREATOR · 1 HOLDERS · 2 BUYBACK · 3 BUYBACK_BURN
+  feeRecipient: Hex; // zero = the launching wallet
+  /** optional initial buy in raw quote units (no anti-snipe tax, creator fee applies, ≤ 50 % of supply) */
+  initialBuyQuote: bigint;
   minInitialTokens: bigint;
+  /** ONLY for quote assets without a USD price: start market cap in raw quote units; 0 for USD-priced quotes */
+  startMcQuote: bigint;
   salt: Hex; // bytes32
 }
 
@@ -31,7 +34,13 @@ export function randomSalt(): Hex {
 export interface LaunchResult {
   txHash: Hex;
   token: Hex;
-  curve: Hex;
+  poolId: Hex;
+}
+
+/** Factory.launchesPaused() — public launches are open only when this is false. */
+export async function launchesPaused(chainId: number = DEFAULT_CHAIN_ID): Promise<boolean> {
+  const { contracts } = requireActiveChain(chainId);
+  return (await publicClientFor(chainId).readContract({ address: contracts.factory, abi: factoryAbi, functionName: "launchesPaused" })) as boolean;
 }
 
 export async function createToken(params: CreateParams, chainId: number = DEFAULT_CHAIN_ID, onPhase?: (p: string) => void): Promise<LaunchResult> {
@@ -40,62 +49,69 @@ export async function createToken(params: CreateParams, chainId: number = DEFAUL
   // Network guard: wallet on chainId + session signed on chainId (prompts if not).
   const { address } = await guardAction({ chainId, to: contracts.factory, label: "Launch token" });
 
-  // The initial buy is paid in the STOCK token; approve the factory if needed.
-  if (params.initialBuyStock > 0n) {
-    const current = await erc20Allowance(params.stock, address, contracts.factory, chainId);
-    if (current < params.initialBuyStock) {
-      await guardAction({ chainId, to: params.stock, label: "Approve pair asset" });
+  // The initial buy is paid in the quote asset; approve the factory if needed.
+  if (params.initialBuyQuote > 0n) {
+    const current = await erc20Allowance(params.quote, address, contracts.factory, chainId);
+    if (current < params.initialBuyQuote) {
+      await guardAction({ chainId, to: params.quote, label: "Approve quote asset" });
       onPhase?.("approve");
-      const wc0 = requireWalletClient();
-      const ah = await wc0.writeContract({
-        address: params.stock,
+      const ah = await requireWalletClient().writeContract({
+        address: params.quote,
         abi: erc20Abi,
         functionName: "approve",
-        args: [contracts.factory, params.initialBuyStock],
+        args: [contracts.factory, params.initialBuyQuote],
         account: address,
         chain: null,
       });
-      await publicClient.waitForTransactionReceipt({ hash: ah });
+      const r = await publicClient.waitForTransactionReceipt({ hash: ah });
+      if (r.status !== "success") throw new Error("Approval reverted");
     }
   }
 
   await guardAction({ chainId, to: contracts.factory, label: "Launch token" });
-  onPhase?.("confirm");
-  const wc = requireWalletClient();
-  const tuple = [
-    params.name,
-    params.symbol,
-    params.metadataURI,
-    params.stock,
-    params.creatorFeeBps,
-    params.creatorMode,
-    params.feeRecipient,
-    params.initialBuyStock,
-    params.minInitialTokens,
-    params.salt,
-  ] as const;
+  const launchFee = (await publicClient.readContract({ address: contracts.factory, abi: factoryAbi, functionName: "launchFee" })) as bigint;
+  const tuple = {
+    name: params.name,
+    symbol: params.symbol,
+    metadataURI: params.metadataURI,
+    quote: params.quote,
+    creatorFeeBps: params.creatorFeeBps,
+    creatorMode: params.creatorMode,
+    feeRecipient: params.feeRecipient,
+    initialBuyQuote: params.initialBuyQuote,
+    minInitialTokens: params.minInitialTokens,
+    startMcQuote: params.startMcQuote,
+    salt: params.salt,
+  };
 
-  // Simulate first so we can surface the returned (token, curve) addresses and
-  // catch reverts (e.g. allowlist, invalid fee) before sending.
+  // Simulate first: surfaces the returned (token, poolId) and any revert (paused, fee bounds, quote rules) before
+  // the wallet prompt.
   const { result } = await publicClient.simulateContract({
     address: contracts.factory,
     abi: factoryAbi,
     functionName: "createToken",
     args: [tuple],
+    value: launchFee,
     account: address,
   });
-  const [token, curve] = result as [Hex, Hex];
+  const [token, poolId] = result as [Hex, Hex];
+  // the launch (pool init + curve position) does not touch the TWAP-write path, but an initial buy swaps: buffer it
+  const est = await publicClient.estimateContractGas({ address: contracts.factory, abi: factoryAbi, functionName: "createToken", args: [tuple], value: launchFee, account: address });
 
-  const hash = await wc.writeContract({
+  onPhase?.("confirm");
+  const hash = await requireWalletClient().writeContract({
     address: contracts.factory,
     abi: factoryAbi,
     functionName: "createToken",
     args: [tuple],
+    value: launchFee,
+    gas: (est * 3n) / 2n,
     account: address,
     chain: null,
   });
-  await publicClient.waitForTransactionReceipt({ hash });
-  return { txHash: hash, token, curve };
+  const r = await publicClient.waitForTransactionReceipt({ hash });
+  if (r.status !== "success") throw Object.assign(new Error("Launch reverted"), { hash });
+  return { txHash: hash, token, poolId };
 }
 
 // ---- IPFS upload (via our server function, /api/upload) --------------------
