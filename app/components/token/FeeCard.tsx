@@ -102,15 +102,18 @@ export function FeeCard({
     if (variant === "creator" && !isRecipient) return null;
     title = m.mode === MODE.BUYBACK_BURN ? "Buyback & burn balance" : "Buyback balance";
     amount = s.buybackOwed;
+    // the same guards COURFeeVault.executeBuyback enforces, in the same order
     const why =
       s.buybackOwed === 0n
         ? "Nothing accrued yet"
-        : m.graduated && s.twapReady === false
-          ? "Pool TWAP not ready yet"
-          : s.buybackUsd != null && s.buybackUsd < s.minBuybackUsd
-            ? `Minimum buyback is $${s.minBuybackUsd}`
-            : undefined;
-    extra.push(`Max per buyback ${fmt(fromRaw(s.buybackMaxIn, dec))} ${pair} (${usd(s.buybackUsd)}) · min $${s.minBuybackUsd}`);
+        : s.buybackMaxIn < s.buybackMinIn
+          ? `Minimum buyback is ${fmt(fromRaw(s.buybackMinIn, dec))} ${pair}`
+          : s.twapReady === false
+            ? "Needs 5 minutes of pool price history (TWAP)"
+            : s.priceInBand === false
+              ? "Price is more than 3% away from its 5-minute average"
+              : undefined;
+    extra.push(`Max per buyback ${fmt(fromRaw(s.buybackMaxIn, dec))} ${pair} (${s.stockUsdError ? "USD price could not be read" : usd(s.buybackUsd)}) · min ${fmt(fromRaw(s.buybackMinIn, dec))} ${pair}`);
     if (isRecipient) action = { label: m.mode === MODE.BUYBACK_BURN ? "Buy back & burn" : "Buy back", go: () => executeBuyback(chainId, s, 100, on), enabled: !why, why };
   }
 

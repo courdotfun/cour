@@ -7,7 +7,7 @@ import { Constants } from "./Constants.sol";
 /// @notice Pons-style anti-snipe tax that decays over the first 5 seconds. Buys only; creator exempt.
 /// @dev taxBps(dt) = 9900 * (5 - dt)^6 / 5^6, for whole-second dt in [0,5); 0 at dt >= 5.
 ///      dt=0 -> 99.00% ; dt=1 -> ~25.95% ; dt=2 -> ~4.62% ; dt=3 -> ~0.41% ; dt=4 -> ~0.0063%.
-///      Robinhood Chain has sub-second blocks, so time logic MUST use block.timestamp, never block numbers.
+///      Sub-second blocks: time logic MUST use block.timestamp, never block numbers.
 library LaunchTax {
     uint256 private constant POW = 6;
     uint256 private constant DEN = 15_625; // 5^6

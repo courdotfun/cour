@@ -1,0 +1,25 @@
+npm notice run @cour/sdk@0.1.0 npx
+npm notice run tsx test/fork.test.ts
+PASS getPoolKey: poolId = Factory.poolIdOf(token) — {"sdk":"0x7f8d4f75b4944aa3b9f34855851e11e8def99f6a366dff9bc539902bedf2177f","factory":"0x7f8d4f75b4944aa3b9f34855851e11e8def99f6a366dff9bc539902bedf2177f"}
+PASS getTokenState: curve state read — {"stock":"0xba876237b0f021a6c6d852d6c26e107997cc5e81","progressBps":0,"price":6.132392050235669e-8,"mc":61.323920502356685}
+PASS HYPE → pair asset (v4 via Universal Router): received = quote — {"quote":"1000000000000000000","received":"1000000000000000000"}
+PASS quoteBuy (curve) = tokens actually bought, to the wei — {"quote":{"tokensOut":"15587551270308084056213712","fee":"30000000000000000","tax":"0","venue":"curve"},"got":"15587551270308084056213712","fee":"30000000000000000"}
+PASS quoteSell (curve) = quote asset actually received, to the wei (Trade.quoteAmount is after the fee) — {"quote":{"stockOut":"940899999999999999","fee":"29099999999999999","venue":"curve"},"event":{"token":"0x46EEE12D9A6054a39Bc8D32eb17Ec1D8d2cA3912","sender":"0xA13f7611115752DEB2B13813BDDE16A5073e4b45","isBuy":false,"quoteAmount":"940899999999999999","tokenAmount":"15587551270308084056213712","fee":"29100000000000000","tax":"0","sqrtPriceX96":"19619798363032632439407580"}}
+PASS sell: wallet received exactly quoteSell.stockOut — {"got":"940899999999999999","quote":"940899999999999999"}
+PASS topic0 Trade matches the hook's log
+PASS topic0 FeeTaken matches the emitted log (FeeVault)
+PASS topic0 TokenLaunched matches the Factory log
+PASS launch without initial buy: the 0.01 WHYPE probe is returned in the same tx
+PASS anti-snipe: launch second → quote says nothing can be bought (99 % tax + fee > 100 %) — {"tokensOut":"0","fee":"20000000000000000","tax":"990000000000000000","venue":"curve","launchSecond":true}
+PASS anti-snipe: second 1 → the quote shows the launch tax (~26 %) — {"tokensOut":"15591256196417242645810969","fee":"20000000000000000","tax":"4000000000000000","venue":"curve"}
+PASS anti-snipe: no tax after 5 s — {"tokensOut":"15654221336112511762702966","fee":"20000000000000000","tax":"0","venue":"curve"}
+PASS topic0 Graduated matches the hook's log; poolId topic = SDK poolId — {"topic":"0xe6b84ee1f6995d956dd039fbb7cc847de65cc37964463f4274fd592c358776d6","sdk":"0xe6b84ee1f6995d956dd039fbb7cc847de65cc37964463f4274fd592c358776d6"}
+PASS isGraduated() = true after the graduating buy
+PASS getTokenState after graduation: pool price read — {"price":0.00022191395972651502,"mc":221913.95972651502}
+PASS quoteBuy (pool, V4Quoter) = tokens received via the Universal Router after graduation — {"quote":"22043890018571511150865","got":"22043890018571511150865"}
+PASS pool buy emits FeeTaken from the FeeVault
+PASS quoteSell (pool) = quote asset received via the Universal Router after graduation — {"quote":"4801999999999999999","got":"4801999999999999999"}
+PASS HYPE → EQNVDA (2 hops) received = quote — {"quote":"93837824","got":"93837824"}
+PASS EQNVDA → HYPE (Permit2 + v4, 2 hops): HYPE received = quote — {"quote":"1976159848569392852","got":"1976159848569392852"}
+PASS buyWithHype 0.5 HYPE → sellToHype returns HYPE (fees + price impact only) — {"back":"470449999999999999"}
+RESULT: ALL PASS

@@ -97,7 +97,7 @@ export function ProfileView() {
             </div>
           </div>
           <div className="wl-topr">
-            <button className="wl-net" data-netbtn type="button"><i /><span data-net>Robinhood Chain</span> <b className="net-dd">▾</b></button>
+            <button className="wl-net" data-netbtn type="button"><i /><span data-net>Elysium</span> <b className="net-dd">▾</b></button>
             <button className="wl-mini" onClick={() => { disconnect(); setAddr(null); }}>Disconnect</button>
           </div>
         </div>
@@ -168,7 +168,7 @@ export function ProfileView() {
           <aside className="wl-side">
             <div className="wl-earn">
               <div className="wl-earn-hd"><h3>Earn</h3></div>
-              <div id="wlEarnBody"><div className="pf-empty">Earning on idle shares is coming soon. COUR pools have no LP fee and burned LP.</div></div>
+              <div id="wlEarnBody"><div className="pf-empty">Earning on idle shares is coming soon. COUR pools have no LP fee, and graduated liquidity is locked forever in the COUR hook.</div></div>
             </div>
             <div className="wl-card">
               <h3>Your keys, your stocks</h3>

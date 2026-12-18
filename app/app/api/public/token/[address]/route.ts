@@ -1,109 +1,151 @@
 import { NextRequest, NextResponse } from "next/server";
-import { encodeAbiParameters, keccak256, parseAbi, parseAbiParameters, zeroAddress, type Hex } from "viem";
+import { parseAbi, type Hex } from "viem";
 import { serverClientFor } from "@/lib/server/chain";
-import { loadStocks } from "@/lib/server/stocks";
 import { limitOr429 } from "@/lib/server/ratelimit";
-import elyDeploy from "@/lib/chain/deployment-99901.json";
+import { noteReadError } from "@/lib/server/readErrors";
+import { erc20Abi, factoryAbi, feeVaultAbi, hookAbi } from "@/lib/chain/abi";
+import { findPairAsset, isExcludedToken, isOfficialCour, requireActiveChain } from "@/lib/chains/registry";
 
-// Public, read-only token state for bots, terminals and aggregators (docs: /docs/integrations).
-// Read straight from the Elysium contracts (no indexer lag): phase (curve | pool), curve reserves,
-// graduation progress, price in the pair asset and in USD, market cap, the graduation pool key.
-// CORS open, 60 requests / minute / IP, edge-cached 2 s.
+// Public, read-only token state for bots, terminals and aggregators (docs: /docs/integrations). Read straight from
+// the Elysium contracts (no indexer lag). Every COUR token trades in ONE Uniswap v4 pool whose hook is COURHook: the
+// bonding curve (a hook-owned position) before graduation, the locked full-range LP after — so the price is the pool
+// spot in both phases. CORS open, 60 requests / minute / IP, edge-cached 2 s. A failed read is answered as an error
+// (502) or, if a previous answer exists, that answer marked `stale: true` — never as made-up values.
 export const dynamic = "force-dynamic";
 
 const CHAIN_ID = 99901;
-const D = elyDeploy as unknown as { factory: Hex; router: Hex; hook: Hex };
-const STATE_VIEW: Hex = "0x27ed73ae0652fdcf71d6793412a7525f32be9dfe";
-const factoryAbi = parseAbi([
-  "function curveOf(address) view returns (address)",
-  "function tokenConfig(address) view returns ((address token,address stock,address creator,uint16 creatorFeeBps,uint8 mode,uint8 stockDecimals,uint64 launchedAt,uint256 vS0,uint256 vT0,uint256 k,uint256 vTStop))",
-]);
-const curveAbi = parseAbi(["function graduated() view returns (bool)", "function progressBps() view returns (uint256)", "function vS() view returns (uint256)", "function vT() view returns (uint256)"]);
-const tokAbi = parseAbi(["function name() view returns (string)", "function symbol() view returns (string)", "function metadataURI() view returns (string)"]);
 const svAbi = parseAbi(["function getSlot0(bytes32) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)"]);
+const tokAbi = parseAbi(["function name() view returns (string)", "function symbol() view returns (string)", "function metadataURI() view returns (string)"]);
+const prAbi = parseAbi(["function tryUsd(address) view returns (bool ok, uint256 priceX18, uint256 depthUsd)"]);
 const MODES = ["creator", "holders", "buyback", "buyback_burn"] as const;
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, OPTIONS" };
-
 const OKH = { ...CORS, "cache-control": "public, max-age=2, s-maxage=2, stale-while-revalidate=4" };
-type Cfg = { stock: Hex; creator: Hex; creatorFeeBps: number; mode: number; stockDecimals: number; launchedAt: bigint };
-const STATIC = new Map<string, { curve: Hex; cfg: Cfg; name: string; symbol: string; metadataURI: string }>();
-const LIVE = new Map<string, { at: number; body: Record<string, unknown> }>();
 
-export function OPTIONS() { return new Response(null, { status: 204, headers: CORS }); }
+type Static = {
+  name: string;
+  symbol: string;
+  metadataURI: string;
+  quote: Hex;
+  quoteDecimals: number;
+  creator: Hex;
+  feeRecipient: Hex;
+  feeBps: number;
+  mode: number;
+  launchedAt: number;
+  tokenIsZero: boolean;
+  poolId: Hex;
+  key: { currency0: Hex; currency1: Hex; fee: number; tickSpacing: number; hooks: Hex };
+};
+const STATIC = new Map<string, Static>();
+const LIVE = new Map<string, { at: number; body: Record<string, unknown> }>();
+const lc = (a: string) => a.toLowerCase() as Hex;
+
+export function OPTIONS() {
+  return new Response(null, { status: 204, headers: CORS });
+}
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ address: string }> }) {
   const limited = limitOr429(req, "public-token", 60, 60_000);
-  if (limited) { limited.headers.set("access-control-allow-origin", "*"); return limited; }
+  if (limited) {
+    limited.headers.set("access-control-allow-origin", "*");
+    return limited;
+  }
   const { address } = await ctx.params;
   const a = address.toLowerCase();
   if (!/^0x[0-9a-f]{40}$/.test(a)) return NextResponse.json({ error: "bad_address" }, { status: 400, headers: CORS });
-  const pc = serverClientFor(CHAIN_ID);
   const token = a as Hex;
+  const c = requireActiveChain(CHAIN_ID);
+  const pc = serverClientFor(CHAIN_ID);
   try {
-    // static per token (never changes): curve, config, name, symbol, metadata — read once per server
+    // static per token (never changes after launch) — read once per server
     let st = STATIC.get(token);
     if (!st) {
-      const [curve, cfg] = await Promise.all([
-        pc.readContract({ address: D.factory, abi: factoryAbi, functionName: "curveOf", args: [token] }),
-        pc.readContract({ address: D.factory, abi: factoryAbi, functionName: "tokenConfig", args: [token] }),
-      ]);
-      if (curve === zeroAddress) return NextResponse.json({ error: "not_a_cour_token" }, { status: 404, headers: CORS });
-      const [name, symbol, metadataURI] = await Promise.all([
+      const s = (await pc.readContract({ address: c.contracts.hook, abi: hookAbi, functionName: "poolState", args: [token] })) as any;
+      if (!s || Number(s.phase) === 0) return NextResponse.json({ error: "not_a_cour_token" }, { status: 404, headers: CORS });
+      const [td, key, poolId, name, symbol, metadataURI] = (await Promise.all([
+        pc.readContract({ address: c.contracts.feeVault, abi: feeVaultAbi, functionName: "tokenData", args: [token] }),
+        pc.readContract({ address: c.contracts.hook, abi: hookAbi, functionName: "poolKeyOf", args: [token] }),
+        pc.readContract({ address: c.contracts.factory, abi: factoryAbi, functionName: "poolIdOf", args: [token] }),
         pc.readContract({ address: token, abi: tokAbi, functionName: "name" }),
         pc.readContract({ address: token, abi: tokAbi, functionName: "symbol" }),
         pc.readContract({ address: token, abi: tokAbi, functionName: "metadataURI" }).catch(() => ""),
-      ]);
-      st = { curve, cfg, name, symbol, metadataURI };
+      ])) as [any, any, Hex, string, string, string];
+      const quote = lc(td.quote);
+      const quoteDecimals = Number(await pc.readContract({ address: quote, abi: erc20Abi, functionName: "decimals" }));
+      st = {
+        name, symbol, metadataURI, quote, quoteDecimals,
+        creator: lc(td.creator), feeRecipient: lc(td.feeRecipient), feeBps: Number(s.feeBps), mode: Number(td.mode),
+        launchedAt: Number(s.launchedAt), tokenIsZero: Boolean(s.tokenIsZero), poolId: lc(poolId),
+        key: { currency0: lc(key.currency0), currency1: lc(key.currency1), fee: Number(key.fee), tickSpacing: Number(key.tickSpacing), hooks: lc(key.hooks) },
+      };
       STATIC.set(token, st);
     }
-    // live state: 2 s cache per token; on an RPC error serve the last good answer (marked stale)
     const hit = LIVE.get(token);
     if (hit && Date.now() - hit.at < 2_000) return NextResponse.json(hit.body, { headers: OKH });
-    const { curve, cfg, name, symbol, metadataURI } = st;
-    const [graduated, progressBps, vS, vT, stocks] = await Promise.all([
-      pc.readContract({ address: curve, abi: curveAbi, functionName: "graduated" }),
-      pc.readContract({ address: curve, abi: curveAbi, functionName: "progressBps" }),
-      pc.readContract({ address: curve, abi: curveAbi, functionName: "vS" }),
-      pc.readContract({ address: curve, abi: curveAbi, functionName: "vT" }),
-      loadStocks().catch(() => []),
-    ]);
-    const stock = cfg.stock.toLowerCase() as Hex, sd = cfg.stockDecimals;
-    const tokenIsZero = BigInt(token) < BigInt(stock);
-    const key = { currency0: tokenIsZero ? token : stock, currency1: tokenIsZero ? stock : token, fee: 0, tickSpacing: 60, hooks: D.hook.toLowerCase() as Hex };
-    const poolId = keccak256(encodeAbiParameters(parseAbiParameters("address,address,uint24,int24,address"), [key.currency0, key.currency1, key.fee, key.tickSpacing, key.hooks]));
-    let price: number;
-    if (!graduated) price = (Number(vS) / 10 ** sd) / (Number(vT) / 1e18);
-    else {
-      const [sqrtP] = await pc.readContract({ address: STATE_VIEW, abi: svAbi, functionName: "getSlot0", args: [poolId] });
-      const r = Number(sqrtP) / 2 ** 96, p01 = r * r;
-      price = (tokenIsZero ? p01 : 1 / p01) * 10 ** (18 - sd);
-    }
-    const pa = stocks.find((s) => s.chainId === CHAIN_ID && s.token.toLowerCase() === stock);
-    const paUsd = pa?.priceUsd ?? null;
+
+    const [progressBps, graduated, slot0, usd, feeRecipientNow] = (await Promise.all([
+      pc.readContract({ address: c.contracts.hook, abi: hookAbi, functionName: "progressBps", args: [token] }),
+      pc.readContract({ address: c.contracts.hook, abi: hookAbi, functionName: "graduated", args: [token] }),
+      pc.readContract({ address: c.contracts.stateView, abi: svAbi, functionName: "getSlot0", args: [st.poolId] }),
+      pc.readContract({ address: c.contracts.priceReader, abi: prAbi, functionName: "tryUsd", args: [st.quote] }),
+      pc.readContract({ address: c.contracts.feeVault, abi: feeVaultAbi, functionName: "tokenData", args: [token] }).then((td: any) => lc(td.feeRecipient)),
+    ])) as [bigint, boolean, readonly [bigint, number, number, number], readonly [boolean, bigint, bigint], Hex];
+    const r = Number(slot0[0]) / 2 ** 96, p01 = r * r; // currency1 per currency0, raw
+    const priceInQuote = (st.tokenIsZero ? p01 : p01 > 0 ? 1 / p01 : 0) * 10 ** (18 - st.quoteDecimals);
+    const quoteUsd = usd[0] && usd[1] > 0n ? Number(usd[1]) / 1e18 : null;
     const origin = "https://cour.fun";
     const body = {
       chainId: CHAIN_ID,
-      address: token, name, symbol, decimals: 18, totalSupply: "1000000000000000000000000000",
-      url: `${origin}/token/${token}`, image: `${origin}/api/token-image/${token}`, metadataURI,
-      creator: cfg.creator.toLowerCase(), creatorFeeBps: cfg.creatorFeeBps, feeMode: MODES[cfg.mode] ?? cfg.mode,
-      launchedAt: Number(cfg.launchedAt),
-      pairAsset: { address: stock, symbol: pa?.sym ?? null, decimals: sd, priceUsd: paUsd },
+      address: token,
+      name: st.name,
+      symbol: st.symbol,
+      decimals: 18,
+      totalSupply: "1000000000000000000000000000",
+      url: `${origin}/token/${token}`,
+      image: `${origin}/api/token-image/${token}`,
+      metadataURI: st.metadataURI,
+      official: isOfficialCour(token),
+      listed: !isExcludedToken(token),
+      creator: st.creator,
+      feeRecipient: feeRecipientNow,
+      creatorFeeBps: st.feeBps,
+      feeMode: MODES[st.mode] ?? st.mode,
+      launchedAt: st.launchedAt,
+      quote: {
+        address: st.quote,
+        symbol: findPairAsset(CHAIN_ID, st.quote)?.symbol ?? null,
+        decimals: st.quoteDecimals,
+        usdPriced: quoteUsd !== null, // false = no USD price on COUR: values stay in the quote asset
+        priceUsd: quoteUsd,
+      },
       phase: graduated ? "pool" : "curve",
-      graduated, progressBps: Number(progressBps),
-      curve: { address: curve.toLowerCase(), vS: vS.toString(), vT: vT.toString() },
-      priceInPairAsset: price,
-      priceUsd: paUsd != null ? price * paUsd : null,
-      marketCapUsd: paUsd != null ? price * paUsd * 1e9 : null,
-      pool: { poolId, key, poolManager: "0xe2e105d3f7209a9da11f83ccf3e7398a753823f1", initialized: graduated },
-      trade: { router: D.router.toLowerCase(), docs: `${origin}/docs/integrations` },
+      graduated,
+      progressBps: Number(progressBps),
+      priceInQuote,
+      priceUsd: quoteUsd != null ? priceInQuote * quoteUsd : null,
+      marketCapUsd: quoteUsd != null ? priceInQuote * quoteUsd * 1e9 : null,
+      pool: { poolId: st.poolId, key: st.key, poolManager: c.contracts.poolManager.toLowerCase(), hook: c.contracts.hook.toLowerCase(), sqrtPriceX96: slot0[0].toString(), tick: Number(slot0[1]) },
+      trade: {
+        universalRouter: c.contracts.universalRouter.toLowerCase(),
+        permit2: c.contracts.permit2.toLowerCase(),
+        v4Quoter: c.contracts.v4Quoter.toLowerCase(),
+        rules: [
+          "buys must use the extreme sqrtPriceLimitX96 (the Universal Router does); protect with amountOutMinimum",
+          "exact-output swaps are not supported",
+          "send swaps with a gas buffer over the estimate (the COUR hook updates its TWAP when a block's timestamp is newer)",
+          "Trade.sender is the swap caller (a router): attribute trades to the transaction sender",
+        ],
+        docs: `${origin}/docs/integrations`,
+      },
       at: Math.floor(Date.now() / 1000),
     };
     LIVE.set(token, { at: Date.now(), body });
     return NextResponse.json(body, { headers: OKH });
   } catch (e) {
+    noteReadError(`public token ${token}`, e);
     const last = LIVE.get(token);
     if (last) return NextResponse.json({ ...last.body, stale: true }, { headers: OKH });
-    console.error("[api/public/token]", token, String((e as { details?: string }).details ?? (e as Error)?.message ?? "").slice(0, 160));
     return NextResponse.json({ error: "read_failed" }, { status: 502, headers: CORS });
   }
 }
+

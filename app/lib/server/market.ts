@@ -1,25 +1,23 @@
 import "server-only";
 import { indexerJson } from "./indexer";
 import { serverClientFor } from "./chain";
-import { deployment } from "@/lib/chain/deployment";
 import factoryAbiJson from "@/lib/chain/abi/COURFactory.json";
 import { mapToken, type UiToken } from "@/lib/live/map";
 import { loadStocks, type StockPrice } from "@/lib/server/stocks";
 import type { TokenRow, UserStats } from "@/lib/data/types";
 import type { Abi, Hex } from "viem";
-import { DEFAULT_CHAIN_ID, requireActiveChain } from "@/lib/chains/registry";
+import { DEFAULT_CHAIN_ID, isExcludedToken, requireActiveChain } from "@/lib/chains/registry";
 
 const factoryAbi = factoryAbiJson as Abi;
 
-// Live launch-gate state, read from the contract (never hardcoded) so the UI's
-// "invite-only" copy disappears automatically the moment the owner signs
-// setLaunchAllowlistEnabled(false). Defaults to `true` (gated) on any RPC error.
-async function launchAllowlistEnabledOnChain(): Promise<boolean> {
+// Live launch state, read from the contract (never hardcoded): public launches are open only while
+// Factory.launchesPaused() is false (the owner opens them). Defaults to `true` (closed) on any RPC error.
+async function launchesPausedOnChain(): Promise<boolean> {
   try {
     return (await serverClientFor(DEFAULT_CHAIN_ID).readContract({
       address: requireActiveChain(DEFAULT_CHAIN_ID).contracts.factory,
       abi: factoryAbi,
-      functionName: "launchAllowlistEnabled",
+      functionName: "launchesPaused",
     })) as boolean;
   } catch {
     return true;
@@ -62,7 +60,8 @@ async function rowFor(filter: string, limit = 12): Promise<UiToken[]> {
   // logo = our image proxy (metadata → image, permanent CDN cache): never lost on refresh
   // trending24h: only rows the indexer actually ranked by 24h trades (an older indexer ignores the
   // filter and returns every token — never show those as Trending)
-  return (data?.tokens ?? []).filter((t) => filter !== "trending24h" || Number((t as { trades24h?: number }).trades24h) > 0).map((t) => mapToken(t, { logo: (t as { metadataURI?: string | null }).metadataURI ? `/api/token-image/${String(t.address).toLowerCase()}` : null }));
+  // listings never show excluded tokens (the indexer filters them too — this is a second guard)
+  return (data?.tokens ?? []).filter((t) => !isExcludedToken(t.address)).filter((t) => filter !== "trending24h" || Number((t as { trades24h?: number }).trades24h) > 0).map((t) => mapToken(t, { logo: (t as { metadataURI?: string | null }).metadataURI ? `/api/token-image/${String(t.address).toLowerCase()}` : null }));
 }
 
 export type MarketData = {
@@ -77,7 +76,8 @@ export type MarketData = {
   /** what the indexer actually ranked by: rolling 24h volume, or lifetime (older indexer) */
   topWindow: "24h" | "all";
   totalTokens: number;
-  allowlistEnabled: boolean;
+  /** Factory.launchesPaused(): public launches are closed while true */
+  launchesPaused: boolean;
   stocks: StockPrice[]; // real v3-priced stocks (empty in FIXTURE mode)
 };
 
@@ -98,7 +98,7 @@ export async function loadMarket(): Promise<MarketData> {
       topUsers: [],
       topWindow: "24h",
       totalTokens: FIXTURE_TOKENS.length,
-      allowlistEnabled: true,
+      launchesPaused: false,
       stocks: [], // FIXTURE Stocks row uses static syms (StockRow falls back)
     };
   }
@@ -106,7 +106,7 @@ export async function loadMarket(): Promise<MarketData> {
   // keep their own rows; a token can't be "trending" just from curve progress any more.
   // New launch = newest by launch time (owner 12 Dec: a token may be in New launch AND Trending).
   // Market cap = all tokens by market cap; Graduation = not graduated, closest to $60K first.
-  const [trendRaw, freshRaw, gradRaw, gradingRaw, allRaw, top, stats, allowlistEnabled, stocks] = await Promise.all([
+  const [trendRaw, freshRaw, gradRaw, gradingRaw, allRaw, top, stats, launchesPaused, stocks] = await Promise.all([
     rowFor("trending24h"),
     rowFor("new"),
     rowFor("graduated"),
@@ -114,14 +114,14 @@ export async function loadMarket(): Promise<MarketData> {
     rowFor("new", 50),
     indexerJson<TopResp>("/top-users?window=24h&limit=100"),
     indexerJson<StatsResp>("/stats"),
-    launchAllowlistEnabledOnChain(),
+    launchesPausedOnChain(),
     loadStocks(),
   ]);
   const trending = trendRaw.map((t) => ({ ...t, cat: "trending" as const, badge: "Trending" as const }));
   const notTrend = (t: UiToken): UiToken => (t.cat === "trending" ? { ...t, cat: "new", badge: "New" } : t);
   const fresh = freshRaw.map(notTrend), graduated = gradRaw.map(notTrend);
-  // About to graduate (owner 12 Dec): NOT graduated and bonding-curve progress >= 50% (contract
-  // COURCurve.progressBps = tokens sold / tokens sold at graduation), highest progress first
+  // About to graduate (owner 12 Dec): NOT graduated and bonding-curve progress >= 50% (COURHook.progressBps =
+  // tokens sold from the curve / curve supply), highest progress first
   const graduating = gradingRaw.map(notTrend).filter((t) => !t.graduated && (t.progressBps ?? 0) >= 5000);
   const mcap = allRaw.map(notTrend).filter((t) => (t._mc ?? 0) > 0).sort((a, b) => (b._mc ?? 0) - (a._mc ?? 0)).slice(0, 12);
   const users = (top?.users ?? []).filter((u) => u.volumeUsd > 0 || u.tradeCount > 0);
@@ -135,7 +135,7 @@ export async function loadMarket(): Promise<MarketData> {
     topUsers: users.map((u) => ({ ...u, name: names.get(u.address.toLowerCase()) ?? null })),
     topWindow: top?.window === "24h" ? "24h" : "all",
     totalTokens: stats?.totalTokens ?? trending.length + fresh.length + graduated.length,
-    allowlistEnabled,
+    launchesPaused,
     stocks,
   };
 }

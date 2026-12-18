@@ -3,6 +3,8 @@ import { publicClient } from './chain.js';
 import { assertRpc, config, deployment } from './config.js';
 import { startHealthLoop } from './health.js';
 import { startLagWatch } from './lagWatch.js';
+import { startRouteWatch } from './routeWatch.js';
+import { startTokenVerify } from './tokenVerify.js';
 import { logger } from './logger.js';
 import { startServer } from './server.js';
 import { startStockSnapshot } from './stockSnapshot.js';
@@ -47,6 +49,8 @@ async function main(): Promise<void> {
   const stopWatchers = startWatchers({ nvdaDecimals: decimals });
   const stopSnapshot = startStockSnapshot(); // single-process stock price snapshot poller
   const stopLag = startLagWatch(); // Elysium indexer lag > 120 s for 5 min → alert
+  const stopVerify = startTokenVerify(); // explorer verification (MIT) of every COUR token (TOKEN_VERIFY=1)
+  const stopRoutes = startRouteWatch(); // Elysium price routes: depth, price check, third-party hooks (ROUTE_WATCH=1)
 
   await sendAlert({
     severity: 'info',
@@ -65,6 +69,8 @@ async function main(): Promise<void> {
       stopHealth();
       stopSnapshot();
       stopLag();
+      stopRoutes();
+      stopVerify();
     } finally {
       server.close(() => {
         logger.info('HTTP server closed. Bye.');

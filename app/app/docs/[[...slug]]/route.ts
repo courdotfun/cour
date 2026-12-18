@@ -9,7 +9,7 @@ import { renderMd, mdForAi } from "@/lib/docs/render";
 
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
 // old URLs keep working
-const LEGACY: Record<string, string> = { "how-cour-works": "overview", "holder-rewards": "fee-modes", elysium: "getting-on-elysium", "robinhood-chain": "overview", keeper: "overview", integrating: "trade-via-contract" };
+const LEGACY: Record<string, string> = { "how-cour-works": "overview", "holder-rewards": "fee-modes", elysium: "getting-on-elysium", "robinhood-chain": "overview", keeper: "overview", integrating: "trade-via-contract" }; // copy-gate: allow (hides the removed network / old URL slugs)
 
 const CSS = `
 :root{--bg:#060907;--surface:#0e1310;--surface-2:#141b16;--border:rgba(184,220,190,.10);--lime:#c3f53c;--teal:#2dd4a0;--text:#eef2ee;--muted:#8b968e;--mono:"JetBrains Mono",ui-monospace,monospace;--sans:"Inter",system-ui,-apple-system,sans-serif}

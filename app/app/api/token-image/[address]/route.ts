@@ -2,10 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Hex } from "viem";
 import { indexerJson } from "@/lib/server/indexer";
 import { serverClientFor } from "@/lib/server/chain";
-import { DEFAULT_CHAIN_ID } from "@/lib/chains/registry";
+import { DEFAULT_CHAIN_ID, requireActiveChain } from "@/lib/chains/registry";
+import { hookAbi } from "@/lib/chain/abi";
+import { sniffImage } from "@/lib/util/sniffImage";
 
-// Token logo, always from the token's own metadata: metadataURI (indexer, else the token contract)
-// → metadata JSON → image → bytes. Several IPFS gateways (first that answers wins). A token's
+// Token logo of a COUR token (launched by the COUR Factory — any other address is 404), always from the token's own
+// metadata: metadataURI (indexer, else the token contract) → metadata JSON → image → bytes.
+// Anyone can launch with any metadataURI, so the bytes are checked here with the SAME rule as our upload route:
+// PNG / JPEG / WebP / GIF by magic bytes (never the gateway's content-type), ≤ 5 MB; SVG and anything else are refused
+// (an SVG served from our origin could run script). Responses also carry a sandbox CSP. Several IPFS gateways (first that answers wins). A token's
 // metadataURI never changes, so the CDN keeps the answer for a year; a miss is not cached long.
 export const runtime = "nodejs";
 
@@ -30,6 +35,19 @@ async function firstOk(urls: string[], ms: number): Promise<Response | null> {
   const timer = setTimeout(() => ctrl.abort(), ms);
   try { const r = await Promise.any(tries); return r; } catch { return null; } finally { clearTimeout(timer); }
 }
+const IMG_HEADERS = { "cache-control": "public, max-age=86400, s-maxage=31536000, immutable", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox" };
+
+/** COUR-Factory token? (COURHook.poolState phase != NONE) — remembered per instance */
+const isCour = new Map<string, boolean>();
+async function courToken(addr: string): Promise<boolean> {
+  if (isCour.has(addr)) return isCour.get(addr)!;
+  const c = requireActiveChain(DEFAULT_CHAIN_ID);
+  const s = (await serverClientFor(DEFAULT_CHAIN_ID).readContract({ address: c.contracts.hook, abi: hookAbi, functionName: "poolState", args: [addr as Hex] })) as { phase: number };
+  const v = Number(s.phase) !== 0;
+  isCour.set(addr, v);
+  return v;
+}
+
 async function imageUri(addr: string): Promise<string | null> {
   if (meta.has(addr)) return meta.get(addr)!;
   let uri: string | null = (await indexerJson<{ metadataURI?: string }>(`/token/${addr}`))?.metadataURI ?? null;
@@ -61,20 +79,28 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ address: s
   const addr = String(address || "").toLowerCase();
   if (!/^0x[0-9a-f]{40}$/.test(addr)) return new NextResponse("bad address", { status: 400 });
   const hit = bytes.get(addr);
-  if (hit) return new NextResponse(new Uint8Array(hit.buf), { headers: { "content-type": hit.type, "cache-control": "public, max-age=86400, s-maxage=31536000, immutable", "x-content-type-options": "nosniff" } });
+  if (hit) return new NextResponse(new Uint8Array(hit.buf), { headers: { "content-type": hit.type, ...IMG_HEADERS } });
+  try {
+    if (!(await courToken(addr))) return new NextResponse(null, { status: 404, headers: { "cache-control": "public, max-age=3600" } });
+  } catch {
+    return new NextResponse(null, { status: 503, headers: { "cache-control": "no-store" } }); // read failed: an error, not "no logo"
+  }
   const img = await lookup(addr);
   if (!img) return new NextResponse(null, { status: 404, headers: { "cache-control": "public, max-age=60, s-maxage=60" } });
-  if (img.startsWith("data:image/")) {
-    const m = /^data:(image\/[a-z+.-]+);base64,(.*)$/i.exec(img);
-    if (!m) return new NextResponse(null, { status: 404 });
-    return new NextResponse(new Uint8Array(Buffer.from(m[2], "base64")), { headers: { "content-type": m[1], "cache-control": "public, max-age=86400, s-maxage=31536000, immutable" } });
+  if (img.startsWith("data:")) {
+    const m = /^data:image\/[a-z+.-]+;base64,(.*)$/i.exec(img);
+    if (!m) return new NextResponse(null, { status: 415 });
+    const raw = Buffer.from(m[1], "base64");
+    const t = sniffImage(raw);
+    if (!t || raw.length > 5_000_000) return new NextResponse(null, { status: 415 });
+    return new NextResponse(new Uint8Array(raw), { headers: { "content-type": t, ...IMG_HEADERS } });
   }
   const r = await fetchUri(img, 10000);
   if (!r) return new NextResponse(null, { status: 504, headers: { "cache-control": "no-store" } });
-  const type = r.headers.get("content-type") || "image/png";
-  if (!/^image\//.test(type)) return new NextResponse(null, { status: 415 });
   const buf = Buffer.from(await r.arrayBuffer());
   if (buf.length > 5_000_000) return new NextResponse(null, { status: 413 });
+  const type = sniffImage(buf); // the bytes decide, never the gateway's content-type (SVG / HTML refused)
+  if (!type) return new NextResponse(null, { status: 415 });
   if (bytes.size < 200) bytes.set(addr, { type, buf });
-  return new NextResponse(new Uint8Array(buf), { headers: { "content-type": type, "cache-control": "public, max-age=86400, s-maxage=31536000, immutable", "x-content-type-options": "nosniff" } });
+  return new NextResponse(new Uint8Array(buf), { headers: { "content-type": type, ...IMG_HEADERS } });
 }

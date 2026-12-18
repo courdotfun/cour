@@ -1,157 +1,206 @@
 // @cour/sdk — quote and trade COUR tokens on Elysium from your own code.
 //
-// One rule for integrators: trade through COURRouter. It sends the trade to the token's bonding curve
-// before graduation and to its Uniswap v4 pool (with the COUR hook) after, so the same call works for
-// the token's whole life. Quotes: the curve's own view functions before graduation (exactly what the
-// contract will do, no off-chain math), the Uniswap v4 Quoter after (simulates the pool + hook fee).
+// Every COUR token trades in ONE Uniswap v4 pool whose hook is COURHook: the bonding curve is a hook-owned position
+// in that pool before graduation, the locked full-range LP after. So the same calls work for the token's whole life:
+//   • quotes: the official Uniswap V4Quoter on the token's pool (the hook's creator fee, anti-snipe tax and the
+//     graduation are inside the quoted output — no off-chain curve math);
+//   • trades: the official Universal Router (V4_SWAP, Permit2), with amountOutMinimum as the protection. Buys must use
+//     the extreme price limit (the router does); exact-output swaps are not supported.
+// Swaps are sent with a gas limit of 1.5× the estimate: a swap that lands in a block with a newer timestamp also
+// writes the hook's TWAP accumulator, which an estimate made on the latest block does not include.
 import {
-  concat, encodeAbiParameters, encodeFunctionData, keccak256, parseAbiParameters, toHex, zeroAddress,
+  concat, encodeAbiParameters, encodeFunctionData, parseAbiParameters, toHex, zeroAddress,
   type Address, type Hash, type Hex, type PublicClient, type WalletClient,
 } from "viem";
-import { ELYSIUM, PAIR_ASSETS, POOL_LP_FEE, POOL_TICK_SPACING, WHYPE_USDC_HOP, type PairRoute } from "./addresses.js";
+import { ELYSIUM, PAIR_ASSETS, WHYPE_USDC_HOP, type PairRoute } from "./addresses.js";
 import {
-  curveAbi, erc20Abi, factoryAbi, permit2Abi, routerAbi, stateViewAbi, universalRouterAbi, v4QuoterAbi, wethAbi,
+  erc20Abi, factoryAbi, feeVaultAbi, hookAbi, permit2Abi, stateViewAbi, universalRouterAbi, v4QuoterAbi, wethAbi,
 } from "./abi.js";
 
 export * from "./addresses.js";
 export * from "./abi.js";
 
 export const TOTAL_SUPPLY = 1_000_000_000n * 10n ** 18n;
+/** topic0 of the COUR events (checked against Elysium logs). */
 export const TOPICS = {
-  TokenLaunched: "0x89a2c4d00534627bf29d07eb9b7d4b07df796fee92155e24140f3af3b0a89462",
-  CurveTrade: "0xff97a934874a0b13dbb8d5d75e670ef1518b2691d415a892491d156802c93059",
-  Graduated: "0xdf9e4d7e38c0b4f9b2b0c31c082370dd912b89a99ebaf6129c106a6b81253f67",
-  FeeTaken: "0x08916d3d93945bad75aff3d475d35b4b8161581f79d173840c72eca62c545a75",
+  TokenLaunched: "0x9b0a2386fd3b892cade5eb9eb4fd12ece185c5a1d80b865be68625ef19fb4c42",
+  Trade: "0xe89daa9d1b4df5065ace41fcda035c774cf5f249c4720917af5a7b3f81ae3940",
+  Graduated: "0x9f701a4334b59dd58c98f71a6f2e478a654257267378c8642728bb4951d5ec3d",
+  FeeTaken: "0x40f9135b052ab3989f5d166e503a95b20d932a5bcd98ff125b387fe1d31e64c2",
 } as const;
 
 export type PoolKey = { currency0: Address; currency1: Address; fee: number; tickSpacing: number; hooks: Address };
 export type TokenState = {
-  token: Address; curve: Address; stock: Address; stockDecimals: number; creator: Address;
-  creatorFeeBps: number; mode: number; launchedAt: number;
-  graduated: boolean; progressBps: number; vS: bigint; vT: bigint;
-  /** price of 1 token in the pair asset (human units) */
+  token: Address;
+  /** quote asset (WHYPE for HYPE) — also called the pair asset */
+  stock: Address;
+  stockDecimals: number;
+  creator: Address;
+  feeRecipient: Address;
+  creatorFeeBps: number;
+  /** 0 CREATOR · 1 HOLDERS · 2 BUYBACK · 3 BUYBACK_BURN */
+  mode: number;
+  launchedAt: number;
+  graduated: boolean;
+  /** curve progress in bps of the curve supply (10000 once graduated) */
+  progressBps: number;
+  sqrtPriceX96: bigint;
+  /** price of 1 token in the quote asset (human units), pool spot */
   priceInStock: number;
-  /** fully diluted market cap in the pair asset (1e9 tokens × price) */
+  /** fully diluted market cap in the quote asset (1e9 tokens × price) */
   marketCapInStock: number;
-  poolKey: PoolKey; poolId: Hex; tokenIsZero: boolean;
+  poolKey: PoolKey;
+  poolId: Hex;
+  tokenIsZero: boolean;
 };
 type Writer = WalletClient & { account: { address: Address } };
 const lc = (a: string) => a.toLowerCase() as Address;
 const deadlineIn = (secs: number) => BigInt(Math.floor(Date.now() / 1000) + secs);
+const BPS = 10_000n;
 
-/** The one legitimate graduation pool key for (token, stock): fee 0, tick spacing 60, COUR hook, sorted currencies. */
-export function getPoolKey(token: Address, stock: Address, hook: Address = ELYSIUM.hook): { key: PoolKey; tokenIsZero: boolean; poolId: Hex } {
-  const tokenIsZero = BigInt(token) < BigInt(stock);
-  const [currency0, currency1] = tokenIsZero ? [token, stock] : [stock, token];
-  const key: PoolKey = { currency0: lc(currency0), currency1: lc(currency1), fee: POOL_LP_FEE, tickSpacing: POOL_TICK_SPACING, hooks: lc(hook) };
-  const poolId = keccak256(encodeAbiParameters(parseAbiParameters("address,address,uint24,int24,address"), [key.currency0, key.currency1, key.fee, key.tickSpacing, key.hooks]));
-  return { key, tokenIsZero, poolId };
+/** The token's pool key, as recorded by COURHook. */
+export async function getPoolKey(pc: PublicClient, token: Address): Promise<PoolKey> {
+  const k = await pc.readContract({ address: ELYSIUM.hook, abi: hookAbi, functionName: "poolKeyOf", args: [token] });
+  if (k.hooks === zeroAddress) throw new Error("Not a COUR token");
+  return { currency0: lc(k.currency0), currency1: lc(k.currency1), fee: k.fee, tickSpacing: k.tickSpacing, hooks: lc(k.hooks) };
 }
 
 export async function isGraduated(pc: PublicClient, token: Address): Promise<boolean> {
-  const curve = await pc.readContract({ address: ELYSIUM.factory, abi: factoryAbi, functionName: "curveOf", args: [token] });
-  if (curve === zeroAddress) throw new Error("Not a COUR token");
-  return pc.readContract({ address: curve, abi: curveAbi, functionName: "graduated" });
+  return pc.readContract({ address: ELYSIUM.hook, abi: hookAbi, functionName: "graduated", args: [token] });
 }
 
-/** Everything about a COUR token in one call batch: config, curve state, price, market cap, pool key. */
+/** Everything about a COUR token in one call batch: config, phase, progress, price, market cap, pool key. */
 export async function getTokenState(pc: PublicClient, token: Address): Promise<TokenState> {
-  const [cfg, curve] = await Promise.all([
-    pc.readContract({ address: ELYSIUM.factory, abi: factoryAbi, functionName: "tokenConfig", args: [token] }),
-    pc.readContract({ address: ELYSIUM.factory, abi: factoryAbi, functionName: "curveOf", args: [token] }),
+  const [s, poolKey, td, progress, poolId] = await Promise.all([
+    pc.readContract({ address: ELYSIUM.hook, abi: hookAbi, functionName: "poolState", args: [token] }),
+    getPoolKey(pc, token),
+    pc.readContract({ address: ELYSIUM.feeVault, abi: feeVaultAbi, functionName: "tokenData", args: [token] }),
+    pc.readContract({ address: ELYSIUM.hook, abi: hookAbi, functionName: "progressBps", args: [token] }),
+    pc.readContract({ address: ELYSIUM.factory, abi: factoryAbi, functionName: "poolIdOf", args: [token] }),
   ]);
-  if (curve === zeroAddress) throw new Error("Not a COUR token");
-  const [graduated, progressBps, vS, vT] = await Promise.all([
-    pc.readContract({ address: curve, abi: curveAbi, functionName: "graduated" }),
-    pc.readContract({ address: curve, abi: curveAbi, functionName: "progressBps" }),
-    pc.readContract({ address: curve, abi: curveAbi, functionName: "vS" }),
-    pc.readContract({ address: curve, abi: curveAbi, functionName: "vT" }),
-  ]);
-  const { key, tokenIsZero, poolId } = getPoolKey(token, cfg.stock);
-  const sd = cfg.stockDecimals;
-  let priceInStock: number;
-  if (!graduated) priceInStock = (Number(vS) / 10 ** sd) / (Number(vT) / 1e18);
-  else {
-    const [sqrtPriceX96] = await pc.readContract({ address: ELYSIUM.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [poolId] });
-    const r = Number(sqrtPriceX96) / 2 ** 96;
-    const p01 = r * r; // currency1 per currency0, raw units
-    const raw = tokenIsZero ? p01 : 1 / p01; // stock raw per token raw
-    priceInStock = raw * 10 ** (18 - sd);
-  }
+  if (s.phase === 0) throw new Error("Not a COUR token");
+  const sd = await pc.readContract({ address: td.quote, abi: erc20Abi, functionName: "decimals" });
+  const [sqrtPriceX96] = await pc.readContract({ address: ELYSIUM.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [poolId] });
+  const r = Number(sqrtPriceX96) / 2 ** 96;
+  const p01 = r * r; // currency1 per currency0, raw units
+  const raw = s.tokenIsZero ? p01 : 1 / p01; // quote raw per token raw
+  const priceInStock = raw * 10 ** (18 - sd);
   return {
-    token: lc(token), curve: lc(curve), stock: lc(cfg.stock), stockDecimals: sd, creator: lc(cfg.creator),
-    creatorFeeBps: cfg.creatorFeeBps, mode: cfg.mode, launchedAt: Number(cfg.launchedAt),
-    graduated, progressBps: Number(progressBps), vS, vT,
+    token: lc(token), stock: lc(td.quote), stockDecimals: sd, creator: lc(td.creator), feeRecipient: lc(td.feeRecipient),
+    creatorFeeBps: s.feeBps, mode: td.mode, launchedAt: Number(s.launchedAt),
+    graduated: s.phase === 2, progressBps: Number(progress), sqrtPriceX96,
     priceInStock, marketCapInStock: priceInStock * 1e9,
-    poolKey: key, poolId, tokenIsZero,
+    poolKey, poolId, tokenIsZero: s.tokenIsZero,
   };
 }
 
-/** Pair asset in → tokens out. Curve: exact contract result incl. fee + anti-snipe tax. Pool: v4 Quoter (hook fee included). */
-export async function quoteBuy(pc: PublicClient, token: Address, stockIn: bigint): Promise<{ tokensOut: bigint; fee: bigint; tax: bigint; venue: "curve" | "pool"; launchSecond?: true }> {
-  const s = await getTokenState(pc, token);
-  if (!s.graduated) {
-    try {
-      const [tokensOut, fee, tax] = await pc.readContract({ address: s.curve, abi: curveAbi, functionName: "quoteBuy", args: [stockIn] });
-      return { tokensOut, fee, tax, venue: "curve" };
-    } catch (e) {
-      // Launch second (anti-snipe): 99 % tax + the creator fee exceed the input, so the curve's quote
-      // underflows and a buy reverts with ZeroAmount. Nothing can be bought until the next second.
-      const now = Number((await pc.getBlock()).timestamp);
-      if (now <= s.launchedAt) return { tokensOut: 0n, fee: (stockIn * BigInt(s.creatorFeeBps) + 9999n) / 10000n, tax: (stockIn * 9900n + 9999n) / 10000n, venue: "curve", launchSecond: true };
-      throw e;
-    }
-  }
-  const path = [{ intermediateCurrency: s.token, fee: s.poolKey.fee, tickSpacing: s.poolKey.tickSpacing, hooks: s.poolKey.hooks, hookData: "0x" as Hex }];
-  const { result } = await pc.simulateContract({ address: ELYSIUM.v4Quoter, abi: v4QuoterAbi, functionName: "quoteExactInput", args: [{ exactCurrency: s.stock, path, exactAmount: stockIn }] });
-  return { tokensOut: result[0], fee: (stockIn * BigInt(s.creatorFeeBps) + 9999n) / 10000n, tax: 0n, venue: "pool" };
+/** LaunchTax.taxBps: 9900·(5−dt)^6/5^6 in whole bps for whole-second dt < 5 after launch, else 0. */
+export function launchTaxBps(launchedAt: number, nowTs: number): bigint {
+  if (nowTs <= launchedAt) return 9900n;
+  const dt = BigInt(nowTs - launchedAt);
+  if (dt >= 5n) return 0n;
+  return (9900n * (5n - dt) ** 6n) / 15625n;
+}
+const mulDivUp = (a: bigint, b: bigint, d: bigint) => (a * b + d - 1n) / d;
+
+async function quoteSingle(pc: PublicClient, s: TokenState, zeroForOne: boolean, amount: bigint): Promise<bigint> {
+  const { result } = await pc.simulateContract({
+    address: ELYSIUM.v4Quoter,
+    abi: v4QuoterAbi,
+    functionName: "quoteExactInputSingle",
+    args: [{ poolKey: s.poolKey, zeroForOne, exactAmount: amount, hookData: "0x" }],
+  });
+  return result[0];
 }
 
-/** Tokens in → pair asset out (fee already deducted). */
+/**
+ * Quote asset in → tokens out (V4Quoter, both phases). `fee` / `tax` = what the hook charges on this input at the
+ * latest block's timestamp (fee = ceil(in·bps/1e4); tax = anti-snipe, first 5 s, 100 % to the COUR treasury).
+ * `launchSecond: true` = the launch second, when tax + fee reach 100 % and buys revert.
+ */
+export async function quoteBuy(pc: PublicClient, token: Address, stockIn: bigint): Promise<{ tokensOut: bigint; fee: bigint; tax: bigint; venue: "curve" | "pool"; launchSecond?: true }> {
+  const s = await getTokenState(pc, token);
+  const now = Number((await pc.getBlock()).timestamp);
+  const fee = mulDivUp(stockIn, BigInt(s.creatorFeeBps), BPS);
+  const taxBps = launchTaxBps(s.launchedAt, now);
+  const tax = taxBps === 0n ? 0n : mulDivUp(stockIn, taxBps, BPS);
+  const venue = s.graduated ? "pool" : "curve";
+  if (fee + tax >= stockIn) return { tokensOut: 0n, fee, tax, venue, launchSecond: true };
+  return { tokensOut: await quoteSingle(pc, s, !s.tokenIsZero, stockIn), fee, tax, venue };
+}
+
+/** Tokens in → quote asset out (the hook's fee already deducted). */
 export async function quoteSell(pc: PublicClient, token: Address, tokensIn: bigint): Promise<{ stockOut: bigint; fee: bigint; venue: "curve" | "pool" }> {
   const s = await getTokenState(pc, token);
-  if (!s.graduated) {
-    const [stockOut, fee] = await pc.readContract({ address: s.curve, abi: curveAbi, functionName: "quoteSell", args: [tokensIn] });
-    return { stockOut, fee, venue: "curve" };
-  }
-  const path = [{ intermediateCurrency: s.stock, fee: s.poolKey.fee, tickSpacing: s.poolKey.tickSpacing, hooks: s.poolKey.hooks, hookData: "0x" as Hex }];
-  const { result } = await pc.simulateContract({ address: ELYSIUM.v4Quoter, abi: v4QuoterAbi, functionName: "quoteExactInput", args: [{ exactCurrency: s.token, path, exactAmount: tokensIn }] });
-  const stockOut = result[0];
-  return { stockOut, fee: (stockOut * BigInt(s.creatorFeeBps)) / (10000n - BigInt(s.creatorFeeBps)), venue: "pool" };
+  const stockOut = await quoteSingle(pc, s, s.tokenIsZero, tokensIn);
+  const bps = BigInt(s.creatorFeeBps);
+  const gross = stockOut > 0n ? (stockOut * BPS) / (BPS - bps) : 0n;
+  return { stockOut, fee: gross - stockOut, venue: s.graduated ? "pool" : "curve" };
 }
 
 async function ensureAllowance(pc: PublicClient, wc: Writer, erc20: Address, spender: Address, amount: bigint) {
   const cur = await pc.readContract({ address: erc20, abi: erc20Abi, functionName: "allowance", args: [wc.account.address, spender] });
   if (cur >= amount) return;
-  const h = await wc.writeContract({ address: erc20, abi: erc20Abi, functionName: "approve", args: [spender, amount], account: wc.account, chain: wc.chain ?? null });
+  const h = await wc.writeContract({ address: erc20, abi: erc20Abi, functionName: "approve", args: [spender, (1n << 256n) - 1n], account: wc.account, chain: wc.chain ?? null });
   const r = await pc.waitForTransactionReceipt({ hash: h });
   if (r.status !== "success") throw new Error("approve reverted");
 }
 
+/** ERC-20 → Permit2 and Permit2 → Universal Router approvals, each only when missing. */
+async function ensurePermit2(pc: PublicClient, wc: Writer, asset: Address, amount: bigint) {
+  await ensureAllowance(pc, wc, asset, ELYSIUM.permit2, amount);
+  const [amt, exp] = await pc.readContract({ address: ELYSIUM.permit2, abi: permit2Abi, functionName: "allowance", args: [wc.account.address, asset, ELYSIUM.universalRouter] });
+  const now = Math.floor(Date.now() / 1000);
+  if (amt >= amount && Number(exp) > now + 600) return;
+  const h = await wc.writeContract({ address: ELYSIUM.permit2, abi: permit2Abi, functionName: "approve", args: [asset, ELYSIUM.universalRouter, (1n << 160n) - 1n, now + 30 * 86400], account: wc.account, chain: wc.chain ?? null });
+  const r = await pc.waitForTransactionReceipt({ hash: h });
+  if (r.status !== "success") throw new Error("Permit2 approve reverted");
+}
+
+/** Universal Router V4_SWAP with SWAP_EXACT_IN_SINGLE · SETTLE_ALL · TAKE_ALL (layout with minHopPriceX36). */
+export function encodeSingleSwap(a: { key: PoolKey; zeroForOne: boolean; amountIn: bigint; minOut: bigint; deadline: bigint }): Hex {
+  const [cin, cout] = a.zeroForOne ? [a.key.currency0, a.key.currency1] : [a.key.currency1, a.key.currency0];
+  const params = encodeAbiParameters(
+    parseAbiParameters("((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) poolKey,bool zeroForOne,uint128 amountIn,uint128 amountOutMinimum,uint256 minHopPriceX36,bytes hookData)"),
+    [{ poolKey: a.key, zeroForOne: a.zeroForOne, amountIn: a.amountIn, amountOutMinimum: a.minOut, minHopPriceX36: 0n, hookData: "0x" }],
+  );
+  const settle = encodeAbiParameters(parseAbiParameters("address,uint256"), [cin, a.amountIn]);
+  const take = encodeAbiParameters(parseAbiParameters("address,uint256"), [cout, a.minOut]);
+  const input = encodeAbiParameters(parseAbiParameters("bytes,bytes[]"), [concat([toHex(0x06, { size: 1 }), toHex(0x0c, { size: 1 }), toHex(0x0f, { size: 1 })]), [params, settle, take]]);
+  return encodeFunctionData({ abi: universalRouterAbi, functionName: "execute", args: ["0x10", [input], a.deadline] });
+}
+
+async function sendSwap(pc: PublicClient, wc: Writer, data: Hex): Promise<Hash> {
+  const est = await pc.estimateGas({ account: wc.account.address, to: ELYSIUM.universalRouter, data });
+  return wc.sendTransaction({ to: ELYSIUM.universalRouter, data, gas: (est * 3n) / 2n, account: wc.account, chain: wc.chain ?? null });
+}
+
 export type TradeOpts = { slippageBps?: number; deadlineSecs?: number };
 
-/** Buy `token` with `stockIn` of its pair asset through COURRouter (approves the router if needed). */
+/** Buy `token` with `stockIn` of its quote asset through the Universal Router (Permit2 approvals if needed). */
 export async function buy(pc: PublicClient, wc: Writer, token: Address, stockIn: bigint, o: TradeOpts = {}): Promise<{ hash: Hash; minOut: bigint; quoted: bigint }> {
   const s = await getTokenState(pc, token);
   const q = await quoteBuy(pc, token, stockIn);
+  if (q.launchSecond) throw new Error("Launch protection: buys are not possible in the launch second");
   const minOut = (q.tokensOut * BigInt(10_000 - (o.slippageBps ?? 100))) / 10_000n;
-  await ensureAllowance(pc, wc, s.stock, ELYSIUM.router, stockIn);
-  const hash = await wc.writeContract({ address: ELYSIUM.router, abi: routerAbi, functionName: "buy", args: [token, stockIn, minOut, deadlineIn(o.deadlineSecs ?? 600)], account: wc.account, chain: wc.chain ?? null });
-  return { hash, minOut, quoted: q.tokensOut };
+  await ensurePermit2(pc, wc, s.stock, stockIn);
+  const data = encodeSingleSwap({ key: s.poolKey, zeroForOne: !s.tokenIsZero, amountIn: stockIn, minOut, deadline: deadlineIn(o.deadlineSecs ?? 600) });
+  return { hash: await sendSwap(pc, wc, data), minOut, quoted: q.tokensOut };
 }
 
-/** Sell `tokensIn` of `token` for its pair asset through COURRouter. */
+/** Sell `tokensIn` of `token` for its quote asset through the Universal Router. */
 export async function sell(pc: PublicClient, wc: Writer, token: Address, tokensIn: bigint, o: TradeOpts = {}): Promise<{ hash: Hash; minOut: bigint; quoted: bigint }> {
+  const s = await getTokenState(pc, token);
   const q = await quoteSell(pc, token, tokensIn);
   const minOut = (q.stockOut * BigInt(10_000 - (o.slippageBps ?? 100))) / 10_000n;
-  await ensureAllowance(pc, wc, token, ELYSIUM.router, tokensIn);
-  const hash = await wc.writeContract({ address: ELYSIUM.router, abi: routerAbi, functionName: "sell", args: [token, tokensIn, minOut, deadlineIn(o.deadlineSecs ?? 600)], account: wc.account, chain: wc.chain ?? null });
-  return { hash, minOut, quoted: q.stockOut };
+  await ensurePermit2(pc, wc, token, tokensIn);
+  const data = encodeSingleSwap({ key: s.poolKey, zeroForOne: s.tokenIsZero, amountIn: tokensIn, minOut, deadline: deadlineIn(o.deadlineSecs ?? 600) });
+  return { hash: await sendSwap(pc, wc, data), minOut, quoted: q.stockOut };
 }
 
-// ───────────────────────── native HYPE ⇄ pair asset (Uniswap v4 via the Universal Router)
-// COURRouter.buyWithETH is not configured on Elysium (it is v3-only), so "buy with HYPE" is two
-// transactions: HYPE → pair asset (wrap for WHYPE, else a v4 swap), then buy() with what you received.
+// ───────────────────────── native HYPE ⇄ quote asset (Uniswap v4 via the Universal Router)
+// "Buy with HYPE" is two transactions: HYPE → quote asset (wrap for WHYPE, else a v4 swap), then buy() with what
+// you received.
 
 export function pairRoute(asset: Address): PairRoute {
   const r = PAIR_ASSETS.find((x) => x.address.toLowerCase() === asset.toLowerCase());

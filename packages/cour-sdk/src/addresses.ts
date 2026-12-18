@@ -1,21 +1,19 @@
 import type { Address } from "viem";
 
-/** COUR on Elysium (chain 99901). Final contract set, verified on the explorer. Deployment block 22714785. */
+/** COUR on Elysium (chain 99901). Verified on the explorer (MIT). Source: app/lib/chain/deployment-99901.json. */
 export const ELYSIUM = {
   chainId: 99901,
   rpc: "https://rpc.elysium.kinetiq.xyz",
   explorer: "https://elysium.kinetiq.xyz/explorer",
-  deployBlock: 22714785n,
+  deployBlock: 27276822n,
   // COUR
-  factory: "0x6F0B7F6D5818998B0000eEeD4D1FEfbed7Cbee10",
-  router: "0x6C3229f0BC33bD8d3709c0215d62BBF099C907F6",
-  hook: "0xc13a12318251A85D1819714d9972d8D4D4A8a0CC",
-  feeVault: "0x4f07776ccca39C37263f903F817b6F207538BB7D",
-  priceReader: "0xB95A3c6296ffb228EC4ce825F29F4CC3D4ACD006",
-  curveImpl: "0xa71d3e3F67FDEfd7910A27dB35759F4D1ede2df7",
-  graduationImpl: "0xAa76ba8FfE95DaC40eDd0dA2B397eB48C8E46F39",
+  factory: "0x23f305446f8bD8BFF71d556f0D8C48237eF6c3fD",
+  hook: "0x4A8BfC5Df054fFD262bD4b0A07D202f7638Be8Ec",
+  feeVault: "0x9F4aD4f0bcFdd17F8015366F3C869A0944C1DcEe",
+  priceReader: "0x68b8158366DC8eBE25D03C54c3dc0c090E00d04e",
   // Uniswap v4 on Elysium (third party)
   poolManager: "0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1",
+  positionManager: "0x1d1C51b9d07fD27d36412A2b66CC23D19Eb3E518",
   universalRouter: "0xa13f7611115752deb2b13813bdde16a5073e4b45",
   v4Quoter: "0x379f556c5a748bd7cc9baf0f7a344094ac1814f5",
   stateView: "0x27ed73ae0652fdcf71d6793412a7525f32be9dfe",
@@ -24,7 +22,7 @@ export const ELYSIUM = {
   usdc: "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
 } as const satisfies Record<string, Address | number | string | bigint>;
 
-/** Graduation pool constants (PoolKeyLib): LP fee 0 (the hook takes the creator fee), tick spacing 60. */
+/** Token pool constants (src/libraries/Constants.sol): LP fee 0 (the COUR hook takes the creator fee), tick spacing 60. */
 export const POOL_LP_FEE = 0;
 export const POOL_TICK_SPACING = 60;
 

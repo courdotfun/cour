@@ -8,8 +8,11 @@ import { STOCK_REGISTRY } from "@/lib/data/stockRegistry";
 import { v4LpFee } from "@/lib/server/v4history";
 import type { Hex } from "viem";
 import { nativeUsd } from "@/lib/server/nativePrice";
-import { DEFAULT_CHAIN_ID, VISIBLE_CHAIN_IDS, launchablePairAssets, getChain, pairAssets } from "@/lib/chains/registry";
+import { DEFAULT_CHAIN_ID, EXCLUDED_TOKENS, OFFICIAL_COUR_TOKEN, requireActiveChain, VISIBLE_CHAIN_IDS, launchablePairAssets, getChain, pairAssets } from "@/lib/chains/registry";
 import { v8TokenDetail } from "@/lib/server/v8token";
+import { recentReadErrors } from "@/lib/server/readErrors";
+import { pricedLaunchQuotes } from "@/lib/server/launchQuotes";
+import { applyV8Copy } from "@/lib/server/v8copy";
 import { DOCS2, DOCS2_BY_SLUG } from "@/lib/docs/v2";
 import { renderMd, mdForAi } from "@/lib/docs/render";
 import { ROADMAP } from "@/config/roadmap";
@@ -26,7 +29,10 @@ async function v8Doc(origin: string): Promise<string> {
   if (docCache && Date.now() - docCache.at < 300_000) return docCache.html;
   const r = await fetch(`${origin}/v8/doc.html`, { cache: "no-store" });
   if (!r.ok) throw new Error(`v8 doc ${r.status}`);
-  docCache = { at: Date.now(), html: await r.text() };
+  // copy fixes for the verbatim design file (lib/server/v8copy.ts); a missing anchor is logged, never fatal
+  const fixed = applyV8Copy(await r.text());
+  if (fixed.missing.length) console.warn("[v8copy] anchors not found in doc.html:", fixed.missing);
+  docCache = { at: Date.now(), html: fixed.html };
   return docCache.html;
 }
 
@@ -70,7 +76,8 @@ function netData(id: number, extra: Record<string, unknown>) {
     poolManager: c?.contracts?.poolManager ?? null,
     feeVault: c?.contracts?.feeVault ?? null,
     factory: c?.contracts?.factory ?? null,
-    router: c?.contracts?.router ?? null,
+    hook: c?.contracts?.hook ?? null, // COUR hook: one Trade event per swap of every COUR token (realtime feed)
+    universalRouter: c?.contracts?.universalRouter ?? null,
     explorer: c?.explorer.url ?? "",
     explorerAlt: c?.explorerAlt?.url ?? "",
     add: c ? { chainId: "0x" + id.toString(16), chainName: c.name, nativeCurrency: c.nativeCurrency, rpcUrls: [c.rpcUrl], blockExplorerUrls: c.explorer.url ? [c.explorer.url] : [] } : null,
@@ -100,7 +107,7 @@ async function buildPublic(origin: string): Promise<PublicData> {
       hopFees[a.symbol] = 1 - (1 - f) * (1 - wf);
     } catch { hopFees[a.symbol] = null; }
   }));
-  const [html, market, stocks, ethUsd, hypeUsd] = await Promise.all([v8Doc(origin), loadMarket(), loadStocks(), nativeUsd(DEFAULT_CHAIN_ID), nativeUsd(99901), hopP]);
+  const [html, market, stocks, ethUsd, hypeUsd, pricedQuotes] = await Promise.all([v8Doc(origin), loadMarket(), loadStocks(), nativeUsd(DEFAULT_CHAIN_ID), nativeUsd(99901), pricedLaunchQuotes(), hopP]);
   const hist = await Promise.all(stocks.map(async (s) => {
     const e = STOCK_REGISTRY.find((x) => x.token.toLowerCase() === String(s.token).toLowerCase() && x.chainId === s.chainId);
     if (e?.v4) return [] as number[]; // pair assets: loaded by the browser from /api/v8/stock-hist (CDN-cached)
@@ -111,9 +118,10 @@ async function buildPublic(origin: string): Promise<PublicData> {
     if (s.chg24h == null && h && h.length >= 25 && h[h.length - 25] > 0) s.chg24h = ((h[h.length - 1] - h[h.length - 25]) / h[h.length - 25]) * 100;
   });
   const seen = new Set<string>();
-  // Official $COUR (owner 12 Dec): only the hard-coded CA gets the badge and is pinned first; any
-  // other token calling itself COUR gets a distinct tick ($COUR·abcd) and a "Not the official COUR" flag
-  const OFFICIAL = /^0x[0-9a-fA-F]{40}$/.test(process.env.OFFICIAL_COUR_ADDRESS ?? "") ? process.env.OFFICIAL_COUR_ADDRESS!.toLowerCase() : null;
+  // Official $COUR: ONLY the $COUR the owner launches on the COUR Factory gets the badge and is pinned first
+  // (registry OFFICIAL_COUR_TOKEN = NEXT_PUBLIC_OFFICIAL_COUR_TOKEN, empty until that launch → no badge at all);
+  // any other token calling itself COUR gets a distinct tick ($COUR·abcd) and a "Not the official COUR" flag
+  const OFFICIAL = OFFICIAL_COUR_TOKEN;
   // one entry per token; `ranks` = its position in every Home section it belongs to (a token can be in
   // Trending, New launch, Market cap and Graduation at once). `cat` stays the primary badge category.
   const ranks = new Map<string, Record<string, number>>();
@@ -143,27 +151,36 @@ async function buildPublic(origin: string): Promise<PublicData> {
     stocks: stocks.map((s, i) => ({ sym: clean(s.sym), name: clean(s.name), token: s.token, decimals: STOCK_REGISTRY.find((x) => x.token.toLowerCase() === String(s.token).toLowerCase() && x.chainId === s.chainId)?.tokenDecimals ?? 18, priceUsd: s.priceUsd, chg24h: s.chg24h, chainId: s.chainId, hist: hist[i] })),
     nativeUsd: ethUsd,
     defaultChainId: DEFAULT_CHAIN_ID,
-    defaultNet: getChain(DEFAULT_CHAIN_ID)?.key ?? "robinhood",
+    defaultNet: getChain(DEFAULT_CHAIN_ID)?.key ?? "robinhood", // copy-gate: allow (hides the removed network / old URL slugs)
     nets: {
-      robinhood: netData(4663, {}),
+      robinhood: netData(4663, {}), // copy-gate: allow (hides the removed network / old URL slugs)
       elysium: netData(99901, { nativeUsd: hypeUsd }),
     },
     topUsers: market.topUsers.map((u) => ({ address: u.address.toLowerCase(), volumeUsd: u.volumeUsd, tradeCount: u.tradeCount, name: u.name ? clean(u.name) : null })),
     totalTokens: market.totalTokens,
+    // launch quotes with a USD price on-chain right now (start market cap set by the contract); other quotes need the
+    // creator's start market cap in quote units, which this UI does not collect (the React create form does)
+    launchQuotes: pricedQuotes ?? [],
+    launchQuotesError: pricedQuotes === null || undefined, // USD-price read failed: launches blocked with an error
+    launchesPaused: market.launchesPaused,
     pairs: launchablePairAssets(DEFAULT_CHAIN_ID).map((a) => ({ symbol: a.symbol, address: a.address, decimals: a.decimals, quote: a.price.kind === "v4-recorded" ? a.price.quote : null, poolId: a.price.kind === "v4-recorded" ? a.price.poolId : null, fee: a.price.kind === "v4-recorded" ? a.price.fee : null })),
     hopFees,
     officialCour: OFFICIAL,
+    // failed on-chain reads of the last 2 minutes (lib/server/readErrors.ts) — the UI shows them as errors
+    readErrors: recentReadErrors().map((e) => ({ source: e.source, message: e.message })),
+    // tokens kept out of every listing / live feed (lib/chain/excluded-tokens.json)
+    excludedTokens: [...EXCLUDED_TOKENS],
     social: {
       x: /^https:\/\/(x|twitter)\.com\/\w+$/.test(process.env.COUR_X_URL ?? "") ? process.env.COUR_X_URL : null,
       discord: /^https:\/\/discord\.(gg|com)\/[\w/]+$/.test(process.env.COUR_DISCORD_URL ?? "") ? process.env.COUR_DISCORD_URL : null,
     },
   };
-  // first paint already names the live network: v9's static markup says "Robinhood Chain" until the
-  // bridge script runs (seconds on a slow phone) — Robinhood must never show while it is hidden
+  // first paint already names the live network: v9's static markup says "Robinhood Chain" until the // copy-gate: allow (hides the removed network / old URL slugs)
+  // bridge script runs (seconds on a slow phone) — Robinhood must never show while it is hidden // copy-gate: allow (hides the removed network / old URL slugs)
   let page = html;
   if (!VISIBLE_CHAIN_IDS.includes(4663)) {
     const netName = clean(getChain(DEFAULT_CHAIN_ID)?.name ?? "Elysium");
-    page = page.replace(/<span data-net>Robinhood Chain<\/span>/g, () => `<span data-net>${netName}</span>`)
+    page = page.replace(/<span data-net>Robinhood Chain<\/span>/g, () => `<span data-net>${netName}</span>`) // copy-gate: allow (hides the removed network / old URL slugs)
       .replace("<!--V8DATA-->", "<style>[data-rh]{display:none!important}</style><!--V8DATA-->");
   }
   return { html: page, data, tokens, at: Date.now() };
@@ -183,13 +200,14 @@ export async function GET(req: NextRequest) {
   const path = req.nextUrl.searchParams.get("p") ?? "/";
   // token page: preload its detail (in parallel with the shared data) so v8's first render shows real stats
   const tm = /^\/token\/(0x[0-9a-fA-F]{40})$/.exec(path);
-  const [P, token] = await Promise.all([getPublic(req.nextUrl.origin), tm ? v8TokenDetail(tm[1].toLowerCase()).catch(() => null) : Promise.resolve(null)]);
+  let tokenReadError = false; // the token page's detail READ failed → shown as an error, never as "not found"
+  const [P, token] = await Promise.all([getPublic(req.nextUrl.origin), tm ? v8TokenDetail(tm[1].toLowerCase()).catch(() => { tokenReadError = true; return null; }) : Promise.resolve(null)]);
   const html = P.html, tokens = P.tokens;
   // docs live inside the app shell (owner 12 Dec): /docs/<slug> → the docs view, content rendered here
   const dm = /^\/docs(?:\/([a-z0-9-]+))?$/.exec(path);
   let docs: Record<string, unknown> | null = null;
   if (dm) {
-    const LEGACY: Record<string, string> = { "how-cour-works": "overview", "holder-rewards": "fee-modes", elysium: "getting-on-elysium", "robinhood-chain": "overview", keeper: "overview", integrating: "trade-via-contract" };
+    const LEGACY: Record<string, string> = { "how-cour-works": "overview", "holder-rewards": "fee-modes", elysium: "getting-on-elysium", "robinhood-chain": "overview", keeper: "overview", integrating: "trade-via-contract" }; // copy-gate: allow (hides the removed network / old URL slugs)
     const slug = DOCS2_BY_SLUG[dm[1] ?? "overview"] ? (dm[1] ?? "overview") : LEGACY[dm[1] ?? ""] ?? "overview";
     const doc = DOCS2_BY_SLUG[slug], r = renderMd(doc.md), i = DOCS2.indexOf(doc);
     docs = {
@@ -202,7 +220,7 @@ export async function GET(req: NextRequest) {
   }
   // /roadmap: public 2027 roadmap (config/roadmap.ts), rendered client-side by docs-view.js in the same shell
   const rm = /^\/roadmap\/?$/.test(path);
-  const data = { ...P.data, token, docs, roadmap: ROADMAP, rmBoot: rm || undefined, at: Date.now(), pubAt: P.at };
+  const data = { ...P.data, token, tokenReadError, docs, roadmap: ROADMAP, rmBoot: rm || undefined, at: Date.now(), pubAt: P.at };
   const hash = initHash(path, tokens);
   // link previews: server-rendered og/twitter tags (crawlers do not run JS). Token pages get their
   // own title + the dynamic card from app/token/[address]/opengraph-image.tsx.
@@ -214,9 +232,9 @@ export async function GET(req: NextRequest) {
     title = `$${tick} — paired with ${pair} on COUR`;
     og = {
       title,
-      description: `${listed?.name ?? token.name ?? tick} ($${tick}) is paired with ${pair} on COUR. Bonding curve → Uniswap v4, LP burned at graduation.`,
+      description: `${listed?.name ?? token.name ?? tick} ($${tick}) is paired with ${pair} on COUR. Bonding curve → Uniswap v4, LP locked forever in the COUR hook.`,
       url: `${SITE}/token/${token.address}`,
-      image: `${SITE}/token/${token.address}/opengraph-image?v=2`,
+      image: `${SITE}/token/${token.address}/opengraph-image?v=3`,
       alt: `$${tick} on COUR — paired with ${pair}`,
     };
   }

@@ -8,12 +8,17 @@
         "internalType": "address"
       },
       {
-        "name": "usdg_",
+        "name": "poolManager_",
+        "type": "address",
+        "internalType": "contract IPoolManager"
+      },
+      {
+        "name": "usd_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "weth_",
+        "name": "wrappedNative_",
         "type": "address",
         "internalType": "address"
       }
@@ -29,55 +34,43 @@
   },
   {
     "type": "function",
-    "name": "authorizedSetter",
-    "inputs": [],
+    "name": "hasRoute",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
     "outputs": [
       {
         "name": "",
-        "type": "address",
-        "internalType": "address"
+        "type": "bool",
+        "internalType": "bool"
       }
     ],
     "stateMutability": "view"
   },
   {
     "type": "function",
-    "name": "bumpCardinality",
+    "name": "legDepthUsd",
     "inputs": [
       {
-        "name": "pool",
+        "name": "asset",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "n",
-        "type": "uint16",
-        "internalType": "uint16"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "consult",
-    "inputs": [
-      {
-        "name": "pool",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "secondsAgo",
-        "type": "uint32",
-        "internalType": "uint32"
+        "name": "secondary",
+        "type": "bool",
+        "internalType": "bool"
       }
     ],
     "outputs": [
       {
         "name": "",
-        "type": "int24",
-        "internalType": "int24"
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -110,12 +103,30 @@
   },
   {
     "type": "function",
-    "name": "refLiquidityUsd",
+    "name": "poolManager",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract IPoolManager"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "quoteUsdX18",
     "inputs": [
       {
-        "name": "stock",
+        "name": "quote",
         "type": "address",
         "internalType": "address"
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "outputs": [
@@ -129,24 +140,19 @@
   },
   {
     "type": "function",
-    "name": "refOf",
+    "name": "refLiquidityUsd",
     "inputs": [
       {
-        "name": "",
+        "name": "asset",
         "type": "address",
         "internalType": "address"
       }
     ],
     "outputs": [
       {
-        "name": "pool",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "kind",
-        "type": "uint8",
-        "internalType": "enum ICOURPriceReader.RefKind"
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -160,12 +166,112 @@
   },
   {
     "type": "function",
-    "name": "setAuthorizedSetter",
+    "name": "routeOf",
     "inputs": [
       {
-        "name": "setter",
+        "name": "asset",
         "type": "address",
         "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct COURPriceReader.Route",
+        "components": [
+          {
+            "name": "set",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "frozen",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "crossOn",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "maxDevBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "maxStale",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "primary",
+            "type": "tuple",
+            "internalType": "struct COURPriceReader.Leg",
+            "components": [
+              {
+                "name": "poolId",
+                "type": "bytes32",
+                "internalType": "bytes32"
+              },
+              {
+                "name": "assetIs0",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "quote",
+                "type": "address",
+                "internalType": "address"
+              }
+            ]
+          },
+          {
+            "name": "secondary",
+            "type": "tuple",
+            "internalType": "struct COURPriceReader.Leg",
+            "components": [
+              {
+                "name": "poolId",
+                "type": "bytes32",
+                "internalType": "bytes32"
+              },
+              {
+                "name": "assetIs0",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "quote",
+                "type": "address",
+                "internalType": "address"
+              }
+            ]
+          },
+          {
+            "name": "source",
+            "type": "address",
+            "internalType": "address"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "setCrossCheck",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "on",
+        "type": "bool",
+        "internalType": "bool"
       }
     ],
     "outputs": [],
@@ -173,33 +279,20 @@
   },
   {
     "type": "function",
-    "name": "setRefPool",
+    "name": "setExternalSource",
     "inputs": [
       {
-        "name": "stock",
+        "name": "asset",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "refPool",
+        "name": "source",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "kind",
-        "type": "uint8",
-        "internalType": "enum ICOURPriceReader.RefKind"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "setTwapWindow",
-    "inputs": [
-      {
-        "name": "w",
+        "name": "maxStale",
         "type": "uint32",
         "internalType": "uint32"
       }
@@ -209,12 +302,17 @@
   },
   {
     "type": "function",
-    "name": "setWethUsdgPool",
+    "name": "setFrozen",
     "inputs": [
       {
-        "name": "pool",
+        "name": "asset",
         "type": "address",
         "internalType": "address"
+      },
+      {
+        "name": "f",
+        "type": "bool",
+        "internalType": "bool"
       }
     ],
     "outputs": [],
@@ -222,27 +320,95 @@
   },
   {
     "type": "function",
-    "name": "stockUsd",
+    "name": "setRoute",
     "inputs": [
       {
-        "name": "stock",
+        "name": "asset",
         "type": "address",
         "internalType": "address"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "priceX18",
-        "type": "uint256",
-        "internalType": "uint256"
       },
       {
-        "name": "source",
-        "type": "uint8",
-        "internalType": "uint8"
+        "name": "primary",
+        "type": "tuple",
+        "internalType": "struct PoolKey",
+        "components": [
+          {
+            "name": "currency0",
+            "type": "address",
+            "internalType": "Currency"
+          },
+          {
+            "name": "currency1",
+            "type": "address",
+            "internalType": "Currency"
+          },
+          {
+            "name": "fee",
+            "type": "uint24",
+            "internalType": "uint24"
+          },
+          {
+            "name": "tickSpacing",
+            "type": "int24",
+            "internalType": "int24"
+          },
+          {
+            "name": "hooks",
+            "type": "address",
+            "internalType": "contract IHooks"
+          }
+        ]
+      },
+      {
+        "name": "primaryQuote",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "secondary",
+        "type": "tuple",
+        "internalType": "struct PoolKey",
+        "components": [
+          {
+            "name": "currency0",
+            "type": "address",
+            "internalType": "Currency"
+          },
+          {
+            "name": "currency1",
+            "type": "address",
+            "internalType": "Currency"
+          },
+          {
+            "name": "fee",
+            "type": "uint24",
+            "internalType": "uint24"
+          },
+          {
+            "name": "tickSpacing",
+            "type": "int24",
+            "internalType": "int24"
+          },
+          {
+            "name": "hooks",
+            "type": "address",
+            "internalType": "contract IHooks"
+          }
+        ]
+      },
+      {
+        "name": "secondaryQuote",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "maxDevBps",
+        "type": "uint16",
+        "internalType": "uint16"
       }
     ],
-    "stateMutability": "view"
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -259,30 +425,27 @@
   },
   {
     "type": "function",
-    "name": "twapWindow",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint32",
-        "internalType": "uint32"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "uiMultiplier",
+    "name": "tryUsd",
     "inputs": [
       {
-        "name": "stock",
+        "name": "asset",
         "type": "address",
         "internalType": "address"
       }
     ],
     "outputs": [
       {
-        "name": "",
+        "name": "ok",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "priceX18",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "depthUsd",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -291,7 +454,7 @@
   },
   {
     "type": "function",
-    "name": "usdg",
+    "name": "usd",
     "inputs": [],
     "outputs": [
       {
@@ -304,7 +467,7 @@
   },
   {
     "type": "function",
-    "name": "usdgDecimals",
+    "name": "usdDecimals",
     "inputs": [],
     "outputs": [
       {
@@ -317,7 +480,26 @@
   },
   {
     "type": "function",
-    "name": "weth",
+    "name": "usdPerWholeX18",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "priceX18",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "wrappedNative",
     "inputs": [],
     "outputs": [
       {
@@ -329,17 +511,67 @@
     "stateMutability": "view"
   },
   {
-    "type": "function",
-    "name": "wethUsdgPool",
-    "inputs": [],
-    "outputs": [
+    "type": "event",
+    "name": "CrossCheckSet",
+    "inputs": [
       {
-        "name": "",
+        "name": "asset",
         "type": "address",
+        "indexed": true,
         "internalType": "address"
+      },
+      {
+        "name": "on",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
       }
     ],
-    "stateMutability": "view"
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "ExternalSourceSet",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "source",
+        "type": "address",
+        "indexed": false,
+        "internalType": "address"
+      },
+      {
+        "name": "maxStale",
+        "type": "uint32",
+        "indexed": false,
+        "internalType": "uint32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "FrozenSet",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "frozen",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
+      }
+    ],
+    "anonymous": false
   },
   {
     "type": "event",
@@ -380,8 +612,60 @@
     "anonymous": false
   },
   {
+    "type": "event",
+    "name": "RouteSet",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "poolId",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "secondaryPoolId",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "quote",
+        "type": "address",
+        "indexed": false,
+        "internalType": "address"
+      },
+      {
+        "name": "maxDevBps",
+        "type": "uint16",
+        "indexed": false,
+        "internalType": "uint16"
+      }
+    ],
+    "anonymous": false
+  },
+  {
     "type": "error",
-    "name": "OnlyFactory",
+    "name": "BadParams",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "Frozen",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotAuthorized",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotConfigured",
     "inputs": []
   },
   {
@@ -408,12 +692,22 @@
   },
   {
     "type": "error",
-    "name": "StockNotAllowed",
+    "name": "PoolEmpty",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "TwapNotReady",
+    "name": "PriceDeviation",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "PriceStale",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "RouteTooDeep",
     "inputs": []
   },
   {

@@ -2,8 +2,21 @@ import "server-only";
 import { parseAbi, type Hex } from "viem";
 import { publicClientFor } from "@/lib/chain/client";
 import { getChain } from "@/lib/chains/registry";
+import { noteReadError } from "@/lib/server/readErrors";
 import type { StockEntry } from "./stockRegistry";
-import type { StockPrice } from "./v3price";
+
+export interface StockPrice {
+  chainId: number;
+  sym: string;
+  name: string;
+  token: Hex;
+  logo?: string;
+  priceUsd: number | null; // null if the pool/quote can't be priced (never a guess)
+  /** set when the price READ failed (RPC error) — shown as an error, not as "no price" */
+  priceError?: string | null;
+  chg24h: number | null; // percent; null → UI shows "—"
+  liquid: boolean; // passed the liquidity check
+}
 
 // DISPLAY prices for Elysium pair assets (Stocks row, Stock page, Create chips): the v4 pool SPOT
 // through the official StateView, valued in USD through USDC directly or HYPE → USDC (the WHYPE
@@ -32,11 +45,11 @@ async function spotInQuote(chainId: number, e: StockEntry, quoteDec: number): Pr
 }
 
 let hypeCache: { at: number; px: number | null } | null = null;
-/** HYPE/USD from the WHYPE route's pool (native HYPE / USDC) */
+/** HYPE/USD from the WHYPE route's pool (native HYPE / USDC). A failed read THROWS (and is never cached). */
 export async function hypeUsd(chainId: number, all: StockEntry[]): Promise<number | null> {
   if (hypeCache && Date.now() - hypeCache.at < 30_000) return hypeCache.px;
   const w = all.find((x) => x.chainId === chainId && x.sym === "WHYPE");
-  const px = w ? await spotInQuote(chainId, w, 6).catch(() => null) : null;
+  const px = w ? await spotInQuote(chainId, w, 6) : null;
   hypeCache = { at: Date.now(), px };
   return px;
 }
@@ -52,7 +65,8 @@ export async function priceStockV4(e: StockEntry, all: StockEntry[]): Promise<St
     const [inHype, h] = await Promise.all([spotInQuote(e.chainId, e, 18), hypeUsd(e.chainId, all)]);
     const p = inHype !== null && h !== null ? inHype * h : null;
     return { ...base, priceUsd: p, liquid: p !== null };
-  } catch {
-    return { ...base, priceUsd: null, liquid: false };
+  } catch (e) {
+    noteReadError(`stock price ${e ? base.sym : ""}`, e);
+    return { ...base, priceUsd: null, liquid: false, priceError: (e as { shortMessage?: string })?.shortMessage ?? String(e) };
   }
 }

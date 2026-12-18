@@ -46,7 +46,7 @@ function AbItem({ label, value }: { label: string; value: React.ReactNode }) {
 // parity harness; the stat/about LABELS + description chrome are what's compared.
 export function StockView({ d }: { d: StockDetail }) {
   const t = d.ui;
-  const s = t.tick, mo = marketOpen(), net = getChain(d.stock.chainId)?.name ?? "Robinhood Chain";
+  const s = t.tick, mo = marketOpen(), net = getChain(d.stock.chainId)?.name ?? "Elysium";
   const px = d.stock.priceUsd, c = d.stock.chg24h;
   const logo = STOCK_LOGOS[s];
   return (

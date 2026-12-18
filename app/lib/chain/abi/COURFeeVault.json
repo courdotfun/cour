@@ -15,6 +15,11 @@
       {
         "name": "poolManager_",
         "type": "address",
+        "internalType": "contract IPoolManager"
+      },
+      {
+        "name": "positionManager_",
+        "type": "address",
         "internalType": "address"
       }
     ],
@@ -65,25 +70,6 @@
   },
   {
     "type": "function",
-    "name": "buybackOwed",
-    "inputs": [
-      {
-        "name": "token",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "claim",
     "inputs": [
       {
@@ -125,7 +111,7 @@
     "name": "claimPlatform",
     "inputs": [
       {
-        "name": "stock",
+        "name": "quote",
         "type": "address",
         "internalType": "address"
       }
@@ -141,29 +127,10 @@
   },
   {
     "type": "function",
-    "name": "creatorOwed",
-    "inputs": [
-      {
-        "name": "token",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "creditPlatform",
     "inputs": [
       {
-        "name": "stock",
+        "name": "quote",
         "type": "address",
         "internalType": "address"
       },
@@ -178,25 +145,6 @@
   },
   {
     "type": "function",
-    "name": "eligibleSupply",
-    "inputs": [
-      {
-        "name": "token",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "executeBuyback",
     "inputs": [
       {
@@ -205,7 +153,7 @@
         "internalType": "address"
       },
       {
-        "name": "maxStockIn",
+        "name": "maxQuoteIn",
         "type": "uint256",
         "internalType": "uint256"
       },
@@ -217,7 +165,7 @@
     ],
     "outputs": [
       {
-        "name": "stockIn",
+        "name": "quoteIn",
         "type": "uint256",
         "internalType": "uint256"
       },
@@ -237,25 +185,6 @@
       {
         "name": "",
         "type": "address",
-        "internalType": "contract ICOURFactory"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "feeRecipient",
-    "inputs": [
-      {
-        "name": "token",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
         "internalType": "address"
       }
     ],
@@ -270,38 +199,6 @@
         "name": "",
         "type": "address",
         "internalType": "address"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "minBuybackUsd",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "modeOf",
-    "inputs": [
-      {
-        "name": "token",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint8",
-        "internalType": "enum CreatorMode"
       }
     ],
     "stateMutability": "view"
@@ -395,13 +292,26 @@
   },
   {
     "type": "function",
-    "name": "priceReader",
+    "name": "poolManager",
     "inputs": [],
     "outputs": [
       {
         "name": "",
         "type": "address",
-        "internalType": "contract ICOURPriceReader"
+        "internalType": "contract IPoolManager"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "positionManager",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
       }
     ],
     "stateMutability": "view"
@@ -416,7 +326,7 @@
         "internalType": "address"
       },
       {
-        "name": "stock",
+        "name": "quote",
         "type": "address",
         "internalType": "address"
       },
@@ -424,11 +334,6 @@
         "name": "creator",
         "type": "address",
         "internalType": "address"
-      },
-      {
-        "name": "",
-        "type": "uint16",
-        "internalType": "uint16"
       },
       {
         "name": "mode",
@@ -439,6 +344,11 @@
         "name": "feeRecipient_",
         "type": "address",
         "internalType": "address"
+      },
+      {
+        "name": "minBuyback",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "outputs": [],
@@ -450,19 +360,6 @@
     "inputs": [],
     "outputs": [],
     "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "router",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -484,19 +381,6 @@
   },
   {
     "type": "function",
-    "name": "setMinBuybackUsd",
-    "inputs": [
-      {
-        "name": "v",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
     "name": "setTreasury",
     "inputs": [
       {
@@ -507,6 +391,92 @@
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "tokenData",
+    "inputs": [
+      {
+        "name": "token",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct COURFeeVault.TokenData",
+        "components": [
+          {
+            "name": "quote",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "creator",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "feeRecipient",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "pendingRecipient",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "mode",
+            "type": "uint8",
+            "internalType": "enum CreatorMode"
+          },
+          {
+            "name": "registered",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "creatorOwed",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "buybackOwed",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "accPerShare",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "eligibleSupply",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "minBuyback",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "queued",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "queuedBlock",
+            "type": "uint64",
+            "internalType": "uint64"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -566,16 +536,6 @@
         "name": "hook_",
         "type": "address",
         "internalType": "address"
-      },
-      {
-        "name": "router_",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "priceReader_",
-        "type": "address",
-        "internalType": "address"
       }
     ],
     "outputs": [],
@@ -592,7 +552,7 @@
         "internalType": "address"
       },
       {
-        "name": "stockIn",
+        "name": "quoteIn",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -673,13 +633,7 @@
         "internalType": "address"
       },
       {
-        "name": "payer",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      },
-      {
-        "name": "stockFee",
+        "name": "amount",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -767,7 +721,7 @@
     "name": "PlatformClaimed",
     "inputs": [
       {
-        "name": "stock",
+        "name": "quote",
         "type": "address",
         "indexed": true,
         "internalType": "address"
@@ -817,17 +771,22 @@
   },
   {
     "type": "error",
-    "name": "OnlyCreator",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "OnlyFactory",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "OnlyHookOrCurve",
+    "name": "OnlyHook",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "OnlyPoolManager",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "OnlyRecipient",
     "inputs": []
   },
   {
@@ -864,28 +823,17 @@
   },
   {
     "type": "error",
-    "name": "SafeERC20FailedOperation",
-    "inputs": [
-      {
-        "name": "token",
-        "type": "address",
-        "internalType": "address"
-      }
-    ]
-  },
-  {
-    "type": "error",
     "name": "Slippage",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "TwapNotReady",
+    "name": "TwapWindowNotReady",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "TwapWindowNotReady",
+    "name": "UnknownPool",
     "inputs": []
   },
   {

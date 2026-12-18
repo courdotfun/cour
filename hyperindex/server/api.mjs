@@ -1,8 +1,8 @@
 // COUR REST API over the HyperIndex Postgres schema.
 //
-// Drop-in replacement for the Ponder REST API (indexer/src/api/index.ts): SAME paths,
-// SAME JSON shapes (camelCase keys, bigint → string, Token/UserStats `address`), so
-// cour-app only swaps INDEXER_URL. Additions (backward compatible):
+// REST API for cour-app: paths and JSON shapes of the former Ponder API (camelCase keys, bigint → string,
+// Token/UserStats `address`). Listings (/tokens, /trades without ?token, /top-users, /stats holders) contain only
+// `listed` tokens (excluded tokens: src/deployment.json). Additions:
 //   • every row carries `chainId`
 //   • every list/detail endpoint accepts an optional `?chainId=` filter (default: all chains)
 //   • /status  — Ponder-compatible `{ <chainKey>: { id, block: { number, timestamp } } }`
@@ -34,12 +34,13 @@ const pool = new pg.Pool({
 // the real column names once and map them back to the Ponder camelCase field names, so
 // the API never hardcodes the storage naming.
 const FIELDS = {
-  Token: ["address", "curve", "name", "symbol", "metadataURI", "creator", "stock", "stockDecimals", "feeBps", "mode",
-    "feeRecipient", "startPriceX", "launchedAt", "launchBlock", "graduated", "graduatedAt", "poolId", "positionId",
-    "vS", "vT", "vT0", "vTStop", "progressBps", "lastPriceStock", "lastPriceUsd", "volumeStock", "volumeUsd",
-    "tradeCount", "lastTradeAt"],
-  Trade: ["id", "token", "source", "side", "trader", "stockAmount", "tokenAmount", "fee", "tax", "priceStock",
-    "priceUsd", "vS", "vT", "txHash", "logIndex", "ts", "block"],
+  Token: ["address", "name", "symbol", "metadataURI", "creator", "stock", "stockDecimals", "feeBps", "mode",
+    "feeRecipient", "listed", "launchedAt", "launchBlock", "launchTx", "poolId", "tokenIsZero", "sqrtStart", "sqrtGrad",
+    "curveLiquidity", "curveTokens", "startMcQuote", "graduationRaise", "usdPriced", "graduated", "graduatedAt",
+    "graduationTx", "lpLiquidity", "lastSqrtPriceX96", "progressBps", "lastPriceStock", "lastPriceUsd", "volumeStock",
+    "volumeUsd", "tradeCount", "lastTradeAt"],
+  Trade: ["id", "token", "listed", "source", "side", "trader", "sender", "stockAmount", "tokenAmount", "fee", "tax",
+    "priceStock", "priceUsd", "sqrtPriceX96", "txHash", "logIndex", "ts", "block"],
   Candle: ["id", "token", "interval", "bucketTs", "openStock", "highStock", "lowStock", "closeStock", "openUsd",
     "highUsd", "lowUsd", "closeUsd", "volumeStock", "volumeUsd", "ts"],
   Holder: ["id", "token", "address", "balance", "isExcluded"],
@@ -164,6 +165,7 @@ app.get("/debug/progress", (c) => j(c, { ...metricsDebug(), supervisor: globalTh
 app.get("/stats", async (c) => {
   const g = await T("GlobalStat");
   const h = await T("Holder");
+  const tk = await T("Token");
   const p1 = [];
   const f1 = chainFilter(c, g.c("chainId"), p1);
   const { rows } = await pool.query(
@@ -178,7 +180,8 @@ app.get("/stats", async (c) => {
   const f2 = chainFilter(c, h.c("chainId"), p2);
   const hc = await pool.query(
     `select count(distinct ${h.c("address")})::int as n from ${h.t}
-      where ${h.c("isExcluded")} = false and ${h.c("balance")} > 0 and ${f2}`,
+      where ${h.c("isExcluded")} = false and ${h.c("balance")} > 0 and ${f2}
+        and ${h.c("token")} in (select ${tk.c("address")} from ${tk.t} where ${tk.c("listed")} = true)`,
     p2,
   );
   return j(c, { ...rows[0], uniqueHolders: hc.rows[0]?.n ?? 0 });
@@ -191,7 +194,7 @@ app.get("/tokens", async (c) => {
   const offset = Number(c.req.query("offset") ?? 0) || 0;
   const t = await T("Token");
   const params = [];
-  const where = [chainFilter(c, t.c("chainId"), params)];
+  const where = [chainFilter(c, t.c("chainId"), params), `${t.c("listed")} = true`];
   // ?filter=trending24h → tokens with ≥1 trade in the last rolling 24h, ranked by REAL 24h volume
   // (tokens × priceUsd at each trade — the same formula as /top-users?window=24h). Empty when no trades.
   if (filter === "trending24h") {
@@ -207,7 +210,7 @@ app.get("/tokens", async (c) => {
            from ${tr.t} where ${tr.c("ts")} >= ${since} group by 1, 2)
        select ${selectList(t.map, "k")}, v.vol as "volume24hUsd", v.n as "trades24h"
          from ${t.t} k join v on v.tok = k.${t.c("address")} and v.cid = k.${t.c("chainId")}
-        where ${where.join(" and ").replaceAll(t.c("chainId"), "k." + t.c("chainId"))}
+        where ${where.join(" and ").replaceAll(t.c("chainId"), "k." + t.c("chainId")).replaceAll(t.c("listed"), "k." + t.c("listed"))}
         order by v.vol desc, v.n desc, k.${t.c("address")} limit $${params.length - 1} offset $${params.length}`,
       params,
     );
@@ -287,6 +290,8 @@ app.get("/trades", async (c) => {
   if (token) {
     params.push(token);
     where.push(`${t.c("token")} = $${params.length}`);
+  } else {
+    where.push(`${t.c("listed")} = true`); // global feed / per-trader lists are listings
   }
   const trader = c.req.query("trader")?.toLowerCase();
   if (trader) {
@@ -373,7 +378,7 @@ app.get("/top-users", async (c) => {
       `select ${t.c("trader")} as "address",
               coalesce(sum((${t.c("tokenAmount")}::numeric / 1e18) * coalesce(${t.c("priceUsd")}, 0)), 0)::float8 as "volumeUsd",
               count(*)::int as "tradeCount"
-         from ${t.t} where ${t.c("ts")} >= $1 and ${f}
+         from ${t.t} where ${t.c("ts")} >= $1 and ${t.c("listed")} = true and ${f}
         group by ${t.c("trader")} order by 2 desc, 3 desc limit $${params.length}`,
       params,
     );

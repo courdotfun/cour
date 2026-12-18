@@ -8,7 +8,9 @@ import { IndexerLag } from "@/components/shell/IndexerLag";
 import { OrderPanel } from "./OrderPanel";
 import { FeeCard } from "./FeeCard";
 import { feeModeLabel } from "@/lib/data/types";
-import { explorerAddress, explorerToken, DEAD_ADDRESS } from "@/lib/chain/deployment";
+import { explorerAddressUrl, getChain } from "@/lib/chains/registry";
+
+const explorerToken = (chainId: number, a: string) => (getChain(chainId)?.explorer.url ? `${getChain(chainId)!.explorer.url}/token/${a}` : "");
 
 const Back = (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
@@ -81,8 +83,8 @@ export function TokenView({ d }: { d: TokenDetail }) {
                 <span className={`tk-badge ${t.badge === "Graduated" ? "b-grad" : t.badge === "Trending" ? "b-trend" : "b-new"}`}>{t.badge}</span>
               </div>
               <div className="tk-contract">
-                <a className="tk-chip" href={explorerToken(t.address)} target="_blank" rel="noreferrer">{t.addr}</a>
-                <a className="tk-chip" href={explorerAddress(t.address)} target="_blank" rel="noreferrer">Explorer ↗</a>
+                <a className="tk-chip" href={explorerToken(t.chainId, t.address)} target="_blank" rel="noreferrer">{t.addr}</a>
+                <a className="tk-chip" href={explorerAddressUrl(t.chainId, t.address)} target="_blank" rel="noreferrer">Explorer ↗</a>
               </div>
             </div>
             <div className="tk-priceline">

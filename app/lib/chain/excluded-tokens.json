@@ -1,0 +1,10 @@
+{
+  "note": "Tokens excluded from every listing (market, explore, leaderboard, search, tokenlist, public API lists).",
+  "tokens": [
+    {
+      "address": "0x46eee12d9a6054a39bc8d32eb17ec1d8d2ca3912",
+      "symbol": "CTEST",
+      "reason": "mainnet E2E test token (owner rule): exclude from market / explore / leaderboard / API lists"
+    }
+  ]
+}

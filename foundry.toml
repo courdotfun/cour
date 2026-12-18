@@ -15,7 +15,11 @@ fs_permissions = [
     { access = "read-write", path = "./docs" },
     { access = "read-write", path = "./deployments" },
 ]
-gas_reports = ["COURFactory", "COURCurve", "COURHook", "COURFeeVault", "COURRouter"]
+# Per-file optimizer: COURHook must fit EIP-170 (24,576 B). Runs 2000 for that file only; everything else keeps
+# the global via_ir + 44,444,444 runs (verification: pass --optimizer-runs 2000 for COURHook).
+additional_compiler_profiles = [{ name = "hook", optimizer_runs = 2000 }]
+compilation_restrictions = [{ paths = "src/COURHook.sol", optimizer_runs = 2000 }]
+gas_reports = ["COURFactory", "COURHook", "COURFeeVault", "COURPriceReader", "COURToken"]
 fuzz = { runs = 1000 }
 invariant = { runs = 256, depth = 32, fail_on_revert = false }
 
@@ -48,3 +52,8 @@ rh_testnet = "${RH_TESTNET_RPC_URL}"
 
 [etherscan]
 rh_mainnet = { key = "${BLOCKSCOUT_API_KEY}", url = "https://robinhoodchain.blockscout.com/api", chain = 4663 }
+
+# Pre-audit-freeze profile (DESIGN §8): ≥ 10,000 runs for fuzz and invariant suites (local PoolManager, no RPC)
+[profile.audit]
+fuzz = { runs = 10000 }
+invariant = { runs = 10000, depth = 40, fail_on_revert = false }

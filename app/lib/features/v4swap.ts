@@ -1,8 +1,6 @@
-// Elysium (and any chain whose pair assets trade on Uniswap v4): get the pair asset with the native
-// coin (HYPE), then buy through COURRouter. The frozen router's buyWithETH is v3-only, so the app
-// does it in two steps: (1) WHYPE.deposit for the WHYPE pair, or a Universal Router V4_SWAP
-// HYPE → asset (one hop when the asset's pool is HYPE-quoted, HYPE → USDC → asset otherwise);
-// (2) router.buy with the amount actually received.
+// Pair assets ⇄ native HYPE on Uniswap v4 (Elysium): WHYPE.deposit / withdraw for WHYPE, or a Universal Router
+// V4_SWAP HYPE ⇄ asset (one hop when the asset's pool is HYPE-quoted, HYPE → USDC → asset otherwise).
+// Used for the stock pages and for paying a COUR buy with HYPE (HYPE → quote asset, then the token's pool).
 // Encoding verified on an Elysium fork against the deployed Universal Router 0xa13f…4b45: it uses
 // the v4-periphery layout WITH minHopPriceX36 (ExactInputParams). All 16 assets swap.
 import { encodeAbiParameters, encodeFunctionData, parseAbi, parseAbiParameters, concat, toHex, zeroAddress } from "viem";

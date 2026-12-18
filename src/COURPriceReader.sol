@@ -1,166 +1,257 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
-import { ICOURPriceReader } from "./interfaces/ICOURPriceReader.sol";
-import { IStockToken8056 } from "./interfaces/IStockToken8056.sol";
-import { IUniswapV3PoolMinimal } from "./interfaces/IUniswapV3PoolMinimal.sol";
-import { Constants } from "./libraries/Constants.sol";
-import { Errors } from "./libraries/Errors.sol";
-import { V3Oracle } from "./libraries/V3Oracle.sol";
-import { FixedPointMathLib } from "solady/utils/FixedPointMathLib.sol";
 import { Ownable, Ownable2Step } from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import { IERC20Metadata } from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
+import { FixedPointMathLib } from "solady/utils/FixedPointMathLib.sol";
+import { IPoolManager } from "v4-core/interfaces/IPoolManager.sol";
+import { StateLibrary } from "v4-core/libraries/StateLibrary.sol";
+import { Currency } from "v4-core/types/Currency.sol";
+import { PoolId } from "v4-core/types/PoolId.sol";
+import { PoolKey } from "v4-core/types/PoolKey.sol";
+
+import { ICOURPriceReader } from "./interfaces/ICOURPriceReader.sol";
+import { Constants } from "./libraries/Constants.sol";
+import { TickQuote } from "./libraries/TickQuote.sol";
+
+/// @notice Pluggable USD price source (e.g. an adapter over a native oracle later). USD per WHOLE asset ×1e18.
+interface ICOURPriceSource {
+    function priceUsdX18(address asset) external view returns (uint256 priceX18, uint256 updatedAt);
+}
 
 /// @title COURPriceReader
-/// @notice Oracle-free USD pricing for stock tokens. Every price is a Uniswap v3 TWAP on Robinhood
-///         Chain: either a direct STOCK/USDG pool, or STOCK/WETH priced through WETH/USDG. Returns the
-///         USD price of one WHOLE stock token scaled by 1e18, raw-unit aware (never assumes 18 decimals).
+/// @notice USD price of quote assets from Uniswap v4 spot, no keeper. Per asset: a primary pool (price + depth)
+///         and an optional secondary pool (cross-check). Quote legs: ASSET → (USD stable | native HYPE → WHYPE
+///         route → USD stable). Guards (a failing guard means "unpriced", never a made-up price): depth,
+///         cross-check, per-asset freeze, external source staleness/deviation. Read only by COURFactory at
+///         launch (USD-anchored start market cap); never by trades, fees, graduation or buybacks.
 contract COURPriceReader is ICOURPriceReader, Ownable2Step {
-    struct Ref {
-        address pool;
-        RefKind kind;
+    using StateLibrary for IPoolManager;
+
+    // ------------------------------------------------------------------ errors
+    error ZeroAddress();
+    error NotConfigured();
+    error NotAuthorized();
+    error BadParams();
+    error PriceStale();
+    error PriceDeviation();
+    error Frozen();
+    error RouteTooDeep();
+    error PoolEmpty();
+
+    // ------------------------------------------------------------------ events
+    event RouteSet(address indexed asset, bytes32 indexed poolId, bytes32 secondaryPoolId, address quote, uint16 maxDevBps);
+    event FrozenSet(address indexed asset, bool frozen);
+    event ExternalSourceSet(address indexed asset, address source, uint32 maxStale);
+    event CrossCheckSet(address indexed asset, bool on);
+
+    /// @dev one v4 pool leg: id, the asset's side, and the other currency (USD stable or native HYPE)
+    struct Leg {
+        bytes32 poolId;
+        bool assetIs0;
+        address quote;
     }
 
-    address public immutable usdg;
-    address public immutable weth;
-    uint8 public immutable usdgDecimals;
-    uint32 public twapWindow = Constants.TWAP_WINDOW;
-
-    /// @notice WETH/USDG pool used to value the WETH leg of STOCK/WETH routes.
-    address public wethUsdgPool;
-
-    /// @notice Address (the factory) additionally authorized to configure reference pools.
-    address public authorizedSetter;
-
-    mapping(address => Ref) public refOf;
-
-    constructor(address owner_, address usdg_, address weth_) Ownable(owner_) {
-        if (usdg_ == address(0) || weth_ == address(0)) revert Errors.ZeroAddress();
-        usdg = usdg_;
-        weth = weth_;
-        usdgDecimals = IERC20Metadata(usdg_).decimals();
+    struct Route {
+        bool set;
+        bool frozen;
+        bool crossOn; // cross-check against the secondary pool
+        uint16 maxDevBps; // cross-check / external tolerance
+        uint32 maxStale; // EXTERNAL only
+        Leg primary;
+        Leg secondary; // poolId 0 = none
+        address source; // EXTERNAL source; 0 = spot pricing
     }
 
-    // ----------------------------------------------------------------- admin
+    IPoolManager public immutable poolManager;
+    address public immutable usd; // USD stable (USDC on Elysium) — $1 per whole unit
+    address public immutable wrappedNative; // WHYPE; native (address(0)) legs are valued through its route
+    uint8 public immutable usdDecimals;
 
-    function setAuthorizedSetter(address setter) external onlyOwner {
-        authorizedSetter = setter;
-    }
+    mapping(address => Route) internal _route;
 
-    function setWethUsdgPool(address pool) external onlyOwner {
-        wethUsdgPool = pool;
-    }
-
-    function setTwapWindow(uint32 w) external onlyOwner {
-        require(w >= 60, "window");
-        twapWindow = w;
-    }
-
-    /// @inheritdoc ICOURPriceReader
-    function setRefPool(address stock, address refPool, RefKind kind) external {
-        if (msg.sender != owner() && msg.sender != authorizedSetter) revert Errors.OnlyFactory();
-        refOf[stock] = Ref(refPool, kind);
-    }
-
-    // --------------------------------------------------------------- pricing
-
-    /// @inheritdoc ICOURPriceReader
-    function stockUsd(address stock) public view returns (uint256 priceX18, uint8 source) {
-        Ref memory r = refOf[stock];
-        if (r.kind == RefKind.NONE || r.pool == address(0)) revert Errors.StockNotAllowed();
-
-        uint8 d = IERC20Metadata(stock).decimals();
-        uint256 oneWhole = 10 ** uint256(d);
-
-        if (r.kind == RefKind.USDG) {
-            int24 tick = _meanTick(r.pool, twapWindow);
-            uint256 quoteUsdg = V3Oracle.getQuoteAtTick(tick, oneWhole, stock, usdg);
-            priceX18 = (quoteUsdg * Constants.PRICE_PRECISION) / (10 ** uint256(usdgDecimals));
-            source = 1;
-        } else {
-            // STOCK/WETH priced through WETH/USDG.
-            int24 tick = _meanTick(r.pool, twapWindow);
-            uint256 stockInWeth = V3Oracle.getQuoteAtTick(tick, oneWhole, stock, weth); // raw WETH (18dp)
-            uint256 wethUsdX18 = _wethUsd();
-            priceX18 = (stockInWeth * wethUsdX18) / 1e18;
-            source = 2;
+    constructor(address owner_, IPoolManager poolManager_, address usd_, address wrappedNative_) Ownable(owner_) {
+        if (address(poolManager_) == address(0) || usd_ == address(0) || wrappedNative_ == address(0)) {
+            revert ZeroAddress();
         }
-        if (priceX18 == 0) revert Errors.TwapNotReady();
+        poolManager = poolManager_;
+        usd = usd_;
+        wrappedNative = wrappedNative_;
+        usdDecimals = IERC20Metadata(usd_).decimals();
+    }
+
+    // =================================================================== admin
+
+    /// @notice turn the secondary-pool cross-check on/off for an asset (e.g. its 2nd pool was abandoned)
+    function setCrossCheck(address asset, bool on) external onlyOwner {
+        Route storage r = _route[asset];
+        if (!r.set) revert NotConfigured();
+        if (on && r.secondary.poolId == bytes32(0)) revert BadParams();
+        r.crossOn = on;
+        emit CrossCheckSet(asset, on);
+    }
+
+    function setFrozen(address asset, bool f) external onlyOwner {
+        if (!_route[asset].set) revert NotConfigured();
+        _route[asset].frozen = f;
+        emit FrozenSet(asset, f);
+    }
+
+    /// @notice Route from full pool keys: the reader computes each id, checks the pool holds the asset
+    ///         (WHYPE may be held as native HYPE = address(0)) and the quote, and derives orientation.
+    ///         `secondary.tickSpacing == 0` = no cross-check pool. Clears any external source.
+    function setRoute(
+        address asset,
+        PoolKey calldata primary,
+        address primaryQuote,
+        PoolKey calldata secondary,
+        address secondaryQuote,
+        uint16 maxDevBps
+    ) external onlyOwner {
+        if (asset == address(0)) revert ZeroAddress();
+        if (maxDevBps == 0 || maxDevBps > 5000) revert BadParams();
+        Leg memory p = _leg(asset, primary, primaryQuote);
+        Leg memory s;
+        if (secondary.tickSpacing != 0) s = _leg(asset, secondary, secondaryQuote);
+        bool fr = _route[asset].frozen;
+        _route[asset] = Route(true, fr, s.poolId != bytes32(0), maxDevBps, 0, p, s, address(0));
+        emit RouteSet(asset, p.poolId, s.poolId, primaryQuote, maxDevBps);
+    }
+
+    /// @notice Price an asset from an external source (HyperCore adapter later). The primary pool
+    ///         stays for depth and as the cross-check (|source − spot| ≤ maxDevBps). source 0 = back to spot.
+    function setExternalSource(address asset, address source, uint32 maxStale) external onlyOwner {
+        Route storage r = _route[asset];
+        if (!r.set) revert NotConfigured();
+        if (source != address(0) && (maxStale == 0 || maxStale > 1 days)) revert BadParams();
+        r.source = source;
+        r.maxStale = maxStale;
+        emit ExternalSourceSet(asset, source, maxStale);
+    }
+
+    function _leg(address asset, PoolKey calldata key, address quote) internal view returns (Leg memory l) {
+        address c0 = Currency.unwrap(key.currency0);
+        address c1 = Currency.unwrap(key.currency1);
+        bool a0 = c0 == asset || (asset == wrappedNative && c0 == address(0));
+        bool a1 = c1 == asset || (asset == wrappedNative && c1 == address(0));
+        if (a0 && c1 == quote) l.assetIs0 = true;
+        else if (a1 && c0 == quote) l.assetIs0 = false;
+        else revert BadParams();
+        if (quote != usd && quote != address(0)) revert BadParams(); // quotes: USD stable or native HYPE
+        if (asset == wrappedNative && quote != usd) revert BadParams(); // WHYPE must price in USD (no self-loop)
+        l.quote = quote;
+        l.poolId = keccak256(abi.encode(key));
+        (uint160 sqrtP,,,) = poolManager.getSlot0(PoolId.wrap(l.poolId));
+        if (sqrtP == 0) revert BadParams(); // pool must exist
+    }
+
+    // ================================================================== views
+
+    function routeOf(address asset) external view returns (Route memory) {
+        return _route[asset];
+    }
+
+    /// @notice USD per WHOLE asset ×1e18; reverts when the asset cannot be priced (fail closed).
+    function usdPerWholeX18(address asset) public view returns (uint256 priceX18) {
+        priceX18 = _usdPerWholeX18(asset, 1);
+        if (priceX18 == 0) revert PoolEmpty();
     }
 
     /// @inheritdoc ICOURPriceReader
-    /// @dev L-3 hardening: reserves are the pool's in-range (virtual) reserves derived from the active
-    ///      `liquidity` and `slot0.sqrtPriceX96`, NOT raw `balanceOf`. A one-off donation into the pool
-    ///      moves neither L nor the price, so it can no longer inflate this floor proxy.
-    function refLiquidityUsd(address stock) external view returns (uint256) {
-        Ref memory r = refOf[stock];
-        if (r.pool == address(0)) return 0;
-        if (r.kind == RefKind.USDG) {
-            uint256 reserve = _inRangeReserve(r.pool, usdg);
-            return (reserve * 2) / (10 ** uint256(usdgDecimals)); // both sides ~ 2x the USDG reserve
-        } else {
-            uint256 reserve = _inRangeReserve(r.pool, weth);
-            uint256 wethUsdX18 = _wethUsd();
-            return (reserve * wethUsdX18 * 2) / 1e36;
-        }
-    }
-
-    /// @inheritdoc ICOURPriceReader
-    function uiMultiplier(address stock) external view returns (uint256) {
-        try IStockToken8056(stock).uiMultiplier() returns (uint256 m) {
-            return m == 0 ? 1e18 : m;
+    function tryUsd(address asset) external view returns (bool ok, uint256 priceX18, uint256 depthUsd) {
+        if (asset == usd) return (true, Constants.PRICE_PRECISION, type(uint256).max); // the USD stable is $1
+        Route memory r = _route[asset];
+        if (!r.set || r.frozen) return (false, 0, 0);
+        try this.usdPerWholeX18(asset) returns (uint256 p) {
+            return (true, p, _depthUsd(r.primary));
         } catch {
-            return 1e18;
+            return (false, 0, 0);
         }
     }
 
     /// @inheritdoc ICOURPriceReader
-    function bumpCardinality(address pool, uint16 n) external {
-        IUniswapV3PoolMinimal(pool).increaseObservationCardinalityNext(n);
+    function hasRoute(address asset) external view returns (bool) {
+        return asset == usd || _route[asset].set;
     }
 
-    /// @notice Public TWAP mean-tick helper (reverts TwapNotReady if the pool lacks history).
-    function consult(address pool, uint32 secondsAgo) external view returns (int24) {
-        return _meanTick(pool, secondsAgo);
+    /// @notice primary pool in-range reserves of the quote side at the spot, ×2, in whole USD.
+    function refLiquidityUsd(address asset) external view returns (uint256) {
+        Route memory r = _route[asset];
+        if (!r.set) return 0;
+        return _depthUsd(r.primary);
     }
 
-    // --------------------------------------------------------------- internal
-
-    /// @dev In-range (virtual) reserve of `token` at the pool's current price, from the active liquidity
-    ///      `L` and `slot0.sqrtPriceX96`. For token0: amount0 = L * 2^96 / sqrtP; for token1:
-    ///      amount1 = L * sqrtP / 2^96. Donation-resistant — raw transfers change neither L nor sqrtP.
-    ///      Returns 0 when the pool is uninitialized (sqrtP == 0) or has no active liquidity.
-    function _inRangeReserve(address pool, address token) internal view returns (uint256) {
-        (uint160 sqrtPriceX96,,,,,,) = IUniswapV3PoolMinimal(pool).slot0();
-        if (sqrtPriceX96 == 0) return 0;
-        uint256 l = IUniswapV3PoolMinimal(pool).liquidity();
-        if (l == 0) return 0;
-        if (token == IUniswapV3PoolMinimal(pool).token0()) {
-            return FixedPointMathLib.fullMulDiv(l, 1 << 96, sqrtPriceX96);
-        }
-        return FixedPointMathLib.fullMulDiv(l, sqrtPriceX96, 1 << 96);
+    /// @notice depth (USD) of any configured leg pool — used for the cross-check rule and admin.html
+    function legDepthUsd(address asset, bool secondary) external view returns (uint256) {
+        Route memory r = _route[asset];
+        Leg memory l = secondary ? r.secondary : r.primary;
+        if (!r.set || l.poolId == bytes32(0)) return 0;
+        return _depthUsd(l);
     }
 
-    function _wethUsd() internal view returns (uint256 wethUsdX18) {
-        address pool = wethUsdgPool;
-        if (pool == address(0)) revert Errors.TwapNotReady();
-        int24 tick = _meanTick(pool, twapWindow);
-        uint256 quoteUsdg = V3Oracle.getQuoteAtTick(tick, 1e18, weth, usdg);
-        wethUsdX18 = (quoteUsdg * Constants.PRICE_PRECISION) / (10 ** uint256(usdgDecimals));
+    /// @notice USD value ×1e18 of `amount` raw units of `quote` (external for try/catch in views).
+    function quoteUsdX18(address quote, uint256 amount) external view returns (uint256) {
+        return _toUsdX18(quote, amount, 1);
     }
 
-    /// @dev consult with a clean custom error when the TWAP window is not yet available.
-    function _meanTick(address pool, uint32 w) internal view returns (int24) {
-        uint32[] memory sa = new uint32[](2);
-        sa[0] = w;
-        sa[1] = 0;
-        try IUniswapV3PoolMinimal(pool).observe(sa) returns (int56[] memory tc, uint160[] memory) {
-            int56 delta = tc[1] - tc[0];
-            int24 t = int24(delta / int56(uint56(w)));
-            if (delta < 0 && (delta % int56(uint56(w)) != 0)) t--;
-            return t;
+    // ================================================================= internal
+
+    function _depthUsd(Leg memory l) internal view returns (uint256) {
+        (uint160 sqrtP,,,) = poolManager.getSlot0(PoolId.wrap(l.poolId));
+        uint128 liq = poolManager.getLiquidity(PoolId.wrap(l.poolId));
+        if (sqrtP == 0 || liq == 0) return 0;
+        uint256 quoteReserve =
+            l.assetIs0 ? FixedPointMathLib.fullMulDiv(liq, sqrtP, 1 << 96) : FixedPointMathLib.fullMulDiv(liq, 1 << 96, sqrtP);
+        if (quoteReserve == 0) return 0;
+        try this.quoteUsdX18(l.quote, quoteReserve) returns (uint256 vX18) {
+            return (vX18 * 2) / 1e18;
         } catch {
-            revert Errors.TwapNotReady();
+            return 0;
         }
+    }
+
+    /// @dev quote raw units for `amount` asset raw units at the leg's spot. Orientation from the pool
+    ///      key (native HYPE is address(0) in the pool while the route may name WHYPE).
+    function _spotQuote(Leg memory l, uint256 amount) internal view returns (uint256) {
+        (uint160 sqrtP, int24 tick,,) = poolManager.getSlot0(PoolId.wrap(l.poolId));
+        if (sqrtP == 0) revert PoolEmpty();
+        (address b, address q) = l.assetIs0 ? (address(1), address(2)) : (address(2), address(1));
+        return TickQuote.getQuoteAtTick(tick, amount, b, q);
+    }
+
+    /// @dev USD ×1e18 of `amount` raw units of `token`, following quote legs (max 3 priced legs).
+    function _toUsdX18(address token, uint256 amount, uint256 depth) internal view returns (uint256) {
+        if (token == usd) return (amount * Constants.PRICE_PRECISION) / (10 ** uint256(usdDecimals));
+        if (depth > 3) revert RouteTooDeep();
+        if (token == address(0)) token = wrappedNative; // native HYPE legs are valued as WHYPE
+        uint256 perWhole = _usdPerWholeX18(token, depth);
+        return FixedPointMathLib.fullMulDiv(amount, perWhole, 10 ** uint256(IERC20Metadata(token).decimals()));
+    }
+
+    /// @dev USD ×1e18 for ONE WHOLE `asset` with all guards.
+    function _usdPerWholeX18(address asset, uint256 depth) internal view returns (uint256) {
+        if (depth > 3) revert RouteTooDeep();
+        Route memory r = _route[asset];
+        if (!r.set) revert NotConfigured();
+        if (r.frozen) revert Frozen();
+        uint256 oneWhole = 10 ** uint256(IERC20Metadata(asset).decimals());
+        uint256 spot = _toUsdX18(r.primary.quote, _spotQuote(r.primary, oneWhole), depth + 1);
+        if (spot == 0) revert PoolEmpty();
+        // cross-check against the secondary pool (fail closed: pricing errors revert)
+        if (r.crossOn) {
+            uint256 other = _toUsdX18(r.secondary.quote, _spotQuote(r.secondary, oneWhole), depth + 1);
+            if (other == 0) revert PoolEmpty();
+            if (_devBps(spot, other) > r.maxDevBps) revert PriceDeviation();
+        }
+        if (r.source == address(0)) return spot;
+        (uint256 p, uint256 updatedAt) = ICOURPriceSource(r.source).priceUsdX18(asset);
+        if (p == 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > r.maxStale) revert PriceStale();
+        if (_devBps(p, spot) > r.maxDevBps) revert PriceDeviation();
+        return p;
+    }
+
+    function _devBps(uint256 a, uint256 b) internal pure returns (uint256) {
+        uint256 d = a > b ? a - b : b - a;
+        return (d * 10_000) / (a < b ? a : b);
     }
 }

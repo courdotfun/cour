@@ -2,47 +2,40 @@
 pragma solidity 0.8.26;
 
 /// @title Errors
-/// @notice Custom errors shared across COUR contracts (no revert strings anywhere).
 library Errors {
-    // --- access / lifecycle ---
+    // access
     error OnlyFactory();
-    error OnlyCurve();
     error OnlyHook();
-    error OnlyCreator();
-    error OnlyHookOrCurve();
+    error OnlyPoolManager();
+    error OnlyRecipient();
     error AlreadyInitialized();
     error ZeroAddress();
-    error OnlyDelegatecall();
-
-    // --- factory / launch ---
-    error StockNotAllowed();
-    error ThinReferencePool();
-    error FeeOutOfRange();
-    error WrongLaunchFee();
+    // launch
     error LaunchesPaused();
-    error InitialBuyTooLarge();
+    error WrongLaunchFee();
+    error FeeOutOfRange();
     error WrongMode();
-    error NotAllowlisted();
-
-    // --- trading ---
-    error Slippage();
-    error Expired();
-    error Graduated();
-    error NotGraduated();
-    error ZeroAmount();
-    error BadPoolKey();
+    error QuoteInvalid();
+    error QuoteDenied();
+    error QuoteNotAllowed();
+    error QuoteTransferMismatch();
+    error StartMcNotAllowed();
+    error BadCurve();
+    error InitialBuyTooLarge();
+    error BadParams();
+    error QuotePriceUnavailable();
+    // swaps
+    error UnknownPool();
     error ExactOutputNotSupported();
-
-    // --- pricing ---
-    error TwapNotReady();
-    error TwapWindowNotReady();
-
-    // --- buyback ---
+    error AntiSnipe();
+    error CurvePhase();
+    error Reentrancy();
+    error GraduationMismatch();
+    error PriceLimitNotSupported();
+    error Slippage();
+    // fees / buyback
     error BuybackTooSmall();
     error BuybackTooLarge();
+    error TwapWindowNotReady();
     error PriceDeviation();
-
-    // --- router ---
-    error RouterHasFunds();
-    error PathNotConfigured();
 }

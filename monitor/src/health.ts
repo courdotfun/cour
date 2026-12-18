@@ -33,7 +33,9 @@ async function readOwnerBalances(): Promise<void> {
     const wei = await client.getBalance({ address: owner });
     const eth = Number(formatEther(wei));
     snapshot.ownerBalances[owner] = eth.toFixed(6);
-    if (eth < config.ownerMinEth) {
+    // owner decision 2026-12-19: this Robinhood Safe-owner alert is OFF (balances are still recorded in the
+    // snapshot); SAFE_OWNER_BALANCE_ALERT=1 turns it back on
+    if (process.env.SAFE_OWNER_BALANCE_ALERT === '1' && eth < config.ownerMinEth) {
       await sendAlert({
         severity: 'warn',
         title: 'Safe owner ETH balance low',

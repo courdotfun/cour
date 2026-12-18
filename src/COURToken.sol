@@ -1,60 +1,52 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
-import { ICOURFeeVault } from "./interfaces/ICOURFeeVault.sol";
-import { ICOURToken } from "./interfaces/ICOURToken.sol";
-import { Constants } from "./libraries/Constants.sol";
 import { ERC20 } from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import { ERC20Permit } from "@openzeppelin/contracts/token/ERC20/extensions/ERC20Permit.sol";
 
+import { ICOURFeeVault } from "./interfaces/ICOURFeeVault.sol";
+import { Constants } from "./libraries/Constants.sol";
+
 /// @title COURToken
-/// @notice Fixed-supply (1e9, 18 decimals) ERC-20 + Permit launched by the COUR factory. The entire
-///         supply is minted once to the bonding curve. No mint, no burn, no owner, no blacklist,
-///         no pause, no transfer tax.
-/// @dev In HOLDERS mode, `holderRewards` is the FeeVault and every balance change notifies it BEFORE
-///      balances move so the dividend accounting settles correctly. The vault keys that accounting by
-///      msg.sender (this token), so it is safe even for the initial mint and needs no pre-registration.
-contract COURToken is ERC20, ERC20Permit, ICOURToken {
+/// @notice Fixed-supply (1e9, 18 decimals) ERC-20 + Permit launched by COURFactory. The whole supply is
+///         minted once to COURHook (curve position + graduation reserve). No owner, mint, burn, pause,
+///         blacklist or transfer tax.
+/// @dev HOLDERS mode: `holderRewards` is COURFeeVault and every balance change notifies it BEFORE balances
+///      move; the vault keys its accounting by msg.sender (this token).
+contract COURToken is ERC20, ERC20Permit {
     address public immutable factory;
-    address public immutable curve;
-    address public immutable stock;
+    address public immutable quote;
     address public immutable creator;
-    /// @inheritdoc ICOURToken
-    address public immutable holderRewards; // FeeVault in HOLDERS mode, else address(0)
+    /// @notice COURFeeVault in HOLDERS mode, else address(0).
+    address public immutable holderRewards;
 
     string internal _metadataURI;
 
-    /// @param holderRewards_ FeeVault address if mode == HOLDERS, else address(0).
     constructor(
         string memory name_,
         string memory symbol_,
         string memory metadataURI_,
-        address curve_,
-        address stock_,
+        address quote_,
         address creator_,
-        address holderRewards_
+        address holderRewards_,
+        address supplyTo_
     ) ERC20(name_, symbol_) ERC20Permit(name_) {
         factory = msg.sender;
-        curve = curve_;
-        stock = stock_;
+        quote = quote_;
         creator = creator_;
         holderRewards = holderRewards_;
         _metadataURI = metadataURI_;
-        _mint(curve_, Constants.TOTAL_SUPPLY);
+        _mint(supplyTo_, Constants.TOTAL_SUPPLY);
     }
 
-    /// @inheritdoc ICOURToken
+    /// @notice ipfs:// JSON with name, symbol, description, image, links.
     function metadataURI() external view returns (string memory) {
         return _metadataURI;
     }
 
-    /// @dev Notify the dividend vault before every balance change (HOLDERS mode only). The vault
-    ///      function is O(1) and MUST NOT revert for normal transfers.
     function _update(address from, address to, uint256 value) internal override {
         address hr = holderRewards;
-        if (hr != address(0)) {
-            ICOURFeeVault(hr).beforeBalanceChange(from, to, value);
-        }
+        if (hr != address(0)) ICOURFeeVault(hr).beforeBalanceChange(from, to, value);
         super._update(from, to, value);
     }
 }

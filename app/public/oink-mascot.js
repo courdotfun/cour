@@ -14,7 +14,8 @@ var OINK_MASCOT_HTML="<div class=\"mascot\">\n  <div class=\"mascot-inner\">\n  
 
   var GREET = "Hi! Welcome to COUR.";
   var PICK = "Tap a question below.";
-  var LAUNCH = { allowlistEnabled: true, pairs: ["NVDA"] };
+  // filled from /api/launch-status (on-chain): launchesPaused null = unknown (read failed)
+  var LAUNCH = { launchesPaused: null, allowlistEnabled: false, pairs: [], usdPriced: null };
   var OFFICIAL = {
     site: { label: "cour.fun", url: "https://cour.fun" },
     x: { label: "X · @courdotfun", url: "https://x.com/courdotfun" },
@@ -24,19 +25,21 @@ var OINK_MASCOT_HTML="<div class=\"mascot\">\n  <div class=\"mascot-inner\">\n  
     "voting rights, and they may not be available in every country.";
 
   function launchLine() {
-    return LAUNCH.allowlistEnabled
-      ? "Launching is invite-only during beta — allowlisted wallets only."
-      : "Launching is open to everyone.";
+    if (LAUNCH.launchesPaused === true) return "Launches are paused right now.";
+    if (LAUNCH.launchesPaused !== false) return "I couldn't check whether launches are open right now — try again in a moment.";
+    return "Launching is open to everyone.";
   }
   function pairLine() {
-    var p = LAUNCH.pairs && LAUNCH.pairs.length ? LAUNCH.pairs.join(", ") : "NVDA";
-    return "Right now you can pair with: " + p + " (the stocks allowlisted on-chain). More open up over time.";
+    var u = LAUNCH.usdPriced && LAUNCH.usdPriced.length ? LAUNCH.usdPriced.join(", ") : null;
+    return "Any ERC-20 token can be a pair — for example HYPE, KNTQ or a stock token." +
+      (u ? "\n\nPairs with a USD price on COUR (start at a $4,000 market cap): " + u + "." : "") +
+      "\n\nFor any other pair you set the starting market cap in that asset, and the token shows \"USD unavailable\".";
   }
 
   function topics() {
     return {
       main: [
-        { q: "What is COUR?", a: "COUR is a launchpad where you create a token paired with a stock token and trade it on-chain, 24/7, straight from your wallet — no broker. New tokens trade on a bonding curve until they graduate to a Uniswap v4 pool." },
+        { q: "What is COUR?", a: "COUR is a launchpad on Elysium where you create a token paired with a crypto or stock token and trade it on-chain, 24/7, straight from your wallet. Every token trades in its own Uniswap v4 pool: first on a bonding curve, then — once the curve sells out — on liquidity locked forever in the COUR hook." },
         { q: "Buy & trade", go: "trade" },
         { q: "Launch a token", go: "launch" },
         { q: "Liquidity (LP)", go: "lp" },
@@ -46,8 +49,8 @@ var OINK_MASCOT_HTML="<div class=\"mascot\">\n  <div class=\"mascot-inner\">\n  
         { q: "Talk to the team", a: "Can't find what you need? Reach us through our official channels below.\n\nWe'll never DM you first, and never ask for your seed phrase or private key.", links: ["site", "x"] },
       ],
       trade: [
-        { q: "How do I buy?", a: "Connect your wallet (top right), open a stock or token on the Market page, and choose what to pay with — ETH or a stock token. COUR routes the swap and shows the total fee before you confirm." },
-        { q: "What can I pay with?", a: "ETH or a stock token — pay with whatever you're holding and COUR figures out the route." },
+        { q: "How do I buy?", a: "Connect your wallet (top right), open a token, and choose what to pay with — HYPE or the token's pair asset. COUR routes the swap and shows the total fee before you confirm." },
+        { q: "What can I pay with?", a: "HYPE or the token's pair asset. Paying with HYPE adds a step (wrap, or a swap into the pair asset) before the buy." },
         { q: "What are stock tokens?", a: "A stock token gives on-chain price exposure to a stock, and its price comes from on-chain pools.\n\n" + SHARES_DISCLAIMER },
         { q: "Trading hours", a: "Tokens trade 24/7. Stock-token prices track the underlying market, so outside US market hours they update less often." },
         { q: "What fees do I pay?", a: "Network gas, plus the token's trading fee. Each token's creator sets that fee between 1% and 10% at launch and it's locked for the life of the token. You always see the total before you confirm." },
@@ -55,12 +58,12 @@ var OINK_MASCOT_HTML="<div class=\"mascot\">\n  <div class=\"mascot-inner\">\n  
         { q: "Other questions", go: "main", back: true },
       ],
       launch: [
-        { q: "How do I launch a token?", a: "Tap + then Launch a token.\n\n1. Add a name, ticker, short description and image.\n2. Pick the stock it pairs with, an optional first buy and your creator fee.\n3. Hit Launch.\n\n" + "LAUNCH_LINE" },
+        { q: "How do I launch a token?", a: "Tap + then Launch a token.\n\n1. Add a name, ticker, short description and image.\n2. Pick the pair asset, your creator fee, a fee mode and an optional first buy.\n3. Hit Launch.\n\nFee and mode are permanent after launch.\n\n" + "LAUNCH_LINE" },
         { q: "What does it cost?", a: "Launching is free — you only pay network gas, plus your first buy if you choose to make one." },
-        { q: "Which stocks can I pair with?", a: "PAIR_LINE" },
-        { q: "What is the creator fee?", a: "A fee on every trade of your token, 1–10%, chosen at launch and locked forever. It's split 80% to the creator side / 20% to the platform. The 80% goes to whichever mode the creator picks: creator, holders, buyback, or buyback-burn." },
-        { q: "What happens when my token grows?", a: "A new token trades on a bonding curve from about a $4,000 up to a $60,000 market cap. When the curve sells out, the token graduates to a Uniswap v4 pool and the LP position (an NFT) is sent to a burn address (0x…dEaD) — it can never be withdrawn." },
-        { q: "Is there anti-snipe protection?", a: "Yes. For the first 5 seconds after launch, buys carry a tax that falls from 99% down to 0%. A creator's own first buy is capped at 50% of supply and is paid with the stock token." },
+        { q: "What can I pair with?", a: "PAIR_LINE" },
+        { q: "What is the creator fee?", a: "A fee on every trade of your token, 1–10%, chosen at launch and locked forever. It's split 80% to the creator side / 20% to the platform. The 80% goes to the fee mode the creator picks: creator, holders, buyback, or buyback & burn. Buybacks are not automatic: the fee recipient triggers them, within on-chain limits." },
+        { q: "What happens when my token grows?", a: "A new token trades on a bonding curve in its own Uniswap v4 pool; the price rises about 15× from launch to graduation. When the curve sells out (79.46% of the supply sold), the COUR hook adds full-range liquidity in the same pool. That liquidity is locked forever in the COUR hook — nobody can withdraw it." },
+        { q: "Is there anti-snipe protection?", a: "Yes. Buys are blocked in the first second after launch, then taxed 25.95%, 4.61% and 0.40% in seconds 1, 2 and 3 — 0 from second 4. The tax goes 100% to the COUR treasury. A creator's own first buy is part of the launch, pays no tax and is capped at 50% of supply." },
         { q: "Other questions", go: "main", back: true },
       ],
       official: [
@@ -70,7 +73,7 @@ var OINK_MASCOT_HTML="<div class=\"mascot\">\n  <div class=\"mascot-inner\">\n  
         { q: "Other questions", go: "main", back: true },
       ],
       lp: [
-        { q: "Can I provide liquidity?", a: "Not yet. COUR pools charge no LP fee, and graduation liquidity is burned, so there's nothing to earn by adding liquidity today. A dedicated LP feature is coming soon." },
+        { q: "Can I provide liquidity?", a: "Not through COUR. COUR pools charge no LP fee, and the graduation liquidity is locked forever in the COUR hook, so there's nothing to earn by adding liquidity today. A dedicated LP feature is coming soon." },
         { q: "Other questions", go: "main", back: true },
       ],
     };

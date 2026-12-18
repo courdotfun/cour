@@ -1,9 +1,9 @@
 "use client";
-// Token order panel — v8 `.tk-side` markup, wired to COURRouter.
-//  • buy with the pair asset (router.buy), buy with ETH (router.buyWithETH), sell (router.sell →
-//    proceeds in the pair asset). Curve before graduation, v4 pool after (router routes it).
-//  • quotes are on-chain (lib/features/quote.ts): fee, anti-snipe tax, price impact, min received.
-//  • approve = plain ERC-20 approve to the router (no Permit2 path in the frozen router).
+// Token order panel — v8 `.tk-side` markup, wired to the official Uniswap Universal Router.
+//  • buy with the quote asset, buy with HYPE (HYPE → quote, then the pool), sell (proceeds in the quote asset).
+//    One v4 pool per token: the COUR hook's bonding curve before graduation, the locked LP after.
+//  • quotes are on-chain (lib/features/quote.ts, V4Quoter): fee, anti-snipe tax, price impact, min received.
+//  • approvals via Permit2 (one-time per asset); swaps carry a gas buffer (lib/features/permit2.ts).
 //  • every write runs the network guard + per-network signature (lib/chain/guard.ts).
 //  • status line: approve → confirm in wallet → pending → done, with an explorer link; balances
 //    refresh after success. No hardcoded prices: anything the chain can't answer shows "—".
@@ -12,7 +12,8 @@ import { useRouter } from "next/navigation";
 import type { UiToken } from "@/lib/live/map";
 import { connect, getWallet, onWalletChange } from "@/lib/chain/wallet";
 import { publicClientFor } from "@/lib/chain/client";
-import { erc20Abi, priceReaderAbi } from "@/lib/chain/abi";
+import { erc20Abi } from "@/lib/chain/abi";
+import { quoteUsd } from "@/lib/data/onchain";
 import { explorerTxUrl, findPairAsset, getChain, requireActiveChain } from "@/lib/chains/registry";
 import { loadMarket, quoteTrade, type Pay, type TokenMarket, type TradeQuote } from "@/lib/features/quote";
 import { buy, buyWithETH, sell, type TxPhase } from "@/lib/features/trade";
@@ -72,6 +73,8 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
   const [market, setMarket] = useState<TokenMarket | null>(null);
   const [marketErr, setMarketErr] = useState<string | null>(null);
   const [stockUsd, setStockUsd] = useState<number | null>(null);
+  /** the USD price READ failed (not "no USD price") — shown as an error line */
+  const [usdErr, setUsdErr] = useState(false);
   const [quote, setQuote] = useState<TradeQuote | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [quoteErr, setQuoteErr] = useState<string | null>(null);
@@ -98,11 +101,9 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
       loadMarket(chainId, t.address)
         .then((m) => live && setMarket(m))
         .catch((e) => live && setMarketErr(friendlyError(e, "Loading this market").message));
-    const c = requireActiveChain(chainId);
-    publicClientFor(chainId)
-      .readContract({ address: c.contracts.priceReader, abi: priceReaderAbi, functionName: "stockUsd", args: [t.pairedStock] })
-      .then((r) => live && setStockUsd(Number((r as readonly [bigint, number])[0]) / 1e18))
-      .catch(() => live && setStockUsd(null));
+    quoteUsd(t.pairedStock, chainId)
+      .then((v) => { if (live) { setStockUsd(v); setUsdErr(false); } })
+      .catch(() => { if (live) { setStockUsd(null); setUsdErr(true); } });
     return () => {
       live = false;
     };
@@ -200,7 +201,9 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
       } else if (side === "sell") {
         await sell({ chainId, token: t.address, tokensIn: amountRaw, minOut: quote.minOut, onPhase });
       } else if (effPay === "native") {
-        await buyWithETH({ chainId, token: t.address, ethIn: amountRaw, minOut: quote.minOut, onPhase });
+        // HYPE → quote asset (wrap / v4 route) then the pool; each leg protected by the same slippage
+        const quoteIn = quote.stockIn ?? 0n;
+        await buyWithETH({ chainId, token: t.address, ethIn: amountRaw, quoteIn, quoteMinOut: (quoteIn * BigInt(10000 - quote.slippageBps)) / 10000n, minOut: quote.minOut, onPhase });
       } else {
         await buy({ chainId, token: t.address, stock: market!.stock, stockIn: amountRaw, minOut: quote.minOut, onPhase });
       }
@@ -334,6 +337,7 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
         </div>
         {quote && (
           <div className="ord-break" data-quote="">
+            {usdErr && <div className="ord-sum" style={{ color: "#ff6b6b" }}><span>USD price could not be read — amounts are in {pairSym}</span></div>}
             {!isStock && <div className="ord-sum"><span>Creator fee ({(quote.feeBps / 100).toFixed(2)}%)</span><span className="ord-sum-v">{fmtAmt(fromRaw(quote.fee, pairDec))} {pairSym}</span></div>}
             {quote.tax > 0n && (
               <div className="ord-sum"><span>Anti-snipe tax</span><span className="ord-sum-v" style={{ color: "var(--down, #ff5c5c)" }}>{fmtAmt(fromRaw(quote.tax, pairDec))} {pairSym}</span></div>
@@ -355,7 +359,7 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
               ))}
             </span>
             <span className="rt-meta">
-              {isStock ? "Uniswap v3" : market ? (market.graduated ? "Uniswap v4 pool" : "Bonding curve") : "—"}
+              {isStock ? "Uniswap v4" : market ? (market.graduated ? "Uniswap v4 pool" : "Bonding curve") : "—"}
               {" · "}
               <button type="button" className="ord-slip" data-slippage={slip} onClick={() => setSlip((s) => SLIPPAGES[(SLIPPAGES.indexOf(s) + 1) % SLIPPAGES.length])} style={{ background: "none", border: 0, color: "inherit", font: "inherit", cursor: "pointer", padding: 0, textDecoration: "underline dotted" }}>
                 slippage {(slip / 100).toFixed(slip % 100 ? 1 : 0)}%

@@ -381,8 +381,13 @@
   function onTok(t) { return window._tkTok === t && document.getElementById("token") && document.getElementById("token").classList.contains("active"); }
   function fetchDetail(t, cb) {
     var a = addrOf(t); if (!a || LOADING[a]) return; LOADING[a] = 1;
-    fetch("/api/v8/token?address=" + a, { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    fetch("/api/v8/token?address=" + a, { cache: "no-store" }).then(function (r) {
+      // 503 = the chain / indexer READ failed: an error to show (and retry), never "not found"
+      if (r.status === 503) { B.readError("token " + a, "This token's data could not be read right now — retrying."); return null; }
+      return r.ok ? r.json() : null;
+    }).then(function (j) {
       LOADING[a] = 0; if (!j) return;
+      B.readErrorClear("token " + a);
       var prev = DET[a]; DET[a] = mergeIndexer(a, j); DET_AT[a] = Date.now();
       if (j.priceUsd) t.lastPriceUsd = j.priceUsd;
       var hk = function (x) { return JSON.stringify((x && x.holders_) || []) + "|" + (x && x.holders); };
@@ -390,6 +395,27 @@
       if (changed && cb) cb();
     }).catch(function () { LOADING[a] = 0; });
   }
+  // ---- READ ERRORS: a failed on-chain read is shown as an error, never as "no price" / "not found" (owner) ----
+  var RE = {};
+  function reBanner() {
+    var keys = Object.keys(RE), el = document.getElementById("courReadErr");
+    if (!keys.length) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement("div"); el.id = "courReadErr"; el.setAttribute("role", "status");
+      el.style.cssText = "position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;max-width:min(560px,92vw);padding:9px 14px;border-radius:10px;font:600 12.5px/1.4 var(--mono,monospace);background:#3a1414;color:#ffb4b4;border:1px solid #7a2a2a;box-shadow:0 6px 24px rgba(0,0,0,.35)";
+      document.body.appendChild(el);
+    }
+    el.textContent = "⚠ " + (keys.length === 1 ? RE[keys[0]] : "Some on-chain data could not be read right now (" + keys.length + " sources) — retrying. Values shown as \"—\" may be missing, not zero.");
+  }
+  B.readError = function (key, msg) { RE[key] = msg; reBanner(); };
+  B.readErrorClear = function (key) { if (RE[key]) { delete RE[key]; reBanner(); } };
+  // errors the server hit while building this page (lib/server/readErrors.ts)
+  (D.readErrors || []).forEach(function (e) { RE["srv:" + e.source] = "Some prices could not be read right now (" + e.source + ") — retrying."; });
+  if (D.tokenReadError) RE["srv:token"] = "This token's data could not be read right now — retrying.";
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", reBanner); else reBanner();
+  // server-side page errors clear themselves after the next successful snapshot reload
+  setTimeout(function () { Object.keys(RE).forEach(function (k) { if (k.indexOf("srv:") === 0) delete RE[k]; }); reBanner(); }, 120000);
+
   function refreshOpen(t) {
     if (!onTok(t)) return;
     var amt = document.getElementById("ordAmt");
@@ -609,40 +635,38 @@
 
   // =====================================================================
   // REALTIME — a new trade shows up as fast as the chain: eth_getLogs through our own /api/rpc
-  // every 2.5 s (curve CurveTrade, or the v4 PoolManager Swap once graduated), drawn with v9's
-  // own new-row flash + chart feedback, then reconciled with HyperIndex (holders, %, stats).
+  // every 2.5 s — the COUR hook's Trade(token, …) event, one per swap in both phases (bonding curve and
+  // locked LP live in the same v4 pool) — drawn with v9's own new-row flash + chart feedback, then reconciled
+  // with the indexer (holders, %, stats). Trader = tx.from (the swap caller in the event is a router).
   // Latency (block timestamp → row on screen) is kept in window.__courLatency.
   // =====================================================================
-  var T_CURVE = "0xff97a934874a0b13dbb8d5d75e670ef1518b2691d415a892491d156802c93059"; // CurveTrade(address,address,bool,uint256×6)
-  var T_SWAP = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f";  // v4 Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)
+  var T_TRADE = "0xe89daa9d1b4df5065ace41fcda035c774cf5f249c4720917af5a7b3f81ae3940"; // COURHook Trade(address indexed token, address indexed sender, bool isBuy, uint256 quoteAmount, uint256 tokenAmount, uint256 fee, uint256 tax, uint160 sqrtPriceX96)
   var RT = { a: null, from: 0, busy: false }, LAT = (window.__courLatency = []);
   function hex(n) { return "0x" + n.toString(16); }
   function topicOf(a) { return "0x" + a.slice(2).toLowerCase().padStart(64, "0"); }
   function word(d, i) { return BigInt("0x" + (d.slice(2 + 64 * i, 2 + 64 * (i + 1)) || "0")); }
   function i128(x) { x = x & ((1n << 128n) - 1n); return x >= 1n << 127n ? x - (1n << 128n) : x; }
   function stockUsdOf(d) { return (d.pair && PX[d.pair]) || d.stockUsd || null; }
+  /** quote per whole token from a v4 sqrtPriceX96 (token = 18 decimals; v4 price = currency1/currency0, raw) */
+  function priceFromSqrt(sqrtX96, tokenIs0, sdec) {
+    var sq = Number(sqrtX96) / Math.pow(2, 96), P = sq * sq;
+    return P > 0 ? (tokenIs0 ? P : 1 / P) * Math.pow(10, 18 - sdec) : null;
+  }
+  function tokenIsZeroOf(d) { return d.tokenIsZero != null ? !!d.tokenIsZero : String(d.address).toLowerCase() < String(d.stock).toLowerCase(); }
   function decodeLog(l, d) {
-    var sdec = d.stockDecimals || 18, su = stockUsdOf(d), trader = "0x" + String(l.topics[2] || "").slice(26), ps;
-    if (l.topics[0] === T_CURVE) {
-      var vS = Number(word(l.data, 5)) / Math.pow(10, sdec), vT = Number(word(l.data, 6)) / 1e18;
-      ps = vT > 0 ? vS / vT : null;
-      return { side: word(l.data, 0) ? "buy" : "sell", amount: Number(word(l.data, 2)) / 1e18, trader: trader, priceUsd: ps != null && su ? ps * su : null, source: "curve", tx: l.transactionHash, block: parseInt(l.blockNumber, 16), li: parseInt(l.logIndex, 16) };
-    }
-    var a0 = i128(word(l.data, 0)), a1 = i128(word(l.data, 1)), sq = Number(word(l.data, 2)) / Math.pow(2, 96), P = sq * sq;
-    var tokenIs0 = String(d.address).toLowerCase() < String(d.stock).toLowerCase(), td = tokenIs0 ? a0 : a1;
-    ps = P > 0 ? (tokenIs0 ? P : 1 / P) * Math.pow(10, 18 - sdec) : null;
-    return { side: td < 0n ? "buy" : "sell", amount: Math.abs(Number(td)) / 1e18, trader: trader, priceUsd: ps != null && su ? ps * su : null, source: "pool", tx: l.transactionHash, block: parseInt(l.blockNumber, 16), li: parseInt(l.logIndex, 16) };
+    var sdec = d.stockDecimals || 18, su = stockUsdOf(d);
+    var ps = priceFromSqrt(word(l.data, 5), tokenIsZeroOf(d), sdec);
+    // trader is filled with tx.from in ingest(); the event's sender is the swap caller (a router)
+    return { side: word(l.data, 0) ? "buy" : "sell", amount: Number(word(l.data, 2)) / 1e18, trader: null, priceUsd: ps != null && su ? ps * su : null, source: d.graduated ? "pool" : "curve", tx: l.transactionHash, block: parseInt(l.blockNumber, 16), li: parseInt(l.logIndex, 16) };
   }
   function bumpCandles(arr, p, usd) {
     if (!arr) return;
     if (!arr.length) { arr.push({ o: p, c: p, h: p, l: p, v: 0 }, { o: p, c: p, h: p, l: p, v: usd }); return; }
     var k = arr[arr.length - 1]; k.c = p; k.h = Math.max(k.h, p); k.l = Math.min(k.l, p); k.v = (k.v || 0) + usd;
   }
-  function poolManagerOf() { var pm = null; Object.keys(D.nets || {}).forEach(function (k) { if (D.nets[k].chainId === CHAIN) pm = D.nets[k].poolManager; }); return pm; }
-  /** the log filter for a token's trades: its curve's CurveTrade, or its v4 pool's Swap once graduated */
+  /** the log filter for a token's trades: the COUR hook's Trade event with this token as topic 1 (both phases) */
   function tradeFilter(a, d) {
-    var pm = poolManagerOf();
-    return d.graduated ? (d.poolId && pm ? { address: pm, topics: [T_SWAP, d.poolId] } : null) : { address: d.curve, topics: [T_CURVE, topicOf(a)] };
+    return d.hook ? { address: d.hook, topics: [T_TRADE, topicOf(a)] } : null;
   }
   function fmtMcap(v) { return !isFinite(v) || v <= 0 ? "0" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? Math.round(v / 1e3) + "K" : v.toFixed(0); }
   function setStat(label, text) {
@@ -684,6 +708,12 @@
       return rpc("eth_getBlockByNumber", [hex(+b), false]).then(function (blk) { blocks[b] = parseInt(blk.timestamp, 16); }).catch(function () { blocks[b] = Math.floor(Date.now() / 1000); });
     }));
     fresh.forEach(function (x) { x.ts = blocks[x.block]; });
+    // trader = tx.from (one lookup per transaction)
+    var froms = {}; fresh.forEach(function (x) { froms[x.tx] = null; });
+    await Promise.all(Object.keys(froms).map(function (h) {
+      return rpc("eth_getTransactionByHash", [h]).then(function (tx) { froms[h] = tx && tx.from ? String(tx.from).toLowerCase() : null; }).catch(function () {});
+    }));
+    fresh.forEach(function (x) { x.trader = froms[x.tx] || ""; });
     PEND[a] = fresh.concat(PEND[a] || []).sort(function (x, y) { return y.block - x.block || y.li - x.li; });
     d.trades = fresh.concat(d.trades).sort(function (x, y) { return (y.block || 0) - (x.block || 0) || (y.ts || 0) - (x.ts || 0) || (y.li || 0) - (x.li || 0); }).slice(0, 30);
     addPts(a, fresh.map(function (x) { return { id: x.tx + ":" + x.li, t: x.ts, p: x.priceUsd, v: x.priceUsd ? x.amount * x.priceUsd : 0 }; }));
@@ -735,7 +765,7 @@
   }
   async function rtPoll() {
     var t = window._tkTok; if (!t || t.stock || !onTok(t) || document.hidden || RT.busy) return;
-    var a = addrOf(t), d = DET[a]; if (!d || !d.curve) return;
+    var a = addrOf(t), d = DET[a]; if (!d || !d.hook) return;
     RT.busy = true;
     try {
       var head = Number(BigInt(await rpc("eth_blockNumber", [])));
@@ -771,7 +801,7 @@
       if (!r || r.status === "0x0") return;
       RCPT.forEach(function (f) { try { f(r.logs); } catch (x) {} });
       var t = window._tkTok; if (!t || t.stock) return;
-      var a = addrOf(t), d = DET[a]; if (!d || !d.curve) return;
+      var a = addrOf(t), d = DET[a]; if (!d || !d.hook) return;
       var f = tradeFilter(a, d); if (!f) return;
       var mine = r.logs.filter(function (l) { return String(l.address).toLowerCase() === String(f.address).toLowerCase() && l.topics[0] === f.topics[0] && String(l.topics[1]).toLowerCase() === String(f.topics[1]).toLowerCase(); });
       if (mine.length) ingest(t, a, d, mine, "receipt");
@@ -1074,7 +1104,7 @@
       var amountIn = ex != null ? ex : C.toRaw(decStr(o.amount, pay === "native" ? 18 : m.stockDecimals), pay === "native" ? 18 : m.stockDecimals);
       q = await C.quoteTrade({ market: m, side: "buy", pay: pay, amountIn: amountIn, slippageBps: SLIPPAGE_BPS, tick: o.tok.tick });
       hash = pay === "native"
-        ? await C.buyWithETH({ chainId: chainId, token: token, ethIn: amountIn, minOut: q.minOut, onPhase: o.onPhase })
+        ? await C.buyWithETH({ chainId: chainId, token: token, ethIn: amountIn, quoteIn: q.stockIn || 0n, quoteMinOut: ((q.stockIn || 0n) * BigInt(10000 - SLIPPAGE_BPS)) / 10000n, minOut: q.minOut, onPhase: o.onPhase })
         : await C.buy({ chainId: chainId, token: token, stock: m.stock, stockIn: amountIn, minOut: q.minOut, onPhase: o.onPhase });
     } else {
       var toNative = !!NATIVE_KEYS[o.payKey] && C.isV4Chain(chainId);
@@ -1152,6 +1182,20 @@
     step(0, "done"); step(1, "run");
     var initialBuy = 0n;
     var isWL = String(pa.address).toLowerCase() === String(C.wrappedNative(CHAIN) || "").toLowerCase();
+    if (D.launchesPaused) throw err("Launches are not open yet.");
+    // fee mode: required, chosen in the form (CreatorMode enum: 0 CREATOR · 1 HOLDERS · 2 BUYBACK · 3 BUYBACK_BURN)
+    var mode = B.selectedMode();
+    if (mode == null) { var fm0 = document.getElementById("fMode"); if (fm0) { fm0.classList.add("bad"); fm0.scrollIntoView({ block: "center", behavior: "smooth" }); } throw err("Choose a fee mode."); }
+    // quotes with a USD price on-chain start at the contract's USD market cap (startMcQuote = 0); a quote without one
+    // needs the creator's starting market cap in quote units (D6, "USD unavailable" field injected below)
+    var startMcQuote = 0n;
+    // the USD-price read failed (RPC): never guess "no USD price" — the Factory would refuse the launch
+    if (D.launchQuotesError) throw err("Couldn't read pair prices right now. Reload the page and try again.");
+    if (!B.quotePriced(pa.address)) {
+      var smc = parseFloat(String((document.getElementById("ctStartMc") || {}).value || "").replace(/,/g, ""));
+      if (!(smc > 0)) { var fs0 = document.getElementById("fStartMc"); if (fs0) fs0.classList.add("bad"); throw err("Set the starting market cap in " + B.dispSym(o.pair) + "."); }
+      startMcQuote = C.toRaw(decStr(smc, pa.decimals || 18), pa.decimals || 18);
+    }
     // the factory pulls the initial buy in the pair asset: an approval is needed unless one is still open
     var needAppr = false;
     if (o.buyEth > 0) {
@@ -1181,7 +1225,12 @@
     var r;
     // createToken reports "approve" (only when it really sends one) and "confirm" for the launch tx
     var phL = function (p) { if (p === "approve") SL.go(apprL); else if (p === "confirm") SL.go("Create $" + o.tick); };
-    try { r = await C.createToken({ name: o.name, symbol: o.tick, metadataURI: meta, stock: pa.address, creatorFeeBps: Math.round(o.feePct * 100), creatorMode: 0, feeRecipient: me, initialBuyStock: initialBuy, minInitialTokens: 0n, salt: C.randomSalt() }, CHAIN, phL); }
+    // without an initial buy the Factory pulls a 0.01 probe of the quote (returned in the same transaction): wrap it
+    if (initialBuy === 0n && isWL) {
+      var probe = await C.launchQuotePull(pa.address, 0n, CHAIN), haveW = await balanceOf(pa.address, me);
+      if (haveW < probe) await C.nativeToAsset({ chainId: CHAIN, asset: pa.address, amountIn: probe - haveW, minOut: probe - haveW });
+    }
+    try { r = await C.createToken({ name: o.name, symbol: o.tick, metadataURI: meta, quote: pa.address, creatorFeeBps: Math.round(o.feePct * 100), creatorMode: mode, feeRecipient: me, initialBuyQuote: initialBuy, minInitialTokens: 0n, startMcQuote: startMcQuote, salt: C.randomSalt() }, CHAIN, phL); }
     finally { SL.end(); }
     step(1, "done"); step(2, "run");
     var token = String(r.token).toLowerCase();
@@ -1196,12 +1245,12 @@
     step(3, "done");
     try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: token, chainId: CHAIN, hash: r.txHash } })); } catch (x) {}
     var hue = hueOf(token);
-    var tok = { name: o.name, tick: o.tick, mc: "0", fdv: "—", chg: 0, cat: "new", badge: "New", age: "now", addr: token.slice(0, 6) + "…" + token.slice(-4), h: [4, 4, 4, 4, 4, 4, 4, 4], hue: hue, logo: o.logo, pair: o.pair, desc: o.desc, _mc: 0, _p0: 0, mine: true, creatorFee: o.feePct, links: o.links || {}, address: token, curve: r.curve, pairedStock: pa.address, stockDecimals: pa.decimals, mode: 0, graduated: false, progressBps: 0, lastPriceUsd: null, priceStock: 0, chainId: CHAIN };
+    var tok = { name: o.name, tick: o.tick, mc: "0", fdv: "—", chg: 0, cat: "new", badge: "New", age: "now", addr: token.slice(0, 6) + "…" + token.slice(-4), h: [4, 4, 4, 4, 4, 4, 4, 4], hue: hue, logo: o.logo, pair: o.pair, desc: o.desc, _mc: 0, _p0: 0, mine: true, creatorFee: o.feePct, links: o.links || {}, address: token, poolId: r.poolId, pairedStock: pa.address, stockDecimals: pa.decimals, mode: mode, graduated: false, progressBps: 0, lastPriceUsd: null, priceStock: 0, chainId: CHAIN };
     // market cap from the launch receipt (price after the initial buy, else the launch price), so the card
-    // never shows "0"; live:true → later CurveTrade logs from the chain feed keep it moving
+    // never shows "0"; live:true → later Trade logs from the chain feed keep it moving
     tok.live = true;
     try {
-      var lrc = await rpc("eth_getTransactionReceipt", [r.txHash]), lp = lrc && launchPriceStock(lrc.logs || [], token, pa.decimals || 18);
+      var lrc = await rpc("eth_getTransactionReceipt", [r.txHash]), lp = lrc && launchPriceStock(lrc.logs || [], token, pa.decimals || 18, pa.address);
       if (lp && lrc.blockNumber) tok.ranks = { new: -parseInt(lrc.blockNumber, 16) / 1e9 };
       if (lp) setTokPrice(tok, lp);
     } catch (x) {}
@@ -1213,7 +1262,7 @@
 
   // =====================================================================
   // CREATOR FEES (E9) — v9's "Unclaimed creator fees" panel with REAL amounts:
-  // FeeVault.feeRecipient(token) == me → mine; FeeVault.creatorOwed(token) = owed pair-asset raw;
+  // FeeVault.tokenData(token): feeRecipient == me (CREATOR mode) → mine; creatorOwed = owed quote raw;
   // Claim = FeeVault.claim(token) (lib/features/claims.ts claimCreator). Batched eth_calls.
   // =====================================================================
   var CF = { at: 0, busy: false };
@@ -1230,9 +1279,10 @@
     if (!list.length) return;
     CF.busy = true;
     var me = w.addr.toLowerCase(), body = [];
+    // FeeVault.tokenData(token) (0x27e45c2c) — an all-static struct, 13 words inline: word 2 = feeRecipient,
+    // word 4 = mode, word 6 = creatorOwed (claimable by the fee recipient)
     list.forEach(function (t, i) {
-      body.push({ jsonrpc: "2.0", id: 2 * i, method: "eth_call", params: [{ to: n.feeVault, data: "0xd78162e9" + pad64(t.address) }, "latest"] });
-      body.push({ jsonrpc: "2.0", id: 2 * i + 1, method: "eth_call", params: [{ to: n.feeVault, data: "0x68eb4512" + pad64(t.address) }, "latest"] });
+      body.push({ jsonrpc: "2.0", id: i, method: "eth_call", params: [{ to: n.feeVault, data: "0x27e45c2c" + pad64(t.address) }, "latest"] });
     });
     var chunks = []; for (var c = 0; c < body.length; c += 50) chunks.push(body.slice(c, c + 50));
     Promise.all(chunks.map(function (ch) {
@@ -1240,10 +1290,11 @@
     })).then(function (parts) {
       var res = {}; parts.forEach(function (arr) { (arr || []).forEach(function (x) { res[x.id] = x.result; }); });
       list.forEach(function (t, i) {
-        var rec = res[2 * i], owed = res[2 * i + 1];
-        var mine = !!rec && ("0x" + rec.slice(-40)).toLowerCase() === me;
-        t.mine = mine || (t.mine && !rec); // keep launch-session flag until the vault answers
-        var raw = owed ? BigInt(owed) : 0n, dec = t.stockDecimals || 18;
+        var td = res[i], ok = !!td && td.length >= 2 + 64 * 13;
+        var rec = ok ? ("0x" + td.slice(2 + 64 * 2 + 24, 2 + 64 * 3)).toLowerCase() : null;
+        var mine = !!rec && rec === me; // I am this token's fee recipient (any mode)
+        t.mine = mine || (t.mine && !ok); // keep launch-session flag until the vault answers
+        var raw = ok && mine ? word(td, 6) : 0n, dec = t.stockDecimals || 18; // creatorOwed, claimable by me
         t.cfOwedRaw = raw;
         t.cfAcc = mine ? (Number(raw) / Math.pow(10, dec)) * pairUsd(t) : 0;
       });
@@ -1286,11 +1337,15 @@
 
   // =====================================================================
   // CHAIN FEED — one shared poll for the whole app (Home lists + Live trades): every 2.5 s one
-  // eth_getLogs for CurveTrade + TokenLaunched from the last block seen to head, via /api/rpc.
+  // eth_getLogs for the COUR hook's Trade + the Factory's TokenLaunched from the last block seen to head, via /api/rpc.
   // The first poll looks back over what the page snapshot + the indexer may not have yet
   // (snapshot age + 90 s at ≤ 10 blocks/s, max 2000 blocks); later polls only fetch new blocks.
   // =====================================================================
-  var T_LAUNCH = "0x89a2c4d00534627bf29d07eb9b7d4b07df796fee92155e24140f3af3b0a89462"; // TokenLaunched(address,address,address,address,uint16,uint8,address,uint256,string)
+  var T_LAUNCH = "0x9b0a2386fd3b892cade5eb9eb4fd12ece185c5a1d80b865be68625ef19fb4c42"; // TokenLaunched(address indexed token, bytes32 indexed poolId, address indexed creator, address quote, uint16 creatorFeeBps, uint8 creatorMode, address feeRecipient, uint160 startSqrtPriceX96, uint256 startMcQuote, uint256 graduationRaise, bool usdPriced, string metadataURI)
+  var EXCL = {}; (D.excludedTokens || []).forEach(function (a) { EXCL[String(a).toLowerCase()] = 1; });
+  /** tokens kept out of every listing and live feed (the E2E test token) */
+  function excluded(a) { return !!EXCL[String(a || "").toLowerCase()]; }
+  function tokTopic(l) { return "0x" + String(l.topics[1] || "").slice(26).toLowerCase(); }
   var FEED = { subs: [], from: 0, busy: false, startHead: 0 };
   B.onChainLogs = function (f) { FEED.subs.push(f); };
   async function feedPoll() {
@@ -1304,7 +1359,12 @@
       }
       if (head < FEED.from) return;
       var from = Math.max(FEED.from, head - 2000);
-      var logs = await rpc("eth_getLogs", [{ topics: [[T_CURVE, T_LAUNCH]], fromBlock: hex(from), toBlock: hex(head) }]);
+      var net = chainNet() || {};
+      var addrs = [net.hook, net.factory].filter(Boolean);
+      if (!addrs.length) return;
+      var logs = await rpc("eth_getLogs", [{ address: addrs, topics: [[T_TRADE, T_LAUNCH]], fromBlock: hex(from), toBlock: hex(head) }]);
+      // only the COUR contracts' own events, never an excluded token
+      logs = (logs || []).filter(function (l) { return l.topics && !excluded(tokTopic(l)); });
       FEED.from = head + 1;
       if (logs && logs.length) FEED.subs.forEach(function (f) { try { f(logs, "poll"); } catch (x) {} });
     } catch (e) { /* next tick retries from the same block */ } finally { FEED.busy = false; }
@@ -1314,7 +1374,7 @@
   // ---- NEW TOKENS ON HOME without waiting for the indexer: a TokenLaunched log (poll, or the user's own
   // receipt) becomes a card at the top of "New" and in its pair list. Name/ticker from the token contract,
   // logo via /api/token-image (reads metadataURI on-chain when the indexer has not got it), launch price
-  // from the event's startPriceX; CurveTrade logs then move price / market cap. Deduped by address.
+  // from the event's startSqrtPriceX96; the hook's Trade logs then move price / market cap. Deduped by address.
   var LIVE_BUSY = {};
   function clean64(s) { return String(s || "").replace(/[<>&"'`\\]/g, "").slice(0, 64); }
   function abiString(h) {
@@ -1328,17 +1388,16 @@
     if (RENDER_T) return;
     RENDER_T = setTimeout(function () { RENDER_T = 0; try { if (typeof window.render === "function") window.render(); } catch (x) {} }, 300);
   }
-  /** stock-per-token price of `a` from a launch tx's logs: after its last CurveTrade (initial buy), else startPriceX */
-  function launchPriceStock(logs, a, sdec) {
-    var ps = null;
+  /** quote-per-token price of `a` from a launch tx's logs: after its last Trade (initial buy), else the start price */
+  function launchPriceStock(logs, a, sdec, quote) {
+    var ps = null, tz = a < String(quote || "").toLowerCase();
     logs.forEach(function (l) {
-      if (!l.topics || "0x" + String(l.topics[1] || "").slice(26).toLowerCase() !== a) return;
-      if (l.topics[0] === T_LAUNCH && ps == null) ps = Number(word(l.data, 4)) / 1e18 * Math.pow(10, 18 - sdec);
+      if (!l.topics || tokTopic(l) !== a) return;
+      if (l.topics[0] === T_LAUNCH && ps == null) ps = priceFromSqrt(word(l.data, 4), tz, sdec);
     });
     logs.forEach(function (l) {
-      if (!l.topics || l.topics[0] !== T_CURVE || "0x" + String(l.topics[1] || "").slice(26).toLowerCase() !== a) return;
-      var vS = Number(word(l.data, 5)) / Math.pow(10, sdec), vT = Number(word(l.data, 6)) / 1e18;
-      if (vT > 0) ps = vS / vT;
+      if (!l.topics || l.topics[0] !== T_TRADE || tokTopic(l) !== a) return;
+      var p = priceFromSqrt(word(l.data, 5), tz, sdec); if (p > 0) ps = p;
     });
     return ps;
   }
@@ -1355,20 +1414,20 @@
     if (LIVE_BUSY[a] || findTok(a)) return null;
     LIVE_BUSY[a] = 1;
     try {
-      var stock = "0x" + l.data.slice(26, 66).toLowerCase(), feeBps = Number(word(l.data, 1)), mode = Number(word(l.data, 2)), startX = word(l.data, 4);
-      var curve = "0x" + String(l.topics[2]).slice(26).toLowerCase(), creator = "0x" + String(l.topics[3]).slice(26).toLowerCase();
+      var stock = "0x" + l.data.slice(26, 66).toLowerCase(), feeBps = Number(word(l.data, 1)), mode = Number(word(l.data, 2)), startSqrt = word(l.data, 4);
+      var poolId = String(l.topics[2]).toLowerCase(), creator = "0x" + String(l.topics[3]).slice(26).toLowerCase();
       var r = await Promise.all([rpc("eth_call", [{ to: a, data: "0x06fdde03" }, "latest"]), rpc("eth_call", [{ to: a, data: "0x95d89b41" }, "latest"])]);
       var name = clean64(abiString(r[0])), sym = clean64(abiString(r[1])).toUpperCase();
       if (!sym) return null; // not a COUR token we can read: leave it to the indexer
       var p = pairOf(stock), sdec = (p && p.decimals) || 18, pairSym = p ? p.symbol : "";
-      var ps = Number(startX) / 1e18 * Math.pow(10, 18 - sdec), pu = pairUsd({ pair: pairSym, pairedStock: stock }) || null;
+      var ps = priceFromSqrt(startSqrt, a < stock, sdec), pu = pairUsd({ pair: pairSym, pairedStock: stock }) || null;
       var priceUsd = pu != null ? ps * pu : null, mc = priceUsd != null ? priceUsd * 1e9 : 0;
       var blk = parseInt(l.blockNumber, 16), me = (window.__V8BRIDGE__.wallet && window.__V8BRIDGE__.wallet.addr && String(window.__V8BRIDGE__.wallet.addr).toLowerCase()) || "";
       var tok = {
         name: name || sym, tick: sym, mc: fmtMcap(mc), fdv: "—", chg: 0, cat: "new", badge: "New", age: "now",
         addr: a.slice(0, 6) + "…" + a.slice(-4), h: [4, 4, 4, 4, 4, 4, 4, 4], hue: hueOf(a), logo: "/api/token-image/" + a,
         pair: pairSym, desc: "", _mc: mc, _p0: priceUsd || 0, mine: !!me && me === creator, creatorFee: feeBps / 100,
-        address: a, curve: curve, pairedStock: stock, stockDecimals: sdec, mode: mode, graduated: false, progressBps: 0,
+        address: a, poolId: poolId, pairedStock: stock, stockDecimals: sdec, mode: mode, graduated: false, progressBps: 0,
         lastPriceUsd: priceUsd, priceStock: ps, chainId: CHAIN, ranks: { new: -blk / 1e9 }, live: true,
       };
       // same rule as the server (app/v8doc/route.ts): only the official CA may be called COUR
@@ -1385,17 +1444,18 @@
   }
   async function liveTokens(logs) {
     var fac = String((chainNet() || {}).factory || "").toLowerCase(), changed = false;
+    var hk = String((chainNet() || {}).hook || "").toLowerCase();
+    logs = logs.filter(function (l) { return l.topics && !excluded(tokTopic(l)); });
     var launches = logs.filter(function (l) { return l.topics && l.topics[0] === T_LAUNCH && (!fac || String(l.address).toLowerCase() === fac); });
     var made = await Promise.all(launches.map(liveLaunch));
     if (made.some(Boolean)) changed = true;
     logs.forEach(function (l) {
-      if (!l.topics || l.topics[0] !== T_CURVE) return;
+      if (!l.topics || l.topics[0] !== T_TRADE || (hk && String(l.address).toLowerCase() !== hk)) return;
       // tokens added live (feed or the launcher's own insert) and any token still without a price: indexed
       // tokens with a price keep the indexer's numbers (the open token page has its own realtime path)
-      var t = findTok("0x" + String(l.topics[1]).slice(26).toLowerCase()); if (!t || t.graduated || (!t.live && t._mc > 0)) return;
-      var sdec = t.stockDecimals || 18, vS = Number(word(l.data, 5)) / Math.pow(10, sdec), vT = Number(word(l.data, 6)) / 1e18;
-      if (!(vT > 0)) return;
-      if (setTokPrice(t, vS / vT)) changed = true;
+      var t = findTok(tokTopic(l)); if (!t || (!t.live && t._mc > 0)) return;
+      var p = priceFromSqrt(word(l.data, 5), tokenIsZeroOf({ address: t.address, stock: t.pairedStock, tokenIsZero: t.tokenIsZero }), t.stockDecimals || 18);
+      if (p > 0 && setTokPrice(t, p)) changed = true;
     });
     if (changed) rerenderHome();
   }
@@ -1476,18 +1536,20 @@
       feed.slice().sort(function (a, b) { return b._t - a._t; }).forEach(function (el) { list.appendChild(el); });
       moving(); ago();
     });
-    // 2) realtime: the shared CHAIN FEED (CurveTrade + TokenLaunched from every COUR contract on this
-    //    network, polled once for the whole app) and the user's own receipts; deduped by txHash:logIndex
-    var fac = String((chainNet() || {}).factory || "").toLowerCase();
+    // 2) realtime: the shared CHAIN FEED (the COUR hook's Trade + the Factory's TokenLaunched, polled once for
+    //    the whole app) and the user's own receipts; deduped by txHash:logIndex; trader = tx.from
+    var fac = String((chainNet() || {}).factory || "").toLowerCase(), hk2 = String((chainNet() || {}).hook || "").toLowerCase();
     B.onChainLogs(function (logs) { handle(logs).catch(function () {}); });
     if (B.onReceiptLogs) B.onReceiptLogs(function (logs) { handle(logs).catch(function () {}); });
     async function handle(logs) {
-        logs = (logs || []).filter(function (l) { return l.topics && (l.topics[0] === T_CURVE || (l.topics[0] === T_LAUNCH && (!fac || String(l.address).toLowerCase() === fac))); });
+        logs = (logs || []).filter(function (l) { return l.topics && !excluded(tokTopic(l)) && ((l.topics[0] === T_TRADE && (!hk2 || String(l.address).toLowerCase() === hk2)) || (l.topics[0] === T_LAUNCH && (!fac || String(l.address).toLowerCase() === fac))); });
         if (!logs.length) return;
         logs = logs.filter(function (l) { return !seenTx[l.transactionHash + ":" + parseInt(l.logIndex, 16)]; });
         if (!logs.length) return;
         var blocks = {}; logs.forEach(function (l) { blocks[l.blockNumber] = 1; });
         await Promise.all(Object.keys(blocks).map(function (b) { return rpc("eth_getBlockByNumber", [b, false]).then(function (blk) { blocks[b] = parseInt(blk.timestamp, 16); }).catch(function () { blocks[b] = Math.floor(Date.now() / 1000); }); }));
+        var froms = {}; logs.forEach(function (l) { if (l.topics[0] === T_TRADE) froms[l.transactionHash] = ""; });
+        await Promise.all(Object.keys(froms).map(function (h) { return rpc("eth_getTransactionByHash", [h]).then(function (tx) { froms[h] = tx && tx.from ? String(tx.from).toLowerCase() : ""; }).catch(function () {}); }));
         for (var i = 0; i < logs.length; i++) {
           var l = logs[i], tok = "0x" + String(l.topics[1] || "").slice(26);
           if (!TOK[tok] || TOK[tok].stub) { // a token launched after page load
@@ -1505,7 +1567,7 @@
           }
           var t = TOK[tok], buy = word(l.data, 0) !== 0n, sAmt = Number(word(l.data, 1)) / Math.pow(10, (t && t.stockDecimals) || 18);
           var usd = t && t.pair ? sAmt * pairUsd(t) : null;
-          row({ tx: l.transactionHash, li: parseInt(l.logIndex, 16), token: tok, trader: "0x" + String(l.topics[2] || "").slice(26), buy: buy, amount: Number(word(l.data, 2)) / 1e18, usd: usd, ts: blocks[l.blockNumber] }, true);
+          row({ tx: l.transactionHash, li: parseInt(l.logIndex, 16), token: tok, trader: froms[l.transactionHash] || "", buy: buy, amount: Number(word(l.data, 2)) / 1e18, usd: usd, ts: blocks[l.blockNumber] }, true);
         }
         moving();
     }
@@ -1796,8 +1858,8 @@
     var out = (list || []).filter(function (t) { return t.ranks ? t.ranks[key] != null : t.cat === key; });
     return out.sort(function (a, b) { return ((a.ranks || {})[key] || 0) - ((b.ranks || {})[key] || 0); });
   };
-  // Graduation progress = contract COURCurve.progressBps (tokens sold / tokens sold at graduation; graduation
-  // = $60K market cap, 79.5% of supply sold). Same number on cards, token page, marquee and docs.
+  // Graduation progress = COURHook.progressBps (tokens sold / curve tokens; graduation = the curve sold out, 79.46 % of
+  // supply, price ×14.97 from launch). Same number on cards, token page, marquee and docs.
   B.gradPct = function (t) {
     var pct = Math.max(0, Math.min(100, Number((t && t.progressBps) || 0) / 100));
     return pct > 0 && pct < 1 ? pct.toFixed(2) : pct.toFixed(pct >= 10 ? 0 : 1);
@@ -1806,7 +1868,7 @@
   B.gradBar = function (t) {
     if (!t || t.graduated || t.progressBps == null) return "";
     var pct = Math.max(0, Math.min(100, Number(t.progressBps) / 100));
-    return '<div class="gbar"><div class="gbar-l"><b>' + B.gradPct(t) + '% to graduation</b><span>' + (t.mc ? "$" + t.mc + " / $60K" : "$60K") + '</span></div><div class="gbar-t"><i style="width:' + Math.max(pct, 1.5) + '%"></i></div></div>';
+    return '<div class="gbar"><div class="gbar-l"><b>' + B.gradPct(t) + '% to graduation</b><span>' + (t.mc ? "MC $" + t.mc : "") + '</span></div><div class="gbar-t"><i style="width:' + Math.max(pct, 1.5) + '%"></i></div></div>';
   };
   // token page: "Graduated ✓" badge, or a "x% to graduation" chip next to the badge (launched tokens only)
   (function () {
@@ -1829,6 +1891,130 @@
       + ".gbar-t{height:7px;border-radius:99px;background:var(--surface-2);border:1px solid var(--border);overflow:hidden}.gbar-t i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--lime,#c3f53c),#f5c451)}";
     document.head.appendChild(c);
   })();
+  // ---- Create: fee mode (required) + 20/80 split info + permanence warning + Launch summary row ----
+  // CreatorMode enum (src/types/CreatorMode.sol): 0 CREATOR · 1 HOLDERS · 2 BUYBACK · 3 BUYBACK_BURN. The creator
+  // side of every fee is 80 % (PLATFORM_SHARE_BPS = 2000 → 20 % to the COUR protocol). Fee (COURHook.launch) and
+  // mode (FeeVault.registerToken) have no setter: permanent after launch.
+  var MODES = [
+    { v: 0, t: "Creator", d: "The creator side of the fee goes to the fee recipient (you by default). Claim it any time." },
+    { v: 1, t: "Holders", d: "The creator side is shared with holders, pro rata to balance. Each block's fees are shared one block later, only to balances still held then." },
+    { v: 2, t: "Buyback", d: "The creator side builds a buyback budget. The fee recipient uses it to buy the token back from its pool; the bought tokens go to the fee recipient." },
+    { v: 3, t: "Buyback & burn", d: "Same as Buyback, but the bought tokens are burned." },
+  ];
+  B.modeLabel = function (v) { var m = MODES.filter(function (x) { return x.v === v; })[0]; return m ? m.t : ""; };
+  B.selectedMode = function () { var r = document.querySelector('input[name="ctMode"]:checked'); return r ? Number(r.value) : null; };
+  (function () {
+    var css = document.createElement("style");
+    css.textContent = "#fMode .md-opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin-top:8px;border:1px solid var(--border);border-radius:10px;cursor:pointer}"
+      + "#fMode .md-opt:has(input:checked){border-color:var(--lime,#c6f432);background:var(--surface-2)}"
+      + "#fMode .md-opt input{margin-top:3px}#fMode .md-opt b{display:block}#fMode .md-opt span{display:block;color:var(--muted);font-size:12.5px;line-height:1.45}"
+      + "#fMode .md-note{margin-top:8px;color:var(--muted);font-size:12.5px}#fMode .md-warn{margin-top:10px;font-weight:700;color:#ffb347}"
+      + ".ct-split{margin-top:8px;color:var(--muted);font-size:12.5px}";
+    document.head.appendChild(css);
+    function build() {
+      var fee = document.getElementById("ctFee"); if (!fee || document.getElementById("fMode")) return;
+      var feeField = fee.closest(".field"); if (!feeField) return;
+      var split = document.createElement("div"); split.className = "ct-split";
+      split.textContent = "20% of the creator fee goes to the COUR protocol; 80% goes to the creator side, used as the fee mode below says.";
+      feeField.appendChild(split);
+      var f = document.createElement("div"); f.className = "field"; f.id = "fMode";
+      f.innerHTML = "<label>Fee mode</label>"
+        + MODES.map(function (m) { return '<label class="md-opt"><input type="radio" name="ctMode" value="' + m.v + '"><div><b>' + m.t + "</b><span>" + m.d + "</span></div></label>"; }).join("")
+        + '<div class="md-note" style="display:none">Buyback is triggered by the fee recipient, within on-chain limits (min size, max 2% of reserve, within 3% of 5-min TWAP).</div>'
+        + '<div class="md-warn">Fee and mode are permanent after launch.</div>'
+        + '<div class="err">Choose a fee mode.</div>';
+      feeField.parentNode.insertBefore(f, feeField.nextSibling);
+      f.addEventListener("change", function () {
+        f.classList.remove("bad");
+        var v = B.selectedMode();
+        f.querySelector(".md-note").style.display = v === 2 || v === 3 ? "" : "none";
+        sumRow();
+      });
+    }
+    // the Launch summary is re-rendered by v8 (innerHTML) on every input: re-add the "Fee mode" row each time
+    function sumRow() {
+      var sum = document.getElementById("ctSum"); if (!sum || !sum.querySelector("h4")) return;
+      var row = sum.querySelector(".pm-row[data-mode]"), v = B.selectedMode(), txt = v == null ? "Not chosen" : B.modeLabel(v);
+      if (!row) {
+        row = document.createElement("div"); row.className = "pm-row"; row.setAttribute("data-mode", "1");
+        var feeRow = [].filter.call(sum.querySelectorAll(".pm-row"), function (r) { return /Creator fee/.test(r.textContent); })[0];
+        sum.insertBefore(row, feeRow ? feeRow.nextSibling : null);
+      }
+      row.innerHTML = "Fee mode<b></b>"; row.querySelector("b").textContent = txt;
+    }
+    new MutationObserver(function () { build(); var sum = document.getElementById("ctSum"); if (sum && sum.querySelector("h4") && !sum.querySelector(".pm-row[data-mode]")) sumRow(); })
+      .observe(document.documentElement, { childList: true, subtree: true });
+  })();
+
+  // ---- Create: "Starting market cap" field for quotes without a USD price on COUR (D6) ----
+  // A quote with a USD route in COURPriceReader starts at the contract's USD market cap; any other quote needs the
+  // creator's starting market cap in quote units — shown with "USD unavailable", hidden for priced quotes.
+  // Suggested start market cap for a pair WITHOUT a USD price on COUR: $4,000 (Factory.startMcUsd) / the asset's market
+  // price (spot of its on-chain pool, D.stocks). A prefill only — labelled, editable. Same rule as
+  // lib/util/startMcEstimate.ts (test/start-mc-estimate.test.ts runs this copy too).
+  B.startMcEstimate = function (priceUsd) {
+    if (typeof priceUsd !== "number" || !isFinite(priceUsd) || priceUsd <= 0) return null;
+    var v = 4000 / priceUsd; if (!isFinite(v) || v <= 0) return null;
+    var digits = Math.max(0, 3 - Math.floor(Math.log10(v)));
+    return v.toFixed(Math.min(digits, 12)).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+  };
+  B.quotePriced = function (addr) { return (D.launchQuotes || []).indexOf(String(addr || "").toLowerCase()) >= 0; };
+  (function () {
+    var css = document.createElement("style");
+    css.textContent = "#fStartMc .usd-na{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:99px;font:700 10px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:1px solid var(--border)}"
+      + "#fStartMc small{display:block;margin-top:6px;color:var(--muted)}";
+    document.head.appendChild(css);
+    function estHint() {
+      var f = document.getElementById("fStartMc"); if (!f) return;
+      var h = f.querySelector(".smc-est"), inp = f.querySelector("input"), est = f.dataset.est, sym = (f.querySelector(".smc-sym") || {}).textContent || "";
+      if (!h) return;
+      h.innerHTML = "";
+      if (!est) { h.textContent = "No market price for " + sym + " — set the starting market cap yourself."; return; }
+      if (inp.value === est) { h.appendChild(document.createTextNode("≈ $4,000 — ")); var b = document.createElement("b"); b.textContent = "estimated from market price"; h.appendChild(b); h.appendChild(document.createTextNode(". You can change it.")); return; }
+      h.appendChild(document.createTextNode("Estimated from market price: " + est + " " + sym + " (≈ $4,000). "));
+      var a = document.createElement("a"); a.href = "#"; a.textContent = "Use it"; a.onclick = function (e) { e.preventDefault(); inp.value = est; inp.dataset.user = ""; f.classList.remove("bad"); estHint(); }; h.appendChild(a);
+    }
+    function pairAsset(sym) { var p = null; (D.pairs || []).forEach(function (x) { if (x.symbol === sym) p = x; }); return p; }
+    function sync() {
+      var sel = document.getElementById("ctPair"); if (!sel) return;
+      var anchor = document.querySelector('.pairgrid[data-for="ctPair"]'); anchor = (anchor && anchor.closest(".field")) || sel.closest(".field"); if (!anchor) return;
+      var f = document.getElementById("fStartMc");
+      if (!f) {
+        f = document.createElement("div"); f.className = "field"; f.id = "fStartMc";
+        f.innerHTML = '<label>Starting market cap (<span class="smc-sym"></span>)<span class="usd-na">USD unavailable</span></label>'
+          + '<input id="ctStartMc" placeholder="0.00" inputmode="decimal">'
+          + '<small class="smc-est"></small>'
+          + '<small>This pair has no USD price on COUR, so the curve starts at the market cap you set here, in <span class="smc-sym"></span>. Prices on the token page are shown in <span class="smc-sym"></span>.</small>'
+          + '<div class="err">Set a starting market cap.</div>';
+        anchor.parentNode.insertBefore(f, anchor.nextSibling);
+        f.querySelector("input").addEventListener("input", function () { f.classList.remove("bad"); this.dataset.user = "1"; estHint(); });
+      }
+      var pa = pairAsset(sel.value), show = !!pa && !B.quotePriced(pa.address);
+      f.style.display = show ? "" : "none";
+      f.querySelectorAll(".smc-sym").forEach(function (e) { e.textContent = pa ? B.dispSym(pa.symbol) : ""; });
+      // prefill ≈ $4,000 at the market price; a pair change re-estimates unless the creator typed a value for this pair
+      var inp = f.querySelector("input"), st = null;
+      (D.stocks || []).forEach(function (x) { if (pa && String(x.token).toLowerCase() === String(pa.address).toLowerCase()) st = x; });
+      var est = show ? B.startMcEstimate(st && st.priceUsd) : null;
+      if (inp.dataset.pair !== (pa && pa.address)) { inp.dataset.pair = pa ? pa.address : ""; inp.dataset.user = ""; inp.value = est || ""; }
+      f.dataset.est = est || "";
+      estHint();
+      // "Initial buy" label follows the pair: the amount is HYPE, wrapped (WHYPE pair) or swapped into the pair asset
+      // before the buy (launch flow: o.buyEth → nativeToAsset)
+      var bi = document.getElementById("ctBuy"), bl = bi && bi.closest(".field") && bi.closest(".field").querySelector("label");
+      if (bl && pa) {
+        var ps = B.dispSym(pa.symbol), wl = /^WHYPE$/i.test(pa.symbol);
+        bl.textContent = wl ? "Initial buy (HYPE)" : "Initial buy (HYPE → " + ps + ")";
+        var hint = bi.parentNode.querySelector(".ib-hint");
+        if (!hint) { hint = document.createElement("small"); hint.className = "ib-hint"; hint.style.cssText = "display:block;margin-top:6px;color:var(--muted)"; bi.parentNode.insertBefore(hint, bi.nextSibling); }
+        hint.textContent = wl ? "Optional. Wrapped 1:1 to WHYPE, then spent on your token in the launch transaction." : "Optional. Swapped to " + ps + " first, then spent on your token in the launch transaction.";
+      }
+    }
+    document.addEventListener("change", function (e) { if (e.target && e.target.id === "ctPair") sync(); }, true);
+    document.addEventListener("click", function (e) { if (e.target && e.target.closest && e.target.closest('.pairgrid[data-for="ctPair"]')) setTimeout(sync, 0); }, true);
+    new MutationObserver(function () { if (document.getElementById("ctPair") && !document.getElementById("fStartMc")) sync(); }).observe(document.documentElement, { childList: true, subtree: true });
+  })();
+
   // ---- Create: pair chips grouped "Crypto" | "Stock tokens" ----
   (function () {
     var css = document.createElement("style");
@@ -1844,7 +2030,7 @@
   })();
 
   // =====================================================================
-  // OFFICIAL $COUR (owner 12 Dec). Inactive until OFFICIAL_COUR_ADDRESS is set (server → D.officialCour).
+  // OFFICIAL $COUR. Inactive until NEXT_PUBLIC_OFFICIAL_COUR_TOKEN is set (the $COUR launched on the COUR Factory; server → D.officialCour).
   //  • pinned first in every list (render + search seams call pinOfficial)
   //  • gold check + "Official" after every "$COUR" on screen (cards, token page, search, live trades,
   //    portfolio); first card of the Crypto section
