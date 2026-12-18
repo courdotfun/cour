@@ -11,6 +11,7 @@ import { erc20Balance, quoteUsd } from "@/lib/data/onchain";
 import { createToken, launchQuotePull, launchesPaused, uploadImageToIpfs, uploadMetadata, randomSalt } from "@/lib/features/launch";
 import { nativeToAsset, wrappedNative } from "@/lib/features/v4swap";
 import type { Hex } from "@/lib/data/types";
+import { estimateStartMc } from "@/lib/util/startMcEstimate";
 import { friendlyError } from "@/lib/ui/errors";
 
 // CreatorMode enum (src/types/CreatorMode.sol): 0 CREATOR · 1 HOLDERS · 2 BUYBACK · 3 BUYBACK_BURN. The creator side of
@@ -62,6 +63,8 @@ export function CreateForm() {
   const [quote, setQuote] = useState<QuoteInfo | null>(null);
   const [quoteErr, setQuoteErr] = useState<string | null>(null);
   const [startMc, setStartMc] = useState("");
+  // prefill for pairs without a USD price on COUR: ≈ $4,000 at the asset's market price (editable)
+  const [mcEst, setMcEst] = useState<string | null>(null);
   const [paused, setPaused] = useState<boolean | null>(null);
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState("");
@@ -78,6 +81,7 @@ export function CreateForm() {
   const [result, setResult] = useState<{ token: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const mcTouchedRef = useRef(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -97,9 +101,22 @@ export function CreateForm() {
       if (pairIdx === CUSTOM && addr) setQuoteErr("Enter a token contract address (0x…).");
       return;
     }
+    setMcEst(null);
     readQuote(addr.toLowerCase() as Hex)
       .then((q) => {
         if (!live) return;
+        if (!q.routed) {
+          fetch(`/api/stocks?chainId=${LAUNCH_CHAIN_ID}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((j: { stocks?: { token: string; priceUsd: number | null }[] } | null) => {
+              if (!live) return;
+              const px = j?.stocks?.find((x) => x.token.toLowerCase() === q.address.toLowerCase())?.priceUsd ?? null;
+              const est = estimateStartMc(px);
+              setMcEst(est);
+              if (est) setStartMc((cur) => (mcTouchedRef.current && cur ? cur : est));
+            })
+            .catch(() => live && setMcEst(null));
+        }
         if (q.denied) setQuoteErr(`${q.symbol} can't be used as a quote asset.`);
         else if (q.decimals < 6 || q.decimals > 18) setQuoteErr(`${q.symbol} has ${q.decimals} decimals — quote assets need 6 to 18.`);
         else if (q.routed && !q.priced) setQuoteErr(`${q.symbol} can't be priced right now — try again later or pick another quote asset.`);
@@ -264,7 +281,10 @@ export function CreateForm() {
           {quote && !quoteErr && !quote.priced && (
             <div className="field">
               <label>Starting market cap ({quote.symbol})</label>
-              <input value={startMc} onChange={(e) => setStartMc(e.target.value)} placeholder={`e.g. 4000 ${quote.symbol}`} inputMode="decimal" />
+              <input value={startMc} onChange={(e) => { mcTouchedRef.current = true; setStartMc(e.target.value); }} placeholder={`e.g. 4000 ${quote.symbol}`} inputMode="decimal" />
+              {mcEst && startMc === mcEst && <small style={{ color: "var(--muted)" }}>≈ $4,000 — <b>estimated from market price</b>. You can change it.</small>}
+              {mcEst && startMc !== mcEst && <small style={{ color: "var(--muted)" }}>Estimated from market price: {mcEst} {quote.symbol} (≈ $4,000). <a href="#" onClick={(e) => { e.preventDefault(); setStartMc(mcEst); }}>Use it</a></small>}
+              {!mcEst && <small style={{ color: "var(--muted)" }}>No market price for {quote.symbol} — set the starting market cap yourself.</small>}
             </div>
           )}
           <div className="field">

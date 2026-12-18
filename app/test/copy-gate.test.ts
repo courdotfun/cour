@@ -2,7 +2,8 @@
 // (docs/v2/PUBLIC_COPY.md, docs/v2/STAGE2C.md): LP "burned" / LP at 0x…dEaD, "$60K", "99 %", "automatic" buybacks,
 // Stock Reserve, version mentions, the previous contract set's API, the previous $COUR, Robinhood.
 // Scans the rendered docs (lib/docs/v2.ts incl. the generated integration kit) and the public static UI files.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DOCS2 } from "@/lib/docs/v2";
 
@@ -12,11 +13,12 @@ const BANNED: [RegExp, string][] = [
   [/99 ?% → 0|99 ?%/, "99 %"],
   [/automatic(ally)? buyback|auto-?buyback|buybacks? (run|happen)s? automatically/i, "automatic buyback"],
   [/Stock Reserve/i, "Stock Reserve"],
-  [/\bv1\b|\bCOUR v2\b|legacy contracts|previous (factory|version|contracts)|old (factory|contracts)/i, "version mention"],
+  [/(?<![-\w])v1\b|\bCOUR v2\b|legacy contracts|previous (factory|version|contracts)|old (factory|contracts)/i, "version mention"],
   [/COURRouter|Router\.buy|curveOf\(|CurveTrade|PriceReaderV4|Curve implementation/i, "previous contract set"],
   [/0xe1f86f20eb53bc08044c9c9fff7ac307cb78bbbe|0x6F0B7F6D5818998B0000eEeD4D1FEfbed7Cbee10/i, "previous addresses"],
   [/Robinhood/i, "Robinhood"],
   [/\$50 minimum|≥ \$50/i, "$50 buyback minimum"],
+  [/20 ?% of platform revenue|rewards paid in \$COUR|\(vested\)/i, "old team commitment"],
 ];
 // 0x…dEaD may appear only for BUYBACK_BURN and the holder-eligibility list, never next to LP / liquidity
 const DEAD_OK = /buyback|burn|not eligible|eligible/i;
@@ -31,6 +33,16 @@ function offenders(text: string): string[] {
   return out;
 }
 
+/** every UI source file of the React app (the rollback path, COUR_UI=react) — the gate covers all paths */
+function walk(dir: string, out: string[] = []): string[] {
+  for (const n of readdirSync(dir)) {
+    const p = join(dir, n);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else if (/\.(tsx|ts)$/.test(n) && !/\.test\./.test(n)) out.push(p.replace(/\\/g, "/"));
+  }
+  return out;
+}
+
 describe("public copy gate", () => {
   it("docs (all pages, rendered) state only contract facts", () => {
     const all = DOCS2.map((d) => `${d.title}\n${d.desc}\n${d.md}`).join("\n");
@@ -42,6 +54,11 @@ describe("public copy gate", () => {
       "public/v8/docs-view.js", "public/docs-app.js", "public/oink-mascot.js", "lib/seo/og.ts",
       "app/token/[address]/opengraph-image.tsx", "components/market/Promos.tsx", "components/shell/BottomNav.tsx",
     ];
+    const found = files.flatMap((f) => offenders(readFileSync(f, "utf8")).map((o) => `${f} ${o}`));
+    expect(found).toEqual([]);
+  });
+  it("React app (rollback path): components/ and app/ UI sources", () => {
+    const files = [...walk("components"), ...walk("app"), ...walk("config")].filter((f) => !f.startsWith("app/api/"));
     const found = files.flatMap((f) => offenders(readFileSync(f, "utf8")).map((o) => `${f} ${o}`));
     expect(found).toEqual([]);
   });

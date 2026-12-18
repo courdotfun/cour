@@ -1949,12 +1949,31 @@
   // ---- Create: "Starting market cap" field for quotes without a USD price on COUR (D6) ----
   // A quote with a USD route in COURPriceReader starts at the contract's USD market cap; any other quote needs the
   // creator's starting market cap in quote units — shown with "USD unavailable", hidden for priced quotes.
+  // Suggested start market cap for a pair WITHOUT a USD price on COUR: $4,000 (Factory.startMcUsd) / the asset's market
+  // price (spot of its on-chain pool, D.stocks). A prefill only — labelled, editable. Same rule as
+  // lib/util/startMcEstimate.ts (test/start-mc-estimate.test.ts runs this copy too).
+  B.startMcEstimate = function (priceUsd) {
+    if (typeof priceUsd !== "number" || !isFinite(priceUsd) || priceUsd <= 0) return null;
+    var v = 4000 / priceUsd; if (!isFinite(v) || v <= 0) return null;
+    var digits = Math.max(0, 3 - Math.floor(Math.log10(v)));
+    return v.toFixed(Math.min(digits, 12)).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+  };
   B.quotePriced = function (addr) { return (D.launchQuotes || []).indexOf(String(addr || "").toLowerCase()) >= 0; };
   (function () {
     var css = document.createElement("style");
     css.textContent = "#fStartMc .usd-na{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:99px;font:700 10px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:1px solid var(--border)}"
       + "#fStartMc small{display:block;margin-top:6px;color:var(--muted)}";
     document.head.appendChild(css);
+    function estHint() {
+      var f = document.getElementById("fStartMc"); if (!f) return;
+      var h = f.querySelector(".smc-est"), inp = f.querySelector("input"), est = f.dataset.est, sym = (f.querySelector(".smc-sym") || {}).textContent || "";
+      if (!h) return;
+      h.innerHTML = "";
+      if (!est) { h.textContent = "No market price for " + sym + " — set the starting market cap yourself."; return; }
+      if (inp.value === est) { h.appendChild(document.createTextNode("≈ $4,000 — ")); var b = document.createElement("b"); b.textContent = "estimated from market price"; h.appendChild(b); h.appendChild(document.createTextNode(". You can change it.")); return; }
+      h.appendChild(document.createTextNode("Estimated from market price: " + est + " " + sym + " (≈ $4,000). "));
+      var a = document.createElement("a"); a.href = "#"; a.textContent = "Use it"; a.onclick = function (e) { e.preventDefault(); inp.value = est; inp.dataset.user = ""; f.classList.remove("bad"); estHint(); }; h.appendChild(a);
+    }
     function pairAsset(sym) { var p = null; (D.pairs || []).forEach(function (x) { if (x.symbol === sym) p = x; }); return p; }
     function sync() {
       var sel = document.getElementById("ctPair"); if (!sel) return;
@@ -1964,14 +1983,22 @@
         f = document.createElement("div"); f.className = "field"; f.id = "fStartMc";
         f.innerHTML = '<label>Starting market cap (<span class="smc-sym"></span>)<span class="usd-na">USD unavailable</span></label>'
           + '<input id="ctStartMc" placeholder="0.00" inputmode="decimal">'
+          + '<small class="smc-est"></small>'
           + '<small>This pair has no USD price on COUR, so the curve starts at the market cap you set here, in <span class="smc-sym"></span>. Prices on the token page are shown in <span class="smc-sym"></span>.</small>'
           + '<div class="err">Set a starting market cap.</div>';
         anchor.parentNode.insertBefore(f, anchor.nextSibling);
-        f.querySelector("input").addEventListener("input", function () { f.classList.remove("bad"); });
+        f.querySelector("input").addEventListener("input", function () { f.classList.remove("bad"); this.dataset.user = "1"; estHint(); });
       }
       var pa = pairAsset(sel.value), show = !!pa && !B.quotePriced(pa.address);
       f.style.display = show ? "" : "none";
       f.querySelectorAll(".smc-sym").forEach(function (e) { e.textContent = pa ? B.dispSym(pa.symbol) : ""; });
+      // prefill ≈ $4,000 at the market price; a pair change re-estimates unless the creator typed a value for this pair
+      var inp = f.querySelector("input"), st = null;
+      (D.stocks || []).forEach(function (x) { if (pa && String(x.token).toLowerCase() === String(pa.address).toLowerCase()) st = x; });
+      var est = show ? B.startMcEstimate(st && st.priceUsd) : null;
+      if (inp.dataset.pair !== (pa && pa.address)) { inp.dataset.pair = pa ? pa.address : ""; inp.dataset.user = ""; inp.value = est || ""; }
+      f.dataset.est = est || "";
+      estHint();
       // "Initial buy" label follows the pair: the amount is HYPE, wrapped (WHYPE pair) or swapped into the pair asset
       // before the buy (launch flow: o.buyEth → nativeToAsset)
       var bi = document.getElementById("ctBuy"), bl = bi && bi.closest(".field") && bi.closest(".field").querySelector("label");

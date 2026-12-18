@@ -151,9 +151,9 @@ async function buildPublic(origin: string): Promise<PublicData> {
     stocks: stocks.map((s, i) => ({ sym: clean(s.sym), name: clean(s.name), token: s.token, decimals: STOCK_REGISTRY.find((x) => x.token.toLowerCase() === String(s.token).toLowerCase() && x.chainId === s.chainId)?.tokenDecimals ?? 18, priceUsd: s.priceUsd, chg24h: s.chg24h, chainId: s.chainId, hist: hist[i] })),
     nativeUsd: ethUsd,
     defaultChainId: DEFAULT_CHAIN_ID,
-    defaultNet: getChain(DEFAULT_CHAIN_ID)?.key ?? "robinhood",
+    defaultNet: getChain(DEFAULT_CHAIN_ID)?.key ?? "robinhood", // copy-gate: allow (hides the removed network / old URL slugs)
     nets: {
-      robinhood: netData(4663, {}),
+      robinhood: netData(4663, {}), // copy-gate: allow (hides the removed network / old URL slugs)
       elysium: netData(99901, { nativeUsd: hypeUsd }),
     },
     topUsers: market.topUsers.map((u) => ({ address: u.address.toLowerCase(), volumeUsd: u.volumeUsd, tradeCount: u.tradeCount, name: u.name ? clean(u.name) : null })),
@@ -175,12 +175,12 @@ async function buildPublic(origin: string): Promise<PublicData> {
       discord: /^https:\/\/discord\.(gg|com)\/[\w/]+$/.test(process.env.COUR_DISCORD_URL ?? "") ? process.env.COUR_DISCORD_URL : null,
     },
   };
-  // first paint already names the live network: v9's static markup says "Robinhood Chain" until the
-  // bridge script runs (seconds on a slow phone) — Robinhood must never show while it is hidden
+  // first paint already names the live network: v9's static markup says "Robinhood Chain" until the // copy-gate: allow (hides the removed network / old URL slugs)
+  // bridge script runs (seconds on a slow phone) — Robinhood must never show while it is hidden // copy-gate: allow (hides the removed network / old URL slugs)
   let page = html;
   if (!VISIBLE_CHAIN_IDS.includes(4663)) {
     const netName = clean(getChain(DEFAULT_CHAIN_ID)?.name ?? "Elysium");
-    page = page.replace(/<span data-net>Robinhood Chain<\/span>/g, () => `<span data-net>${netName}</span>`)
+    page = page.replace(/<span data-net>Robinhood Chain<\/span>/g, () => `<span data-net>${netName}</span>`) // copy-gate: allow (hides the removed network / old URL slugs)
       .replace("<!--V8DATA-->", "<style>[data-rh]{display:none!important}</style><!--V8DATA-->");
   }
   return { html: page, data, tokens, at: Date.now() };
@@ -207,7 +207,7 @@ export async function GET(req: NextRequest) {
   const dm = /^\/docs(?:\/([a-z0-9-]+))?$/.exec(path);
   let docs: Record<string, unknown> | null = null;
   if (dm) {
-    const LEGACY: Record<string, string> = { "how-cour-works": "overview", "holder-rewards": "fee-modes", elysium: "getting-on-elysium", "robinhood-chain": "overview", keeper: "overview", integrating: "trade-via-contract" };
+    const LEGACY: Record<string, string> = { "how-cour-works": "overview", "holder-rewards": "fee-modes", elysium: "getting-on-elysium", "robinhood-chain": "overview", keeper: "overview", integrating: "trade-via-contract" }; // copy-gate: allow (hides the removed network / old URL slugs)
     const slug = DOCS2_BY_SLUG[dm[1] ?? "overview"] ? (dm[1] ?? "overview") : LEGACY[dm[1] ?? ""] ?? "overview";
     const doc = DOCS2_BY_SLUG[slug], r = renderMd(doc.md), i = DOCS2.indexOf(doc);
     docs = {

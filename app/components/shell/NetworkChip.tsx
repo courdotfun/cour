@@ -3,15 +3,13 @@
 // public/v8.css). Driven by the chain registry — no hardcoded chains here.
 //  • Active chains are selectable. Selecting one switches the wallet network
 //    (wallet_switchEthereumChain / addEthereumChain) — no signature (decision K4).
-//  • Prepared-but-inactive chains (Elysium) are shown honestly as "Coming soon" and
-//    cannot be selected.
+//  • Prepared-but-inactive chains are shown honestly as "Coming soon" and cannot be selected.
 import { useEffect, useRef, useState } from "react";
 import { CHAINS, DEFAULT_CHAIN_ID, getChain, type ChainConfig } from "@/lib/chains/registry";
 import { ensureChain, getWallet, onWalletChange } from "@/lib/chain/wallet";
-import { NET_LOGO_ROBINHOOD } from "./netLogo";
 import { friendlyError } from "@/lib/ui/errors";
 
-const LOGO: Record<string, string> = { robinhood: NET_LOGO_ROBINHOOD };
+const LOGO: Record<string, string> = {}; // Elysium only (no logo asset: coloured dot)
 // v8 NETS[k].col fallback dots for chains without a logo asset.
 const DOT: Record<string, string> = { elysium: "#a98bff" };
 

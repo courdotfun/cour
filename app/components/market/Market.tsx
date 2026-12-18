@@ -19,7 +19,7 @@ export function Market({ data }: { data: MarketData }) {
             Market <span className="count" id="tokCount">{FIXTURE ? `${data.totalTokens} tokens · 8 stocks` : `${data.totalTokens} ${data.totalTokens === 1 ? "token" : "tokens"}`}</span>
           </h1>
           <p>
-            Tokenized stocks and community tokens on <span data-net>Robinhood Chain</span>. Buy with ETH or a stock token.
+            Community tokens paired with crypto and stock tokens on <span data-net>Elysium</span>. Buy with HYPE or the token&apos;s pair asset.
           </p>
         </div>
       </div>

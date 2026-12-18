@@ -97,7 +97,7 @@ export function ProfileView() {
             </div>
           </div>
           <div className="wl-topr">
-            <button className="wl-net" data-netbtn type="button"><i /><span data-net>Robinhood Chain</span> <b className="net-dd">▾</b></button>
+            <button className="wl-net" data-netbtn type="button"><i /><span data-net>Elysium</span> <b className="net-dd">▾</b></button>
             <button className="wl-mini" onClick={() => { disconnect(); setAddr(null); }}>Disconnect</button>
           </div>
         </div>

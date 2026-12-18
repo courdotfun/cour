@@ -43,7 +43,8 @@ approving this stage. Nothing here opens them.
 6. **Redeploy** the frontend (the variable is baked in at build).
 7. **Check**: Official badge on $COUR only; `/tokenlist.json` answers 200 and contains $COUR with the `official` tag
    (validates against the token-lists schema); `/api/public/token/<$COUR>` official: true.
-8. **Check F's first real run**: within ~2 min the monitor log shows "token verified (MIT)" for $COUR and the explorer
+8. **Roadmap:** set the "Curve as a Uniswap v4 hook" item in app/config/roadmap.ts to `live` (redeploy with step 6).
+9. **Check F's first real run**: within ~2 min the monitor log shows "token verified (MIT)" for $COUR and the explorer
    shows it verified with licence MIT (`getsourcecode` → LicenseType MIT).
 
 Other go-live items:
@@ -132,3 +133,9 @@ Other go-live items:
   - Owner check: the $COUR page no longer lists the old team commitments (20 % → buyback & burn, airdrop vesting,
     staking Q1 2027); it says they are plans, see /roadmap. Restore them if they still stand.
   - React rollback pages still name "Robinhood Chain" in static markup; they are served only with COUR_UI=react.
+- **H+ (owner 2026-12-19):** $COUR page stays short (plans → /roadmap); /roadmap rewritten as plans (no committed
+  percentages — "20 % of platform revenue", vested rewards removed; "COUR v2" item → "Curve as a Uniswap v4 hook",
+  In progress until go-live). React rollback cleaned (Robinhood Chain, network logo) and the copy gate now scans
+  components/, app/ and config/ too. Start-MC prefill for pairs without a USD price: ≈ $4,000 at the market price
+  (D.stocks / /api/stocks spot), labelled "estimated from market price", editable, re-estimated on pair change
+  (lib/util/startMcEstimate.ts + bridge.js copy, test/start-mc-estimate.test.ts).
