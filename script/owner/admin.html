@@ -92,6 +92,19 @@
     <button id="openSend" class="danger" disabled>Open public launches</button>
     <pre id="olog"></pre>
   </section>
+  <section>
+    <h2>Price routes — COURPriceReader.setRoute</h2>
+    <ol>
+      <li>A route gives a pair asset a USD price for <b>launches only</b> (start market cap = $4,000 at that price). Trades, fees, graduation and buybacks never read it.</li>
+      <li><b>A route cannot be removed.</b> If the pool later becomes thin (depth &lt; $5,000) or a guard fails, launches with that asset are <b>refused</b> until the route is pointed at another pool. Freezing also refuses them.</li>
+      <li>Price = the pool's spot (no TWAP): moving it shifts the start market cap of launches made at that moment. The table shows what a 10 % move costs (real price impact, survey 2026-12-18 18:42 UTC).</li>
+      <li>Every other pair asset stays without a route: the creator sets the start market cap in that asset ("USD unavailable").</li>
+    </ol>
+    <dl><dt>Contract</dt><dd>COURPriceReader <span id="prAddr"></span></dd><dt>Current owner()</dt><dd id="prOwner">—</dd></dl>
+    <button id="rRefresh">Read state</button>
+    <div id="rList"></div>
+    <pre id="rlog"></pre>
+  </section>
 </main>
 
 <script>
@@ -302,6 +315,89 @@
     try { await waitReceipt(await rpc("eth_sendTransaction", [pauseTx]), olog); } catch (e) { olog("Send failed or rejected: " + errText(e), "bad"); }
     pauseTx = null; await readNew();
   };
+// ------------------------------------------------------------ price routes (script/owner/routes.json, fork-verified)
+  const PRICE_READER = "0x68b8158366DC8eBE25D03C54c3dc0c090E00d04e";
+  const ROUTES = [
+    {
+      "symbol": "KNTQ",
+      "asset": "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0",
+      "calldata": "0xed348731000000000000000000000000e45a355d9e9cad2ad85f2d03e3ee3102a036acf00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e45a355d9e9cad2ad85f2d03e3ee3102a036acf00000000000000000000000000000000000000000000000000000000000000bb8000000000000000000000000000000000000000000000000000000000000003c00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b47c4c8f73f009cc0c0d3f92b388d13e293f0b65000000000000000000000000e45a355d9e9cad2ad85f2d03e3ee3102a036acf000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000000032000000000000000000000000e41df35e1f2eb36ced3639bc817fd2a03afdfde3000000000000000000000000b47c4c8f73f009cc0c0d3f92b388d13e293f0b65000000000000000000000000000000000000000000000000000000000000012c",
+      "pool": "native HYPE / KNTQ · fee 0.30 % · tick spacing 60 · no hook",
+      "cross": "KNTQ / USDC · dynamic fee · hook 0xe41d…fde3 · max deviation 3 %",
+      "depth": 2163485,
+      "up": 66128,
+      "down": 62151
+    },
+    {
+      "symbol": "wNVDAx",
+      "asset": "0x11265018bf2d5a99fb71efae73ad670203c1df44",
+      "calldata": "0xed34873100000000000000000000000011265018bf2d5a99fb71efae73ad670203c1df44000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011265018bf2d5a99fb71efae73ad670203c1df440000000000000000000000000000000000000000000000000000000000000bb8000000000000000000000000000000000000000000000000000000000000003c00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000012c",
+      "pool": "native HYPE / wNVDAx · fee 0.30 % · tick spacing 60 · no hook",
+      "cross": "none (the other wNVDAx pool is thin: a cross-check could be pushed off cheaply and block launches)",
+      "depth": 188898,
+      "up": 15559,
+      "down": 6172
+    },
+    {
+      "symbol": "EQSPCX",
+      "asset": "0x8264c91cedfe6cc078116083d5a3e198c16b1898",
+      "calldata": "0xed3487310000000000000000000000008264c91cedfe6cc078116083d5a3e198c16b18980000000000000000000000008264c91cedfe6cc078116083d5a3e198c16b1898000000000000000000000000b47c4c8f73f009cc0c0d3f92b388d13e293f0b6500000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000000032000000000000000000000000f14ae20e9a018e5b4b2a549902b2992c3c2c7de3000000000000000000000000b47c4c8f73f009cc0c0d3f92b388d13e293f0b65000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000012c",
+      "pool": "EQSPCX / USDC · dynamic fee · tick spacing 50 · third-party hook 0xf14a…7de3",
+      "cross": "none (no second pool with depth)",
+      "depth": 121680,
+      "up": 7248,
+      "down": 6840
+    }
+  ];
+  const SEL_HAS_ROUTE = "0xc3253dd2";
+  const pad32 = (a) => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+  const rlog = (msg, cls) => { const p = $("rlog"); const d = document.createElement("div"); if (cls) d.className = cls; d.textContent = msg; p.appendChild(d); };
+  const usdFmt = (v) => (v == null ? "—" : "$" + Number(v).toLocaleString("en-US"));
+  $("prAddr").textContent = PRICE_READER;
+  async function readRoutes() {
+    await ensureChain();
+    const o = addr(await rpc("eth_call", [{ to: PRICE_READER, data: SEL_OWNER }, "latest"]));
+    $("prOwner").textContent = o;
+    const isOwner = account && o.toLowerCase() === account.toLowerCase();
+    const box = $("rList"); box.textContent = "";
+    for (const r of ROUTES) {
+      const has = BigInt(await rpc("eth_call", [{ to: PRICE_READER, data: SEL_HAS_ROUTE + pad32(r.asset) }, "latest"])) === 1n;
+      const div = document.createElement("div");
+      div.style.cssText = "border:1px solid #243041;border-radius:8px;padding:12px;margin:12px 0";
+      const dl = document.createElement("dl");
+      const add = (k, v) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; dl.append(dt, dd); };
+      add("Asset", r.symbol + " " + r.asset);
+      add("Price pool", r.pool);
+      add("Cross-check", r.cross);
+      add("Depth (contract metric)", usdFmt(r.depth));
+      add("Cost of a 10 % move", "up " + usdFmt(r.up) + " · down " + usdFmt(r.down));
+      add("Route set now?", has ? "yes" : "no");
+      add("Calldata", r.calldata);
+      const sim = document.createElement("button"); sim.textContent = "Simulate " + r.symbol;
+      const go = document.createElement("button"); go.textContent = "Set route " + r.symbol; go.className = "danger"; go.disabled = true;
+      sim.disabled = !account;
+      const tx = { from: account, to: PRICE_READER, data: r.calldata, value: "0x0" };
+      sim.onclick = async () => {
+        try {
+          await rpc("eth_call", [tx, "latest"]);
+          const gas = await rpc("eth_estimateGas", [tx]);
+          rlog(r.symbol + ": simulation OK, gas " + BigInt(gas), "ok");
+          go.disabled = !isOwner;
+          if (!isOwner) rlog(r.symbol + ": connected account is not the PriceReader owner.", "bad");
+        } catch (e) { rlog(r.symbol + ": simulation reverted: " + errText(e), "bad"); go.disabled = true; }
+      };
+      go.onclick = async () => {
+        go.disabled = true;
+        try { await waitReceipt(await rpc("eth_sendTransaction", [tx]), rlog); } catch (e) { rlog("Send failed or rejected: " + errText(e), "bad"); }
+        await readRoutes();
+      };
+      div.append(dl, sim, go);
+      box.appendChild(div);
+    }
+  }
+  $("rRefresh").onclick = async () => { try { await readRoutes(); } catch (e) { rlog("Read failed: " + errText(e), "bad"); } };
+  const origConnect2 = $("connect").onclick;
+  $("connect").onclick = async () => { await origConnect2(); try { await readRoutes(); } catch (e) { rlog("Read failed: " + errText(e), "bad"); } };
 })();
 </script>
 </body>
