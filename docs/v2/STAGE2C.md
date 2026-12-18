@@ -9,9 +9,13 @@ approving this stage. Nothing here opens them.
 - Public copy says **COUR** only — never v1/v2/"old"/"new" (frontend, docs, API, kit, SDK, ABIs, events, tokenlist).
 - **CTEST** `0x46EEE12D9A6054a39Bc8D32eb17Ec1D8d2cA3912` is excluded from every listing (market, explore, leaderboard,
   search, tokenlist, public API lists). One shared exclusion list, used by the indexer queries, API and tokenlist.
-- Tokens of the previous Factory (`0x6F0B…ee10`, 12 tokens) are **hidden from all listings**. Their page stays
-  reachable by direct URL, read-only (balances, links to the explorer), with no version wording. Not indexed by the
-  new indexer; not in the tokenlist.
+- Tokens of the previous Factory (`0x6F0B…ee10`, 12 tokens) are **removed completely** (owner, 2026-12-19): no
+  listing, no token page (direct URL → not found), not indexed, not in the tokenlist or API. The previous $COUR is
+  removed too and is never shown as $COUR.
+- **Official badge:** only for the $COUR the owner will launch on the deployed Factory. Config-driven
+  (`OFFICIAL_COUR_TOKEN`, empty until that launch) — with no address configured, no token shows the badge.
+- Public numbers only from `docs/v2/PUBLIC_COPY.md` "Verified facts" (checked against the deployed source); no
+  unverified number or claim in docs or frontend.
 - LP copy: "LP locked forever (owned by the immutable COUR hook, no withdrawal path)" — never "burned to dEaD".
 - Anti-snipe tax: 100 % to the COUR treasury (copy in `docs/v2/PUBLIC_COPY.md`). Buys use the extreme price limit
   (D-C), HOLDERS one-block delay + contract holders (D-A/D-D).
@@ -25,7 +29,7 @@ approving this stage. Nothing here opens them.
 | A | ABIs + addresses | `app/lib/chain/abi/*` and `packages/cour-sdk` regenerated from `out/` (Factory, FeeVault, Hook, PriceReader, Token; no Router/Curve/Graduation). Registry: contracts without `router`; v4 Quoter / Universal Router / Permit2 from `docs/CHAIN_FACTS.md`. Shared `excluded-tokens.json`. |
 | B | Indexer | New Elysium data source for the deployed set only (start block 27,276,822): Factory `TokenLaunched`, Hook `Trade`/`Graduated`, FeeVault events, token `Transfer` (holders), PoolManager `Swap` filtered to COUR pool ids. Choice of engine (Envio HyperIndex vs Ponder) decided on measured lag (`docs/INDEXER_LAG.md`). |
 | C | Trading + launch | Buy/sell via the official Universal Router (`V4_SWAP`, Permit2), quotes via V4Quoter, `amountOutMinimum` slippage, extreme price limit on buys. Launch form → new `CreateParams` (quote, fee 1–10 %, mode, initial buy, salt). Claims: `claim`, `claimHolder`, `executeBuyback`; `pendingHolder` incl. next-block queue. |
-| D | Market / explore / leaderboard / token page | Data from the new indexer; curve progress `progressBps`, `quoteToGraduate`; graduated state from `Graduated`; CTEST + previous-Factory tokens filtered; read-only page for previous-Factory tokens. |
+| D | Market / explore / leaderboard / token page | Data from the new indexer; curve progress `progressBps`, `quoteToGraduate`; graduated state from `Graduated`; CTEST filtered; previous-Factory tokens absent (page → not found); Official badge from `OFFICIAL_COUR_TOKEN` only. |
 | E | API + tokenlist | `/api/public/token/:address` on the new events; `/tokenlist.json` (Uniswap token-list schema, logos from metadata, CTEST excluded, versioned); llms.txt. |
 | F | Auto-verification | Every new `TokenLaunched` → explorer `verifysourcecode` with licenseType 3 (MIT). The COURToken standard-JSON input is identical for every token (only constructor args differ), so it is generated once at build time and the job submits it with args read on-chain — no forge at runtime. Retries + status log. |
 | G | Metadata / logo | Upload (`/api/upload`, IPFS) → `metadataURI`; `/api/token-image/:address` + OG image read the new `TokenLaunched.metadataURI`; size/type limits; fallback logo. |

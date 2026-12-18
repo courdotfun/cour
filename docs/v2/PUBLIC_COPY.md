@@ -46,3 +46,29 @@ Source of truth for every number: `src/libraries/Constants.sol`, `src/COURHook.s
 > vault) earns rewards like any holder, but if it cannot call `claimHolder` those rewards stay unclaimed in the
 > FeeVault forever. They are not redistributed to other holders. Hold your tokens in a wallet you control to
 > receive your share.
+
+## Verified facts for buyback copy (checked against the deployed source, 2026-12-19)
+
+Only these statements may be used. Source: `src/COURFeeVault.sol` `executeBuyback`, `src/COURFactory.sol` (registerToken
+call), `src/libraries/Constants.sol`, `src/COURHook.sol` (`_updateObs`, `_meanTick`, `twapWindowFull`).
+
+- **Who triggers:** only the token's fee recipient (`OnlyRecipient` otherwise). Budget = the creator side (80 %) of
+  the fees of a BUYBACK / BUYBACK_BURN token, accumulated in the FeeVault.
+- **Where the bought tokens go:**
+  - mode **BUYBACK**: to the token's **fee recipient** (the creator unless changed with `setFeeRecipient`).
+  - mode **BUYBACK_BURN**: to the burn address `0x000000000000000000000000000000000000dEaD` (tokens out of
+    circulation). Copy: "burned (sent to the burn address)". ⚠ owner to confirm whether the address itself may be
+    shown for this mode — the "no dEaD" rule is about LP copy, where LP is NOT burned but locked in the hook.
+- **TWAP guard window:** time-based, **300 seconds** (`HOOK_TWAP_WINDOW`, block timestamps — not a block count). A
+  buyback needs at least 300 s of price history since the reference anchor (`TwapWindowNotReady` otherwise); the
+  mean is taken over **at least the last 300 s** (longer after quiet periods — anchors move only on swaps).
+- **Price guard:** spot tick within **296 ticks** of the mean tick (`PriceDeviation`): price at most **+3.00 % /
+  −2.92 %** from the TWAP. (The constant `BUYBACK_MAX_DEVIATION_BPS = 300` is unused; the tick bound is what applies.)
+- **Per-call cap:** at most **2 %** of the quote reserve held by the COUR position (curve before graduation; the
+  hook's locked full-range LP after — third-party liquidity is not counted).
+- **Minimum per buyback:** per token, fixed at launch = **0.40 % of the token's graduation raise** (the quote needed
+  to move the curve to the graduation price), in the token's quote asset — **but never more than the 2 % cap** (the
+  effective minimum is `min(minBuyback, cap)`). It is not a fixed USD or HYPE amount; read it per token with
+  `FeeVault.tokenData(token).minBuyback`. Example (mainnet, CTEST, WHYPE quote): `minBuyback` = 0.754018805201277625
+  WHYPE.
+- **Slippage:** the caller passes `minTokensOut` (`Slippage` otherwise). Buyback swaps pay no fee and no tax.
