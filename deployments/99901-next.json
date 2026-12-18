@@ -178,5 +178,33 @@
       },
       "launchesDuringWindow": 0
     }
-  ]
+  ],
+  "priceRoutes": {
+    "note": "COURPriceReader.setRoute by the owner. Routes cannot be removed (setFrozen refuses launches with the asset, it does not return it to unpriced mode). Owner decision 2026-12-19 was KNTQ only; wNVDAx and EQSPCX were also sent (owner account, 18:56 UTC) — pending owner decision.",
+    "WHYPE": {
+      "block": 27276878,
+      "tx": "0xafb8328bac27ff2ffe97e37dfbed13bac94151e3638c1ecd04920a3279ffa6f3",
+      "by": "deployer at deploy"
+    },
+    "wNVDAx": {
+      "block": 27334178,
+      "tx": "0x30e6f6a7840cf0bfe5032e00c08bd512d8beec2c8abe775df994c21d834cb87f",
+      "primaryPoolId": "0x3c916432c8fe3ad1faaee2223e8d1e3fb3a3894ce93218a86e69884efcc229dc",
+      "crossCheck": false
+    },
+    "KNTQ": {
+      "block": 27334320,
+      "tx": "0x3f81f8116c3c9b519dde463878404c068dcdb069e6db0e965f756b6b1cdf94e5",
+      "primaryPoolId": "0xf9b8a9101438145d62c9f03156b203c6c573931167e2d36f9061a32575706c8a",
+      "secondaryPoolId": "0xc22f862224bc03d2f8c98ab0521571526b9ea5fc2203641faf2301ba9fadfd59",
+      "maxDevBps": 300
+    },
+    "EQSPCX": {
+      "block": 27334482,
+      "tx": "0x767144be800507a28906ce987cf397aa26829219f570c512cf40a61c70dc5149",
+      "primaryPoolId": "0x8933f608cfc472951e481dd4011e00e65506e51c627bfd119de0ac147b795eea",
+      "crossCheck": false
+    },
+    "verified": "2026-12-19 fork of mainnet: launch with each routed asset → usdPriced, start market cap $4,000.00 (app/scripts/route-apply-check.mjs VERIFY_LIVE=1)"
+  }
 }

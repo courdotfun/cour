@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 const RPC = process.env.FORK_RPC ?? "";
 if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(RPC)) throw new Error("local anvil fork only");
 const dep = JSON.parse(readFileSync(new URL("../lib/chain/deployment-99901.json", import.meta.url), "utf8"));
-const routes = JSON.parse(readFileSync(new URL("../../script/owner/routes.json", import.meta.url), "utf8")).routes;
+const routes = process.env.ROUTES_FILE ? JSON.parse(readFileSync(process.env.ROUTES_FILE, "utf8")).routes : JSON.parse(readFileSync(new URL("../../script/owner/routes.json", import.meta.url), "utf8")).routes;
 const factoryAbi = JSON.parse(readFileSync(new URL("../lib/chain/abi/COURFactory.json", import.meta.url), "utf8"));
 const t = { timeout: 120_000 };
 const pc = createPublicClient({ transport: http(RPC, t) });
@@ -37,7 +37,9 @@ if (await pc.readContract({ address: dep.factory, abi: factoryAbi, functionName:
 const USER = "0x000000000000000000000000000000000000fa11";
 let bad = 0;
 for (const r of routes) {
-  await send(owner, dep.priceReader, prAbi, "setRoute", [r.asset, r.primary, r.primaryQuote, r.secondary ?? NONE, r.secondaryQuote ?? zeroAddress, r.maxDevBps]);
+  // VERIFY_LIVE=1: check the routes already set on mainnet (no setRoute on the fork)
+  if (process.env.VERIFY_LIVE !== "1") await send(owner, dep.priceReader, prAbi, "setRoute", [r.asset, r.primary, r.primaryQuote, r.secondary ?? NONE, r.secondaryQuote ?? zeroAddress, r.maxDevBps]);
+  else if (!(await pc.readContract({ address: dep.priceReader, abi: prAbi, functionName: "hasRoute", args: [r.asset] }))) { console.log(`FAIL ${r.symbol} no route on mainnet`); bad++; continue; }
   const [ok, px, depth] = await pc.readContract({ address: dep.priceReader, abi: prAbi, functionName: "tryUsd", args: [r.asset] });
   const dec = Number(await pc.readContract({ address: r.asset, abi: erc, functionName: "decimals" }));
   const probe = 10n ** BigInt(dec) / 100n;

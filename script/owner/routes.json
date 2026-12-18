@@ -1,28 +1,26 @@
 {
-  "note": "Proposed COURPriceReader.setRoute calls (owner signs each in admin.html). Chosen from docs/evidence/2026-12-19/route-survey.json: deep pools only; every other pair asset stays unpriced (creator sets the start market cap, D6). Verified on a fork by app/scripts/route-apply-check.mjs.",
+  "note": "Owner decision 2026-12-19: route KNTQ only. wNVDAx and EQSPCX stay unpriced (creator start market cap, D6) — a route cannot be removed, wNVDAx is cheap to push down, EQSPCX's pool is controlled by a third-party hook; re-evaluate when liquidity grows. Survey: docs/evidence/2026-12-19/route-survey.json.",
   "priceReader": "0x68b8158366DC8eBE25D03C54c3dc0c090E00d04e",
   "routes": [
     {
       "symbol": "KNTQ",
       "asset": "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0",
-      "primary": { "currency0": "0x0000000000000000000000000000000000000000", "currency1": "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0", "fee": 3000, "tickSpacing": 60, "hooks": "0x0000000000000000000000000000000000000000" },
+      "primary": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0",
+        "fee": 3000,
+        "tickSpacing": 60,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      },
       "primaryQuote": "0x0000000000000000000000000000000000000000",
-      "secondary": { "currency0": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65", "currency1": "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0", "fee": 8388608, "tickSpacing": 50, "hooks": "0xe41df35e1f2eb36ced3639bc817fd2a03afdfde3" },
+      "secondary": {
+        "currency0": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+        "currency1": "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0",
+        "fee": 8388608,
+        "tickSpacing": 50,
+        "hooks": "0xe41df35e1f2eb36ced3639bc817fd2a03afdfde3"
+      },
       "secondaryQuote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
-      "maxDevBps": 300
-    },
-    {
-      "symbol": "wNVDAx",
-      "asset": "0x11265018bf2d5a99fb71efae73ad670203c1df44",
-      "primary": { "currency0": "0x0000000000000000000000000000000000000000", "currency1": "0x11265018bf2d5a99fb71efae73ad670203c1df44", "fee": 3000, "tickSpacing": 60, "hooks": "0x0000000000000000000000000000000000000000" },
-      "primaryQuote": "0x0000000000000000000000000000000000000000",
-      "maxDevBps": 300
-    },
-    {
-      "symbol": "EQSPCX",
-      "asset": "0x8264c91cedfe6cc078116083d5a3e198c16b1898",
-      "primary": { "currency0": "0x8264c91cedfe6cc078116083d5a3e198c16b1898", "currency1": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65", "fee": 8388608, "tickSpacing": 50, "hooks": "0xf14ae20e9a018e5b4b2a549902b2992c3c2c7de3" },
-      "primaryQuote": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
       "maxDevBps": 300
     }
   ]
