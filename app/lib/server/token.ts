@@ -7,6 +7,7 @@ import { DEFAULT_CHAIN_ID, requireActiveChain, type Hex } from "@/lib/chains/reg
 import { quoteUsd } from "@/lib/data/onchain";
 import { serverClientFor } from "./chain";
 import { noteReadError } from "./readErrors";
+import { cleanMeta } from "@/lib/util/tokenMeta";
 
 const stateViewAbi = [
   {
@@ -131,23 +132,24 @@ export type TokenDetail = {
   links: Record<string, string> | null;
 };
 
+// Token metadata (description + links) from the token's metadataURI. Anyone can launch with any metadataURI, so the
+// JSON is treated as untrusted: description ≤ 600 chars, links only https:// on the known keys, ≤ 200 chars each.
+// Our own Pinata gateway first (no public rate limit), public gateways as a fallback.
 async function ipfsMeta(uri: string | null): Promise<{ description: string | null; links: Record<string, string> | null }> {
   if (!uri) return { description: null, links: null };
-  const url = uri.startsWith("ipfs://")
-    ? `https://gateway.pinata.cloud/ipfs/${uri.slice(7)}`
-    : uri.startsWith("http")
-      ? uri
-      : null;
-  if (!url) return { description: null, links: null };
-  try {
-    const ctrl = AbortSignal.timeout(4000);
-    const res = await fetch(url, { signal: ctrl, next: { revalidate: 300 } });
-    if (!res.ok) return { description: null, links: null };
-    const j = (await res.json()) as { description?: string; links?: Record<string, string> };
-    return { description: j.description ?? null, links: j.links ?? null };
-  } catch {
-    return { description: null, links: null };
+  const own = (process.env.PINATA_GATEWAY || "").replace(/\/$/, "");
+  const cid = uri.startsWith("ipfs://") ? uri.slice(7).replace(/^ipfs\//, "") : null;
+  const urls = cid ? [...(own ? [`${own}/ipfs/${cid}`] : []), `https://gateway.pinata.cloud/ipfs/${cid}`, `https://ipfs.io/ipfs/${cid}`] : uri.startsWith("https://") ? [uri] : [];
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(4000), next: { revalidate: 300 } });
+      if (!res.ok) continue;
+      return cleanMeta(await res.json());
+    } catch {
+      /* next gateway */
+    }
   }
+  return { description: null, links: null };
 }
 
 const FIXTURE = process.env.NEXT_PUBLIC_VISUAL_FIXTURE === "1";
