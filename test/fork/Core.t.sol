@@ -29,8 +29,11 @@ contract CoreForkTest is ForkBase, IUnlockCallback {
     address constant KNTQ = 0xe45a355d9e9cAd2aD85F2d03E3eE3102A036acF0;
     address constant EQNVDA = 0x5CeFf5C7316067b81B537a9aE011d6882f0A558A;
 
-    uint8 internal cbMode; // unlockCallback: 0 add liquidity, 1 donate, 2 exact-output swap
+    uint8 internal cbMode; // unlockCallback: 0 add liquidity, 1 donate, 2 exact-output swap, 3 binding limit, 4 narrow LP
     PoolKey internal cbKey;
+    int24 internal cbLo;
+    int24 internal cbHi;
+    int256 internal cbLiq;
 
     // ================================================================ launch: pricing + curve shape
 
@@ -387,6 +390,84 @@ contract CoreForkTest is ForkBase, IUnlockCallback {
         assertGt(used, 0, "buyback ran for an 8-decimal quote");
     }
 
+    /// TWAP records the POST-swap tick: after one buy and a quiet period the mean is the exact time-weighted
+    /// mix of the start tick (before the buy) and the post-buy tick, floored toward -inf. Both token orders
+    /// (positive and negative ticks).
+    function test_twap_recordsPostSwapTick_exactMean() public {
+        if (!on) return;
+        for (uint256 o; o < 2; ++o) {
+            (address token, PoolKey memory key) = _launch(L(WHYPE, 100, 0, 0, 0, o == 0));
+            (int24 startTick,) = hook.tickInfo(token);
+            vm.warp(vm.getBlockTimestamp() + 10);
+            _buy(bob, key, token, 200 ether);
+            (int24 postTick,) = hook.tickInfo(token);
+            assertGt(_absDiff(postTick, startTick), 296, "the buy moved the price beyond the guard band");
+            vm.warp(vm.getBlockTimestamp() + 600);
+            (int24 spot, int24 mean) = hook.tickInfo(token);
+            assertEq(spot, postTick);
+            int256 num = int256(startTick) * 10 + int256(postTick) * 600;
+            int256 expected = num / 610;
+            if (num < 0 && num % 610 != 0) expected--;
+            assertEq(int256(mean), expected, "mean = time-weighted post-swap ticks, floored");
+            // a pre-swap recorder would still report the start tick here
+            assertTrue(mean != startTick, "mean moved with the post-swap tick");
+        }
+    }
+
+    /// buyback floor = min(minBuyback, 2 % cap): a thin curve (reserve < 20 % of the raise) no longer locks the
+    /// budget — the cap amount itself is accepted even though it is below minBuyback
+    function test_buyback_floorIsMinOfMinBuybackAndCap() public {
+        if (!on) return;
+        (address token, PoolKey memory key) = _launch(L(WHYPE, 1000, 2, 0, 0, true));
+        vm.warp(vm.getBlockTimestamp() + 10);
+        _buy(bob, key, token, 20 ether); // 2 WHYPE fee → 1.6 WHYPE budget; curve reserve ≈ 18 → cap ≈ 0.36 < min ≈ 0.77
+        _settleTwap(key, token);
+        uint256 minBb = vault.tokenData(token).minBuyback;
+        uint256 cap = hook.poolQuoteReserve(token) * 200 / 10_000;
+        assertLt(cap, minBb, "precondition: cap below minBuyback (old rule = budget locked)");
+        assertGe(vault.tokenData(token).buybackOwed, cap, "budget covers the cap");
+        vm.startPrank(creator);
+        vm.expectRevert(Errors.BuybackTooLarge.selector);
+        vault.executeBuyback(token, cap + 1, 0);
+        vm.expectRevert(Errors.BuybackTooSmall.selector);
+        vault.executeBuyback(token, cap - 1, 0);
+        (uint256 used, uint256 out) = vault.executeBuyback(token, cap, 0);
+        vm.stopPrank();
+        assertEq(used, cap, "cap accepted as the floor");
+        assertGt(out, 0);
+    }
+
+    /// the 2 % buyback cap is computed from the hook's own locked full-range LP only: a third party's large
+    /// narrow position around the price (which multiplies the pool's active liquidity) does not lift it
+    function test_poolQuoteReserve_ignoresThirdPartyNarrowLiquidity() public {
+        if (!on) return;
+        (address token, PoolKey memory key) = _launch(L(WHYPE, 100, 2, 0, 0, true));
+        vm.warp(vm.getBlockTimestamp() + 10);
+        _buy(carol, key, token, 3_000 ether);
+        assertTrue(hook.graduated(token));
+        uint128 lp = _state(token).lpLiquidity;
+        uint256 reserveBefore = hook.poolQuoteReserve(token);
+        assertEq(PM.getLiquidity(key.toId()), lp, "only the locked LP before");
+
+        (, int24 tick,,) = PM.getSlot0(key.toId());
+        int24 base = tick >= 0 ? (tick / 60) * 60 : ((tick - 59) / 60) * 60;
+        cbLo = base - 60;
+        cbHi = base + 120;
+        cbLiq = int256(uint256(lp)) * 100;
+        deal(token, address(this), type(uint128).max);
+        deal(WHYPE, address(this), type(uint128).max);
+        cbKey = key;
+        cbMode = 4;
+        PM.unlock(abi.encode(true));
+
+        assertEq(PM.getLiquidity(key.toId()), uint256(lp) * 101, "active liquidity x101");
+        assertEq(hook.poolQuoteReserve(token), reserveBefore, "reserve (and the 2 % cap) unchanged");
+    }
+
+    function _absDiff(int24 a, int24 b) internal pure returns (uint256) {
+        return a > b ? uint256(int256(a) - int256(b)) : uint256(int256(b) - int256(a));
+    }
+
     // ================================================================ helpers
 
     function _params(address quote, uint16 fee, uint8 mode, uint256 initialBuy, uint256 startMc)
@@ -457,6 +538,10 @@ contract CoreForkTest is ForkBase, IUnlockCallback {
             bool t0buy = false; // token is currency0 in that test → buy = oneForZero
             (uint160 p,,,) = PM.getSlot0(key.toId());
             PM.swap(key, SwapParams(t0buy, -1e18, p + 1), "");
+        } else if (cbMode == 4) {
+            (BalanceDelta d,) = PM.modifyLiquidity(key, ModifyLiquidityParams(cbLo, cbHi, cbLiq, bytes32(0)), "");
+            _pay(key.currency0, d.amount0());
+            _pay(key.currency1, d.amount1());
         } else {
             PM.swap(key, SwapParams(true, 1e18, TickMath.MIN_SQRT_PRICE + 1), "");
         }
@@ -470,7 +555,7 @@ contract CoreForkTest is ForkBase, IUnlockCallback {
         PM.settle();
     }
 
-    /// @dev the hook's accumulator records the pre-swap price; trade + wait so the TWAP reflects the current price
+    /// @dev small trades + waits so the 5-min TWAP window is full and reflects the current price
     function _settleTwap(PoolKey memory key, address token) internal {
         for (uint256 i; i < 3; ++i) {
             _buy(alice, key, token, 0.01 ether);
