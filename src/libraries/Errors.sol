@@ -23,6 +23,7 @@ library Errors {
     error BadCurve();
     error InitialBuyTooLarge();
     error BadParams();
+    error QuotePriceUnavailable();
     // swaps
     error UnknownPool();
     error ExactOutputNotSupported();
@@ -30,6 +31,7 @@ library Errors {
     error CurvePhase();
     error Reentrancy();
     error GraduationMismatch();
+    error PriceLimitNotSupported();
     error Slippage();
     // fees / buyback
     error BuybackTooSmall();

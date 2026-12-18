@@ -106,12 +106,12 @@ contract GraduationForkTest is ForkBase {
                 Vm.Log[] memory logs = vm.getRecordedLogs();
 
                 uint256 charge = fee + tax;
-                uint256 plat = charge * 2000 / 10_000;
+                uint256 plat = fee * 2000 / 10_000; // 20 % of the FEE; the tax goes 100 % to the platform (D-B)
                 assertEq(_countGraduated(logs), 1, "graduated in the taxed buy");
                 uint256 dust = _claims(address(vault), WHYPE) - claimsBefore - charge; // reverts if < charge
                 assertLt(dust, 1e9, "graduation rounding dust only");
-                assertEq(vault.platformOwed(WHYPE) - platBefore, plat + dust, "20 % platform (floor) + dust");
-                assertEq(vault.tokenData(token).creatorOwed - before.creatorOwed, charge - plat, "80 % creator side");
+                assertEq(vault.platformOwed(WHYPE) - platBefore, plat + tax + dust, "platform: 20 % of fee + all tax + dust");
+                assertEq(vault.tokenData(token).creatorOwed - before.creatorOwed, fee - plat, "creator: 80 % of fee, no tax");
                 assertGt(gross - charge - needed, 0, "pool segment non-empty");
                 (uint256 tf, uint256 tt) = _tradeFeeTax(logs);
                 assertEq(tf, fee, "Trade.fee");

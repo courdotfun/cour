@@ -50,6 +50,8 @@ library Constants {
     uint256 internal constant MIN_BUYBACK_BPS_OF_RAISE = 40;
     uint256 internal constant BUYBACK_MAX_POOL_BPS = 200;
     uint256 internal constant BUYBACK_MAX_DEVIATION_BPS = 300;
+    /// @notice 3 % expressed in ticks (1.0001^296 = 1.0300): the buyback guard compares spot and mean ticks.
+    int24 internal constant BUYBACK_MAX_DEVIATION_TICKS = 296;
 
     /// @notice Launch fee (creator pays only gas).
     uint256 internal constant LAUNCH_FEE = 0;

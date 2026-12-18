@@ -206,8 +206,10 @@ contract CoreForkTest is ForkBase, IUnlockCallback {
         if (!on) return;
         (address token, PoolKey memory key) = _launch(L(WHYPE, 1000, 1, 0, 0, true));
         vm.warp(vm.getBlockTimestamp() + 10);
-        _buy(alice, key, token, 50 ether); // no eligible holder yet → creator bucket
-        _buy(bob, key, token, 50 ether); // alice now earns from bob's fee
+        _buy(alice, key, token, 50 ether); // no eligible holder yet → creator bucket (folded next block)
+        vm.roll(block.number + 1);
+        _buy(bob, key, token, 50 ether); // alice and bob hold at the next block → both share bob's fee
+        vm.roll(block.number + 1);
         uint256 pa = vault.pendingHolder(token, alice);
         assertGt(pa, 0, "alice earns from later volume");
         uint256 b = IERC20(WHYPE).balanceOf(alice);
@@ -275,7 +277,7 @@ contract CoreForkTest is ForkBase, IUnlockCallback {
                 continue;
             }
             this.dealExt(qs[i], bob, 1e9 * one);
-            (address token, PoolKey memory key) = _launch(L(qs[i], 200, 0, 0, 4_000 * one, i % 2 == 0));
+            (address token, PoolKey memory key) = _launch(L(qs[i], 200, 0, 0, qs[i] == USDC ? 0 : 4_000 * one, i % 2 == 0));
             vm.warp(vm.getBlockTimestamp() + 10);
             uint256 got = _buy(bob, key, token, 100 * one);
             assertGt(got, 0);
@@ -326,6 +328,63 @@ contract CoreForkTest is ForkBase, IUnlockCallback {
         COURFeeVault.TokenData memory td = vault.tokenData(token);
         assertLe(td.creatorOwed + vault.platformOwed(WHYPE), _claims(address(vault), WHYPE), "owed <= claims");
         assertGe(feesSeen, td.creatorOwed, "creator owed <= fees");
+    }
+
+    // ================================================================ fixes after the internal audit
+
+    /// D-C: a buy with a non-extreme price limit is refused (fee/tax must never be charged on unfilled input)
+    function test_buyWithBindingPriceLimitReverts() public {
+        if (!on) return;
+        (address token, PoolKey memory key) = _launch(L(WHYPE, 100, 0, 0, 0, true));
+        vm.warp(vm.getBlockTimestamp() + 10);
+        cbKey = key;
+        cbMode = 3;
+        assertTrue(_cbReverts(Errors.PriceLimitNotSupported.selector), "binding limit refused");
+        _buy(bob, key, token, 1 ether); // the official router (extreme limit) works
+    }
+
+    /// fail closed: WHYPE has a route; if it cannot be priced the launch reverts (never "unpriced")
+    function test_launch_failClosed_whenRouteCannotPrice() public {
+        if (!on) return;
+        vm.prank(owner);
+        reader.setFrozen(WHYPE, true);
+        vm.startPrank(creator);
+        IERC20(WHYPE).approve(address(factory), type(uint256).max);
+        vm.expectRevert(Errors.QuotePriceUnavailable.selector);
+        factory.createToken(_params(WHYPE, 100, 0, 0, 1e21)); // even with a creator start MC
+        vm.stopPrank();
+    }
+
+    /// USDC is priced at $1: start MC = $4,000 exactly, the creator cannot override it
+    function test_usdcPricedAtOneDollar() public {
+        if (!on) return;
+        this.dealExt(USDC, creator, 1e12);
+        vm.recordLogs();
+        _launch(L(USDC, 100, 0, 0, 0, true));
+        (uint256 mc, bool priced) = _launchedInfo(vm.getRecordedLogs());
+        assertTrue(priced);
+        assertEq(mc, 4_000e6, "$4,000 in USDC raw units");
+        _expectLaunchRevert(USDC, 1e9, Errors.StartMcNotAllowed.selector);
+    }
+
+    /// tick guard: an 8-decimal quote (raw price far below 1e-18) can run buybacks again
+    function test_buyback_lowDecimalQuote_works() public {
+        if (!on) return;
+        MockERC20 q8 = new MockERC20("Q8", "Q8", 8);
+        q8.mint(creator, 1e20);
+        q8.mint(bob, 1e20);
+        q8.mint(alice, 1e20);
+        (address token, PoolKey memory key) = _launch(L(address(q8), 1000, 2, 0, 4e6, true));
+        vm.warp(vm.getBlockTimestamp() + 10);
+        _buy(bob, key, token, 5e6); // 10 % fee → buyback budget
+        for (uint256 i; i < 3; ++i) {
+            _buy(alice, key, token, 1e3);
+            vm.warp(vm.getBlockTimestamp() + 400);
+        }
+        uint256 cap = hook.poolQuoteReserve(token) * 200 / 10_000;
+        vm.prank(creator);
+        (uint256 used,) = vault.executeBuyback(token, cap, 0);
+        assertGt(used, 0, "buyback ran for an 8-decimal quote");
     }
 
     // ================================================================ helpers
@@ -394,6 +453,10 @@ contract CoreForkTest is ForkBase, IUnlockCallback {
             }
         } else if (cbMode == 1) {
             PM.donate(key, 1, 1, "");
+        } else if (cbMode == 3) {
+            bool t0buy = false; // token is currency0 in that test → buy = oneForZero
+            (uint160 p,,,) = PM.getSlot0(key.toId());
+            PM.swap(key, SwapParams(t0buy, -1e18, p + 1), "");
         } else {
             PM.swap(key, SwapParams(true, 1e18, TickMath.MIN_SQRT_PRICE + 1), "");
         }

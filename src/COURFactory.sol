@@ -220,6 +220,9 @@ contract COURFactory is IUnlockCallback, Ownable2Step, ReentrancyGuardTransient 
     function _startMc(address q, uint8 dec, uint256 creatorStartMc) internal view returns (uint256 mc, bool priced) {
         (bool ok, uint256 priceX18, uint256 depthUsd) = priceReader.tryUsd(q);
         priced = ok && priceX18 != 0 && depthUsd >= minRefLiqUsd;
+        // fail closed: a quote that is meant to be USD-priced but cannot be priced right now (frozen route, thin
+        // or moved pool, failed cross-check) is refused — never silently treated as "unpriced"
+        if (!priced && priceReader.hasRoute(q)) revert Errors.QuotePriceUnavailable();
         if (priced) {
             if (creatorStartMc != 0) revert Errors.StartMcNotAllowed();
             mc = FixedPointMathLib.fullMulDiv(startMcUsd * Constants.PRICE_PRECISION, 10 ** uint256(dec), priceX18);

@@ -249,7 +249,12 @@ contract COURHook is IHooks, IUnlockCallback, ICOURHook {
             return (IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, 0);
         }
 
-        // ---- buy, exact input in quote
+        // ---- buy, exact input in quote. Only the extreme price limit (what the official Universal Router,
+        // V4Quoter and every COUR path use): a binding limit would stop the swap early while fee and tax were
+        // already charged on the whole input.
+        if (params.sqrtPriceLimitX96 != (params.zeroForOne ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1)) {
+            revert Errors.PriceLimitNotSupported();
+        }
         uint256 gross = uint256(-params.amountSpecified);
         uint256 fee;
         uint256 tax;
@@ -262,7 +267,7 @@ contract COURHook is IHooks, IUnlockCallback, ICOURHook {
         if (charge != 0) {
             // first launch second: 99 % tax + fee ≥ 100 % → no buy possible (anti-snipe)
             if (charge >= gross) revert Errors.AntiSnipe();
-            _collect(s.token, _quote(key, s), charge);
+            _collectBuy(s.token, _quote(key, s), fee, tax);
             _tstore(T_FEE, fee);
             _tstore(T_TAX, tax);
         }
@@ -332,6 +337,9 @@ contract COURHook is IHooks, IUnlockCallback, ICOURHook {
             uint256 tokensOut = (dt > 0 ? uint256(uint128(dt)) : 0) + _tload(T_TOUT);
             emit Events.Trade(s.token, sender, true, quoteIn, tokensOut, fee, tax, sqrtP);
         }
+        // TWAP: the interval that starts now is priced at the POST-swap tick (incl. clamp / graduation)
+        (, int24 tickAfter,,) = poolManager.getSlot0(id);
+        _obs[id].lastTick = tickAfter;
         return (IHooks.afterSwap.selector, hookDelta);
     }
 
@@ -415,6 +423,13 @@ contract COURHook is IHooks, IUnlockCallback, ICOURHook {
         ICOURFeeVault(feeVault).notify(token, amount);
     }
 
+    /// @dev creator fee → 20/80 split (notify); anti-snipe tax → 100 % platform treasury (owner decision D-B)
+    function _collectBuy(address token, Currency qc, uint256 fee, uint256 tax) internal {
+        poolManager.mint(feeVault, qc.toId(), fee + tax);
+        if (fee != 0) ICOURFeeVault(feeVault).notify(token, fee);
+        if (tax != 0) ICOURFeeVault(feeVault).creditPlatform(Currency.unwrap(qc), tax);
+    }
+
     function _quote(PoolKey calldata key, PoolState storage s) internal view returns (Currency) {
         return s.tokenIsZero ? key.currency1 : key.currency0;
     }
@@ -489,7 +504,10 @@ contract COURHook is IHooks, IUnlockCallback, ICOURHook {
         int56 refCum = o.prevAnchorTs != 0 ? o.prevAnchorCum : o.anchorCum;
         uint32 span = nowTs > refTs ? nowTs - refTs : 0;
         if (span == 0) return o.lastTick;
-        return int24((cumNow - refCum) / int56(uint56(span)));
+        int56 d = cumNow - refCum;
+        int24 m = int24(d / int56(uint56(span)));
+        if (d < 0 && d % int56(uint56(span)) != 0) m--;
+        return m;
     }
 
     // =============================================================== views
@@ -550,7 +568,7 @@ contract COURHook is IHooks, IUnlockCallback, ICOURHook {
                 ? SqrtPriceMath.getAmount1Delta(s.sqrtStart, sqrtP, s.liquidity, false)
                 : SqrtPriceMath.getAmount0Delta(sqrtP, s.sqrtStart, s.liquidity, false);
         }
-        uint128 L = poolManager.getLiquidity(id);
+        uint128 L = s.lpLiquidity; // the locked full-range LP only (third-party narrow liquidity is ignored)
         if (L == 0) return 0;
         int24 lo = (TickMath.MIN_TICK / Constants.POOL_TICK_SPACING) * Constants.POOL_TICK_SPACING;
         int24 hi = (TickMath.MAX_TICK / Constants.POOL_TICK_SPACING) * Constants.POOL_TICK_SPACING;
@@ -560,13 +578,11 @@ contract COURHook is IHooks, IUnlockCallback, ICOURHook {
     }
 
     /// @inheritdoc ICOURHook
-    function priceInfo(address token) external view returns (uint256 spotX18, uint256 twapX18) {
+    function tickInfo(address token) external view returns (int24 spotTick, int24 meanTick) {
         PoolId id = _keyOf[token].toId();
-        PoolState storage s = _pools[id];
-        if (s.phase == Phase.NONE) revert Errors.UnknownPool();
-        (uint160 sqrtP,,,) = poolManager.getSlot0(id);
-        spotX18 = _priceX18(sqrtP, s.tokenIsZero);
-        twapX18 = _priceX18(TickMath.getSqrtPriceAtTick(_meanTick(id)), s.tokenIsZero);
+        if (_pools[id].phase == Phase.NONE) revert Errors.UnknownPool();
+        (, spotTick,,) = poolManager.getSlot0(id);
+        meanTick = _meanTick(id);
     }
 
     /// @inheritdoc ICOURHook
@@ -575,16 +591,6 @@ contract COURHook is IHooks, IUnlockCallback, ICOURHook {
         uint32 refTs = o.prevAnchorTs != 0 ? o.prevAnchorTs : o.anchorTs;
         if (refTs == 0) return false;
         return block.timestamp - refTs >= Constants.HOOK_TWAP_WINDOW;
-    }
-
-    /// @dev quote-per-token price ×1e18 from a sqrtPriceX96 (512-bit safe)
-    function _priceX18(uint160 sqrtP, bool tokenIsZero) internal pure returns (uint256) {
-        if (tokenIsZero) {
-            uint256 half = FixedPointMathLib.fullMulDiv(uint256(sqrtP), uint256(sqrtP), 1 << 96);
-            return FixedPointMathLib.fullMulDiv(half, Constants.PRICE_PRECISION, 1 << 96);
-        }
-        uint256 a = FixedPointMathLib.fullMulDiv(Constants.PRICE_PRECISION, 1 << 96, sqrtP);
-        return FixedPointMathLib.fullMulDiv(a, 1 << 96, sqrtP);
     }
 
     // =============================================================== unused callbacks

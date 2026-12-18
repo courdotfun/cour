@@ -159,6 +159,7 @@ contract COURPriceReader is ICOURPriceReader, Ownable2Step {
 
     /// @inheritdoc ICOURPriceReader
     function tryUsd(address asset) external view returns (bool ok, uint256 priceX18, uint256 depthUsd) {
+        if (asset == usd) return (true, Constants.PRICE_PRECISION, type(uint256).max); // the USD stable is $1
         Route memory r = _route[asset];
         if (!r.set || r.frozen) return (false, 0, 0);
         try this.usdPerWholeX18(asset) returns (uint256 p) {
@@ -166,6 +167,11 @@ contract COURPriceReader is ICOURPriceReader, Ownable2Step {
         } catch {
             return (false, 0, 0);
         }
+    }
+
+    /// @inheritdoc ICOURPriceReader
+    function hasRoute(address asset) external view returns (bool) {
+        return asset == usd || _route[asset].set;
     }
 
     /// @notice primary pool in-range reserves of the quote side at the spot, ×2, in whole USD.

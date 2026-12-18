@@ -43,6 +43,8 @@ contract COURFeeVault is ICOURFeeVault, IUnlockCallback, Ownable2Step, Reentranc
         uint256 accPerShare; // scaled 1e36
         uint256 eligibleSupply;
         uint256 minBuyback; // 0.40 % of the graduation raise, quote units
+        uint256 queued; // HOLDERS: creator side waiting for the next block
+        uint64 queuedBlock; // block in which `queued` was collected
     }
 
     enum Action {
@@ -125,8 +127,12 @@ contract COURFeeVault is ICOURFeeVault, IUnlockCallback, Ownable2Step, Reentranc
         if (t.mode == CreatorMode.CREATOR) {
             t.creatorOwed += creatorSide;
         } else if (t.mode == CreatorMode.HOLDERS) {
-            if (t.eligibleSupply > 0) t.accPerShare += (creatorSide * Constants.ACC_PRECISION) / t.eligibleSupply;
-            else t.creatorOwed += creatorSide; // no eligible holder yet → creator bucket
+            // One-block delay (owner decision D-A): this block's fees are shared in a LATER block among the
+            // balances held then. Tokens borrowed from the PoolManager and returned inside one unlock, and the
+            // tokens a seller is selling right now, are gone by then — neither can earn from this fee.
+            _fold(t);
+            t.queued += creatorSide;
+            t.queuedBlock = uint64(block.number);
         } else {
             t.buybackOwed += creatorSide;
         }
@@ -150,6 +156,7 @@ contract COURFeeVault is ICOURFeeVault, IUnlockCallback, Ownable2Step, Reentranc
         // insufficient balance: let the token revert with the standard ERC20InsufficientBalance error
         if (from != address(0) && IERC20(token).balanceOf(from) < amount) return;
 
+        _fold(t); // fees of earlier blocks go to the balances held BEFORE this transfer
         uint256 acc = t.accPerShare;
         bool fe = _eligible(from);
         bool te = _eligible(to);
@@ -157,6 +164,15 @@ contract COURFeeVault is ICOURFeeVault, IUnlockCallback, Ownable2Step, Reentranc
         if (te) _settleToNewBalance(token, to, IERC20(token).balanceOf(to) + amount, acc);
         if (fe && !te) t.eligibleSupply -= amount;
         else if (!fe && te) t.eligibleSupply += amount;
+    }
+
+    /// @dev distribute the queue of an EARLIER block over the eligible supply of now (before any balance moves)
+    function _fold(TokenData storage t) internal {
+        uint256 q = t.queued;
+        if (q == 0 || block.number <= t.queuedBlock) return;
+        t.queued = 0;
+        if (t.eligibleSupply > 0) t.accPerShare += FixedPointMathLib.fullMulDiv(q, Constants.ACC_PRECISION, t.eligibleSupply);
+        else t.creatorOwed += q; // nobody eligible → creator bucket (unchanged rule)
     }
 
     /// @dev 512-bit products (a tiny eligible supply can make accPerShare huge: no overflow DoS on transfers).
@@ -188,6 +204,7 @@ contract COURFeeVault is ICOURFeeVault, IUnlockCallback, Ownable2Step, Reentranc
     function claim(address token) external nonReentrant returns (uint256 amount) {
         TokenData storage t = _td[token];
         if (msg.sender != t.feeRecipient) revert Errors.OnlyRecipient();
+        if (t.mode == CreatorMode.HOLDERS) _fold(t);
         amount = t.creatorOwed;
         if (amount == 0) return 0;
         t.creatorOwed = 0;
@@ -199,6 +216,7 @@ contract COURFeeVault is ICOURFeeVault, IUnlockCallback, Ownable2Step, Reentranc
         TokenData storage t = _td[token];
         if (t.mode != CreatorMode.HOLDERS) revert Errors.WrongMode();
         if (!_eligible(msg.sender)) return 0; // excluded addresses never earn (defence in depth)
+        _fold(t);
         _accrue(token, msg.sender);
         amount = _pending[token][msg.sender];
         if (amount == 0) return 0;
@@ -251,17 +269,17 @@ contract COURFeeVault is ICOURFeeVault, IUnlockCallback, Ownable2Step, Reentranc
 
         uint256 owed = t.buybackOwed;
         quoteIn = maxQuoteIn < owed ? maxQuoteIn : owed;
-        if (quoteIn == 0 || quoteIn < t.minBuyback) revert Errors.BuybackTooSmall();
         uint256 reserve = ICOURHook(hook).poolQuoteReserve(token);
-        if (reserve == 0 || quoteIn > (reserve * Constants.BUYBACK_MAX_POOL_BPS) / Constants.BPS) {
-            revert Errors.BuybackTooLarge();
-        }
+        uint256 cap = (reserve * Constants.BUYBACK_MAX_POOL_BPS) / Constants.BPS;
+        // the minimum never exceeds the cap (a thin curve or a deep price drop must not lock the budget)
+        uint256 floor_ = t.minBuyback < cap ? t.minBuyback : cap;
+        if (quoteIn == 0 || quoteIn < floor_) revert Errors.BuybackTooSmall();
+        if (reserve == 0 || quoteIn > cap) revert Errors.BuybackTooLarge();
         if (!ICOURHook(hook).twapWindowFull(token)) revert Errors.TwapWindowNotReady();
-        (uint256 spotX18, uint256 twapX18) = ICOURHook(hook).priceInfo(token);
-        uint256 diff = spotX18 > twapX18 ? spotX18 - twapX18 : twapX18 - spotX18;
-        if (twapX18 == 0 || diff * Constants.BPS > twapX18 * Constants.BUYBACK_MAX_DEVIATION_BPS) {
-            revert Errors.PriceDeviation();
-        }
+        // 3 % band in ticks: exact for every quote decimals (floored ×1e18 prices were not)
+        (int24 spotTick, int24 meanTick) = ICOURHook(hook).tickInfo(token);
+        int24 dev = spotTick > meanTick ? spotTick - meanTick : meanTick - spotTick;
+        if (dev > Constants.BUYBACK_MAX_DEVIATION_TICKS) revert Errors.PriceDeviation();
 
         bool burned = t.mode == CreatorMode.BUYBACK_BURN;
         address recipient = burned ? Constants.DEAD : t.feeRecipient;
@@ -316,8 +334,11 @@ contract COURFeeVault is ICOURFeeVault, IUnlockCallback, Ownable2Step, Reentranc
     function pendingHolder(address token, address holder) external view returns (uint256) {
         TokenData storage t = _td[token];
         if (t.mode != CreatorMode.HOLDERS || !_eligible(holder)) return 0;
-        uint256 accumulated =
-            FixedPointMathLib.fullMulDiv(IERC20(token).balanceOf(holder), t.accPerShare, Constants.ACC_PRECISION);
+        uint256 acc = t.accPerShare;
+        if (t.queued != 0 && block.number > t.queuedBlock && t.eligibleSupply > 0) {
+            acc += FixedPointMathLib.fullMulDiv(t.queued, Constants.ACC_PRECISION, t.eligibleSupply);
+        }
+        uint256 accumulated = FixedPointMathLib.fullMulDiv(IERC20(token).balanceOf(holder), acc, Constants.ACC_PRECISION);
         uint256 d = _debt[token][holder];
         return _pending[token][holder] + (accumulated > d ? accumulated - d : 0);
     }

@@ -21,7 +21,7 @@ interface ICOURHook {
     function graduated(address token) external view returns (bool);
     /// @notice Quote reserve backing the price: curve position (curve phase) or in-range pool reserve.
     function poolQuoteReserve(address token) external view returns (uint256);
-    /// @notice quote-per-token price ×1e18 (raw units): spot and 5-minute TWAP.
-    function priceInfo(address token) external view returns (uint256 spotX18, uint256 twapX18);
+    /// @notice spot tick and 5-minute mean tick of the pool (pool orientation; the buyback guard compares ticks).
+    function tickInfo(address token) external view returns (int24 spotTick, int24 meanTick);
     function twapWindowFull(address token) external view returns (bool);
 }

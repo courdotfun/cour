@@ -66,6 +66,42 @@ contract Attacker is IUnlockCallback {
     }
 }
 
+/// @notice borrows COUR tokens from the PoolManager, buys in the same unlock, returns the borrowed tokens
+contract FlashBorrower is IUnlockCallback {
+    IPoolManager internal immutable pm;
+    uint256 public bought;
+    constructor(IPoolManager pm_) { pm = pm_; }
+
+    function run(PoolKey calldata key, address token, address quote, uint256 borrow, uint256 spend) external {
+        pm.unlock(abi.encode(key, token, quote, borrow, spend));
+    }
+
+    function unlockCallback(bytes calldata data) external returns (bytes memory) {
+        (PoolKey memory key, address token, address quote, uint256 borrow, uint256 spend) =
+            abi.decode(data, (PoolKey, address, address, uint256, uint256));
+        Currency ct = Currency.wrap(token);
+        Currency cq = Currency.wrap(quote);
+        pm.take(ct, address(this), borrow); // flash: becomes an "eligible" balance for a moment
+        bool t0 = Currency.unwrap(key.currency0) == token;
+        BalanceDelta d = pm.swap(
+            key, SwapParams(!t0, -int256(spend), !t0 ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1), ""
+        );
+        int128 dq = t0 ? d.amount1() : d.amount0();
+        int128 dt = t0 ? d.amount0() : d.amount1();
+        pm.sync(cq);
+        IERC20(quote).transfer(address(pm), uint256(uint128(-dq)));
+        pm.settle();
+        // the swap output nets against the borrow; repay only the borrowed part, keep what was bought
+        uint256 out = uint256(uint128(dt));
+        pm.sync(ct);
+        IERC20(token).transfer(address(pm), borrow);
+        pm.settle();
+        pm.take(ct, address(this), out);
+        bought = out;
+        return "";
+    }
+}
+
 contract Handler is Test {
     using StateLibrary for IPoolManager;
     using PoolIdLibrary for PoolKey;
@@ -166,7 +202,9 @@ contract Handler is Test {
     }
 
     function warp(uint256 s) external {
-        vm.warp(vm.getBlockTimestamp() + bound(s, 1, 900));
+        uint256 dt = bound(s, 1, 900);
+        vm.warp(vm.getBlockTimestamp() + dt);
+        vm.roll(vm.getBlockNumber() + dt); // HOLDERS accrual folds in a later block
         calls[keccak256("warp")]++;
     }
 
@@ -388,31 +426,92 @@ contract COURInvariantsTest is Test {
         require((token < quote) == wantToken0, "ordering");
     }
 
-    /// regression: a 1-wei eligible supply at the moment a large fee arrives must not brick HOLDERS transfers
+    /// regression: a 1-wei eligible supply when a large fee is folded must not brick HOLDERS transfers
     function test_holders_tinyEligibleSupply_noOverflowDoS() public {
         address h = tokens[1]; // HOLDERS pool, quote A
         PoolKey memory key = hook.poolKeyOf(h);
         bool t0 = Currency.unwrap(key.currency0) == h;
+        SwapParams memory buySmall = SwapParams(!t0, -1e18, !t0 ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1);
+        SwapParams memory buyBig = SwapParams(!t0, -900e18, !t0 ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1);
         address a0 = actors[0];
         address a1 = actors[1];
+        address a2 = actors[2];
         vm.prank(a0);
-        router.swap(key, SwapParams(!t0, -1e18, !t0 ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1), PoolSwapTest.TestSettings(false, false), "");
-        uint256 bal = IERC20(h).balanceOf(a0);
+        router.swap(key, buySmall, PoolSwapTest.TestSettings(false, false), "");
+        uint256 b0 = IERC20(h).balanceOf(a0);
         vm.prank(a0);
-        IERC20(h).transfer(address(0xdEaD), bal - 1); // eligible supply = 1 wei
-        assertEq(vault.tokenData(h).eligibleSupply, 1);
-        // big buy: its fee is split over 1 wei of eligible supply → huge accPerShare
+        IERC20(h).transfer(address(0xdEaD), b0 - 1);
+        // block N: a big buy queues a big fee, and the buyer burns its tokens → eligible supply = 1 wei
         vm.prank(a1);
-        router.swap(key, SwapParams(!t0, -900e18, !t0 ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1), PoolSwapTest.TestSettings(false, false), "");
-        assertGt(vault.tokenData(h).accPerShare, 1e54, "accPerShare exploded (old a*b/1e36 would overflow)");
+        router.swap(key, buyBig, PoolSwapTest.TestSettings(false, false), "");
         uint256 b1 = IERC20(h).balanceOf(a1);
         vm.prank(a1);
-        IERC20(h).transfer(actors[2], b1 / 2); // must not overflow
-        vm.prank(a1);
-        router.swap(key, SwapParams(t0, -int256(b1 / 4), t0 ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1), PoolSwapTest.TestSettings(false, false), "");
+        IERC20(h).transfer(address(0xdEaD), b1);
+        assertEq(vault.tokenData(h).eligibleSupply, 1);
+        // block N+1: the next buy folds the queue over 1 wei → huge accPerShare
+        vm.roll(vm.getBlockNumber() + 1);
+        vm.prank(a2);
+        router.swap(key, buyBig, PoolSwapTest.TestSettings(false, false), "");
+        assertGt(vault.tokenData(h).accPerShare, 1e54, "accPerShare exploded (old a*b/1e36 would overflow)");
+        uint256 b2 = IERC20(h).balanceOf(a2);
+        vm.prank(a2);
+        IERC20(h).transfer(actors[3], b2 / 2); // must not overflow
+        vm.prank(a2);
+        router.swap(key, SwapParams(t0, -int256(b2 / 4), t0 ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1), PoolSwapTest.TestSettings(false, false), "");
         vm.prank(a0);
-        vault.claimHolder(h); // the 1-wei holder collects the fee it was entitled to
+        vault.claimHolder(h); // the 1-wei holder collects what it was entitled to
+        vm.roll(vm.getBlockNumber() + 1);
         _solvent(address(quoteA));
+    }
+
+    /// D-A: tokens borrowed from the PoolManager inside one unlock earn nothing from the fee of that unlock
+    function test_holders_flashBorrowGetsNoDividend() public {
+        address h = tokens[1]; // HOLDERS, quote A
+        PoolKey memory key = hook.poolKeyOf(h);
+        bool t0 = Currency.unwrap(key.currency0) == h;
+        // an honest holder first
+        vm.prank(actors[0]);
+        router.swap(key, SwapParams(!t0, -10e18, !t0 ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1), PoolSwapTest.TestSettings(false, false), "");
+        vm.roll(vm.getBlockNumber() + 1);
+        FlashBorrower fb = new FlashBorrower(IPoolManager(address(pm)));
+        quoteA.mint(address(fb), 1_000e18);
+        uint256 borrow = IERC20(h).balanceOf(address(pm)) / 2; // ~400M unsold curve tokens
+        fb.run(key, h, address(quoteA), borrow, 500e18);
+        assertEq(IERC20(h).balanceOf(address(fb)), fb.bought(), "borrowed tokens returned");
+        vm.roll(vm.getBlockNumber() + 1);
+        uint256 pf = vault.pendingHolder(h, address(fb));
+        uint256 ph = vault.pendingHolder(h, actors[0]);
+        uint256 creatorSide = (500e18 * 300 / 10_000) - (500e18 * 300 / 10_000) * 2000 / 10_000;
+        uint256 hb = IERC20(h).balanceOf(actors[0]);
+        uint256 fbb = fb.bought();
+        // the borrower earns only on the tokens it really kept across the block, never on the borrowed amount
+        assertLe(pf, creatorSide * fbb / (hb + fbb) + 1, "no dividend on borrowed balance");
+        assertGe(ph + 1, creatorSide * hb / (hb + fbb), "honest holder keeps its share");
+    }
+
+    /// D-A: a seller gets no part of the fee of its own sale
+    function test_holders_sellerGetsNoShareOfOwnSellFee() public {
+        address h = tokens[1];
+        PoolKey memory key = hook.poolKeyOf(h);
+        bool t0 = Currency.unwrap(key.currency0) == h;
+        int256 buy = -100e18;
+        vm.prank(actors[0]);
+        router.swap(key, SwapParams(!t0, buy, !t0 ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1), PoolSwapTest.TestSettings(false, false), "");
+        vm.prank(actors[1]);
+        router.swap(key, SwapParams(!t0, buy, !t0 ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1), PoolSwapTest.TestSettings(false, false), "");
+        vm.roll(vm.getBlockNumber() + 1);
+        vm.prank(actors[1]);
+        vault.claimHolder(h); // settle everything before the sale
+        uint256 before1 = vault.pendingHolder(h, actors[1]);
+        uint256 before0 = vault.pendingHolder(h, actors[0]);
+        uint256 q0 = quoteA.balanceOf(address(pm));
+        uint256 bal = IERC20(h).balanceOf(actors[1]);
+        vm.prank(actors[1]);
+        router.swap(key, SwapParams(t0, -int256(bal), t0 ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1), PoolSwapTest.TestSettings(false, false), "");
+        q0;
+        vm.roll(vm.getBlockNumber() + 1);
+        assertEq(vault.pendingHolder(h, actors[1]), before1, "seller earns nothing from its own sell fee");
+        assertGt(vault.pendingHolder(h, actors[0]), before0, "the remaining holder gets the fee");
     }
 
     // ------------------------------------------------------------------ invariants
@@ -491,8 +590,11 @@ contract COURInvariantsTest is Test {
             COURFeeVault.TokenData memory td = vault.tokenData(tokens[t]);
             if (td.quote != q) continue;
             owed += td.creatorOwed + td.buybackOwed;
-            for (uint256 i; i < actors.length; ++i) owed += vault.pendingHolder(tokens[t], actors[i]);
-            owed += vault.pendingHolder(tokens[t], creator);
+            uint256 shares;
+            for (uint256 i; i < actors.length; ++i) shares += vault.pendingHolder(tokens[t], actors[i]);
+            shares += vault.pendingHolder(tokens[t], creator);
+            // pendingHolder already includes a foldable queue; an unfoldable queue is still owed in full
+            owed += shares + (td.eligibleSupply == 0 || vm.getBlockNumber() <= td.queuedBlock ? td.queued : 0);
         }
         assertLe(owed, pm.balanceOf(address(vault), uint256(uint160(q))), "vault claims cover all owed");
     }
