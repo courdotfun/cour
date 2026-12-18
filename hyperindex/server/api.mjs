@@ -289,7 +289,7 @@ app.get("/trades", async (c) => {
   const where = [chainFilter(c, t.c("chainId"), params)];
   if (token) {
     params.push(token);
-    where.push(`${t.c("token")} = ${params.length}`);
+    where.push(`${t.c("token")} = $${params.length}`);
   } else {
     where.push(`${t.c("listed")} = true`); // global feed / per-trader lists are listings
   }
