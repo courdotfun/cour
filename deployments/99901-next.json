@@ -1,0 +1,162 @@
+{
+  "status": "DEPLOYED — not public yet (launchesPaused=true; ownership pending owner accept)",
+  "chainId": 99901,
+  "deployedOn": "2026-12-18",
+  "sourceTag": "audit-freeze-v2",
+  "sourceCommit": "000dd4f (src = dd66bee)",
+  "deployer": "0x4dD2eBF22f5b8Bc7987AeC7fbfA0059ad2AdfB00 (key deleted, balance swept to owner)",
+  "owner": "0xBfD4F1E813A0287918517e2f8F2B57884bD7c488",
+  "treasury": "0xBfD4F1E813A0287918517e2f8F2B57884bD7c488",
+  "contracts": {
+    "COURFeeVault": "0x9F4aD4f0bcFdd17F8015366F3C869A0944C1DcEe",
+    "COURPriceReader": "0x68b8158366DC8eBE25D03C54c3dc0c090E00d04e",
+    "COURHook": "0x4A8BfC5Df054fFD262bD4b0A07D202f7638Be8Ec",
+    "COURFactory": "0x23f305446f8bD8BFF71d556f0D8C48237eF6c3fD"
+  },
+  "verification": "all 4 + E2E token verified on the Kinetiq explorer, licence MIT; runtime bytecode MATCH 5/5 (script/verify/match-bytecode.mjs)",
+  "excludeFromListings": [
+    {
+      "token": "0x46EEE12D9A6054a39Bc8D32eb17Ec1D8d2cA3912",
+      "symbol": "CTEST",
+      "name": "COUR E2E Test",
+      "reason": "mainnet E2E test token (owner rule): exclude from market / explore / leaderboard / API lists"
+    }
+  ],
+  "txs": {
+    "deploy": [
+      {
+        "hash": "0x8d983fe93ebc6f3e09a9cc863e273785a9783333252bbd4bf06fec07b756e0b7",
+        "block": 27276822,
+        "gasUsed": 2988322,
+        "status": "0x1"
+      },
+      {
+        "hash": "0xa597f9cbd9b59f673e47365272962fac5d277018eb6a9be8f6367cca6cce5695",
+        "block": 27276833,
+        "gasUsed": 2666179,
+        "status": "0x1"
+      },
+      {
+        "hash": "0xa91b6a494a1aa46772f3e0d3383c3602359f77d59967563b21ab8d8b80529d1a",
+        "block": 27276845,
+        "gasUsed": 4697372,
+        "status": "0x1"
+      },
+      {
+        "hash": "0x0c9f005112067d5e423e96137ec237f1a91b1ec0f6fea7be569e25fe1d7646e2",
+        "block": 27276857,
+        "gasUsed": 5059111,
+        "status": "0x1"
+      },
+      {
+        "hash": "0x23ac3a3322aa905b60d82ccd7707929b4dbd6bbeb3358286baaa8afe5cd074c0",
+        "block": 27276868,
+        "gasUsed": 68883,
+        "status": "0x1"
+      },
+      {
+        "hash": "0xafb8328bac27ff2ffe97e37dfbed13bac94151e3638c1ecd04920a3279ffa6f3",
+        "block": 27276878,
+        "gasUsed": 110803,
+        "status": "0x1"
+      }
+    ],
+    "e2eLaunch": [
+      {
+        "hash": "0xf1a8fb5ba724843ece9984d2de0e6db04b93be87a4b9423b952d126337b1a72f",
+        "block": 27277325,
+        "gasUsed": 57647,
+        "status": "0x1"
+      },
+      {
+        "hash": "0x674c920a2eb85ab0681e8895bbc50ad08908b2b8931b2e97706b98849ad7c2f2",
+        "block": 27277335,
+        "gasUsed": 53737,
+        "status": "0x1"
+      },
+      {
+        "hash": "0x157649d79129cb1001b3d5606c494e3ac3b3100b28ef03cc62f9f21b79dcae10",
+        "block": 27277345,
+        "gasUsed": 1928312,
+        "status": "0x1"
+      }
+    ],
+    "e2eTrade": [
+      {
+        "hash": "0x6157a9c309751f815a33c7460470fcd6a823adfabee7921b52cbfafeaf9e7c49",
+        "block": 27277593,
+        "gasUsed": 53678,
+        "status": "0x1"
+      },
+      {
+        "hash": "0x9a8221be81d9946822a778853b6f22a77744c9dbf4cb03d09222e4bc1d879d77",
+        "block": 27277604,
+        "gasUsed": 47819,
+        "status": "0x1"
+      },
+      {
+        "hash": "0xde7a92e4bd893b65196171eb7647eb1ddd867b979dc3ce76319d3febcd158c1d",
+        "block": 27277614,
+        "gasUsed": 46262,
+        "status": "0x1"
+      },
+      {
+        "hash": "0x263efd77e8ef92817b1346130357f6cc7b7a798bbbbd7c8d85bad0b71755a2c2",
+        "block": 27277624,
+        "gasUsed": 47819,
+        "status": "0x1"
+      },
+      {
+        "hash": "0x5e06369b69992b7143426a0dca12ce62904edc6025e8ecdffc81bd544830f0df",
+        "block": 27277635,
+        "gasUsed": 259097,
+        "status": "0x1"
+      },
+      {
+        "hash": "0xd09e7aa340ada74b175739df3edb9132b9f5bb4af833dfd35f063fe779fe302d",
+        "block": 27277645,
+        "gasUsed": 183528,
+        "status": "0x1"
+      },
+      {
+        "hash": "0xac6fb299350d966810ef1844f3c26c845c5148b43cd96976242886ecb05c82a3",
+        "block": 27277656,
+        "gasUsed": 72576,
+        "status": "0x1"
+      }
+    ],
+    "handover": [
+      {
+        "hash": "0x4a38587c4ec7154afa9f93c0d2bab7a636a42eb24de867a8cf2b47a46f804f3c",
+        "block": 27277841,
+        "gasUsed": 29808,
+        "status": "0x1"
+      },
+      {
+        "hash": "0x34b18b6076ae78f6403f6ed6409ef9b1dfe7f9b4723259c7a461107b50be820c",
+        "block": 27277852,
+        "gasUsed": 48008,
+        "status": "0x1"
+      },
+      {
+        "hash": "0x66f40f6415421bc6924b909d551d4fb19b1c183dcb4961d99e6dc6ece5dfd073",
+        "block": 27277862,
+        "gasUsed": 47898,
+        "status": "0x1"
+      },
+      {
+        "hash": "0x71c2b15f6bf24eb5b6fc5404cc79d35a1d6bf7591b28836c4c0794f798313fc2",
+        "block": 27277871,
+        "gasUsed": 48067,
+        "status": "0x1"
+      }
+    ],
+    "unwrap": "0xc43276c590737da861e6d45673a62a09cfaee151e3162eae8de6306b25dad7c3",
+    "sweepToOwner": "0x5a4165d62106681e433fdc2e99b35a02f94e98f936d721a7e2a9084c0114069c"
+  },
+  "ownerActionsPending": [
+    "acceptOwnership() on COURFeeVault, COURPriceReader, COURFactory (script/owner/admin.html)",
+    "setLaunchesPaused(false) on COURFactory when the new frontend is ready (admin.html)"
+  ],
+  "note": "deployments/99901.json still describes the live OLD set used by the current frontend; swap at go-live."
+}

@@ -23,8 +23,8 @@ interface IW {
 
 /// @notice Small-amount E2E on the freshly deployed set, run by the deployer BEFORE the ownership handover.
 ///         Two phases because the first launch second is blocked (anti-snipe) and seconds 1–5 are taxed:
-///           1. `launch()`              — wrap 0.2 HYPE, launch one CREATOR test token (no initial buy)
-///           2. `trade(token)` (> 5 s later) — buy 0.05 WHYPE, sell half, creator claim
+///           1. `launch()`              — wrap 0.01 HYPE, launch one CREATOR test token (no initial buy)
+///           2. `trade(token)` (> 5 s later) — buy 0.005 WHYPE, sell half, creator claim
 ///         Env: DEPLOYER_PK, COUR_FACTORY, COUR_VAULT, COUR_HOOK.
 contract E2E is Script {
     IUR constant UR = IUR(0xA13f7611115752DEB2B13813BDDE16A5073e4b45);
@@ -36,7 +36,7 @@ contract E2E is Script {
         uint256 pk = vm.envUint("DEPLOYER_PK");
         COURFactory factory = COURFactory(vm.envAddress("COUR_FACTORY"));
         vm.startBroadcast(pk);
-        IW(WHYPE).deposit{ value: 0.2 ether }();
+        IW(WHYPE).deposit{ value: 0.01 ether }();
         IERC20(WHYPE).approve(address(factory), type(uint256).max);
         (token,) = factory.createToken(
             COURFactory.CreateParams({
@@ -70,7 +70,7 @@ contract E2E is Script {
         IAllowanceTransfer(PERMIT2).approve(WHYPE, address(UR), type(uint160).max, type(uint48).max);
         IERC20(token).approve(PERMIT2, type(uint256).max);
         IAllowanceTransfer(PERMIT2).approve(token, address(UR), type(uint160).max, type(uint48).max);
-        _swap(key, !t0, 0.05 ether); // buy
+        _swap(key, !t0, 0.005 ether); // buy
         uint256 bal = IERC20(token).balanceOf(me);
         _swap(key, t0, uint128(bal / 2)); // sell half
         uint256 claimed = vault.claim(token); // creator fee (feeRecipient = deployer)
