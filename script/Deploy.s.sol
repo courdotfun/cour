@@ -11,7 +11,6 @@ import { HookMiner } from "v4-periphery/test/shared/HookMiner.sol";
 
 import { COURFactory } from "../src/COURFactory.sol";
 import { COURFeeVault } from "../src/COURFeeVault.sol";
-import { COURHook } from "../src/COURHook.sol";
 import { COURPriceReader } from "../src/COURPriceReader.sol";
 import { ICOURFeeVault } from "../src/interfaces/ICOURFeeVault.sol";
 import { ICOURHook } from "../src/interfaces/ICOURHook.sol";
@@ -19,6 +18,10 @@ import { ICOURPriceReader } from "../src/interfaces/ICOURPriceReader.sol";
 
 /// @notice Deploys the COUR set on Elysium (99901): FeeVault → PriceReader → Hook (CREATE2, mined for its
 ///         permission bits, references the nonce-predicted Factory) → Factory → wiring → WHYPE price route.
+/// @dev This file must NOT import COURHook.sol: that file is compiled with the `hook` optimizer profile, and an
+///      import would compile this whole script (and the Factory/Vault/Reader it deploys) with that profile too.
+///      The hook's bytecode comes from its own artifact (vm.getCode), so every contract is built with the profile
+///      it is verified with: COURHook = `hook` (runs 2000), everything else = `default`.
 ///         The deployer is the initial owner; ownership moves to the owner with Ownable2Step afterwards
 ///         (owner accepts in MetaMask). NEVER run against mainnet without the owner's explicit GO.
 contract Deploy is Script {
@@ -31,7 +34,7 @@ contract Deploy is Script {
     struct Out {
         COURFeeVault vault;
         COURPriceReader reader;
-        COURHook hook;
+        ICOURHook hook;
         COURFactory factory;
     }
 
@@ -54,17 +57,19 @@ contract Deploy is Script {
                 | Hooks.AFTER_SWAP_RETURNS_DELTA_FLAG
         );
         bytes memory hookArgs = abi.encode(POOL_MANAGER, predictedFactory, predictedVault);
-        (address hookAddr, bytes32 salt) =
-            HookMiner.find(CREATE2_DEPLOYER, flags, type(COURHook).creationCode, hookArgs);
+        bytes memory hookCode = vm.getCode("COURHook.sol:COURHook");
+        (address hookAddr, bytes32 salt) = HookMiner.find(CREATE2_DEPLOYER, flags, hookCode, hookArgs);
 
         vm.startBroadcast(pk);
         o.vault = new COURFeeVault(deployer, treasury, IPoolManager(POOL_MANAGER), POSITION_MANAGER);
         o.reader = new COURPriceReader(deployer, IPoolManager(POOL_MANAGER), USDC, WHYPE);
-        o.hook = new COURHook{ salt: salt }(IPoolManager(POOL_MANAGER), predictedFactory, predictedVault);
+        (bool ok,) = CREATE2_DEPLOYER.call(abi.encodePacked(salt, hookCode, hookArgs));
+        require(ok && hookAddr.code.length > 0, "hook deploy");
+        o.hook = ICOURHook(hookAddr);
         o.factory = new COURFactory(
             deployer,
             IPoolManager(POOL_MANAGER),
-            ICOURHook(address(o.hook)),
+            o.hook,
             ICOURFeeVault(address(o.vault)),
             ICOURPriceReader(address(o.reader))
         );

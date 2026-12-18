@@ -1,8 +1,9 @@
-# Internal audit — stage 2b (in progress)
+# Internal audit — stage 2b
 
 Scan: pashov `solidity-auditor` 4.1, 3 passes × 12 Opus agents, scope `src/` + `script/Deploy.s.sol` at `87bc8ab`.
 Full report: `docs/v2/audit/internal-audit-20261218.md` (16 findings, 20 leads; run files alongside).
-Status: **triaged, fixes NOT yet applied** — several need an owner decision (marked 🔴).
+Status: **all findings below fixed in `295ff02`** (owner decisions D-A..D-D taken 2026-12-18). 44/44 tests; 10k-run
+invariant rerun after the fixes: `docs/evidence/2026-12-18/invariant-10k.log`.
 
 ## Fixed before the scan (found by the invariant suite)
 
@@ -32,12 +33,22 @@ unreachable; add a fork test at extreme ticks), `graduation-sync-clobber` (only 
 `recipient-sandwiches-buyback` (~0.03 % of reserve per buyback), `creator-controlled-quote-honeypot` (custom quotes
 are a documented user risk), `cour-token-quote-blocked` (deliberate), others in the report.
 
-## Owner decisions
+## Owner decisions (taken 2026-12-18, implemented in `295ff02`)
 
-- **D-A HOLDERS accrual:** one-block delay (recommended) — dividends of block N are distributed to balances held at
-  block N+1. Effect for users: a fee is shared one block later; flash/sell self-rebates disappear.
-- **D-B launch tax destination:** platform treasury (recommended, simplest) or burn (sent as quote to `0x…dEaD`).
-- **D-C price-limit policy:** reject non-extreme price limits on buys (recommended) vs. refund logic (complex).
-- **D-D contract holders:** (a) accept and document (dilution only), (b) `claimHolderFor(token, holder, to)` callable
-  by the holder's owner — not possible for pairs, or (c) owner-managed per-token exclusion list (admin power over an
-  existing token's distribution — conflicts with "admin cannot touch existing tokens"). Recommended: (a) + docs.
+- **D-A ✅ HOLDERS accrual one block delayed:** the creator side of block N is queued and folded into `accPerShare`
+  in a later block, before any balance moves. Tests: flash borrow from the PoolManager earns nothing; a seller earns
+  nothing from their own sell fee; overflow regression.
+- **D-B ✅ anti-snipe tax 100 % to the platform treasury** (`creditPlatform`); only the creator fee is split 20/80.
+  Public docs must say this plainly — copy staged in `docs/v2/PUBLIC_COPY.md`.
+- **D-C ✅ buys must use the extreme price limit** (`PriceLimitNotSupported` otherwise). Integration kit copy staged in
+  `docs/v2/PUBLIC_COPY.md`.
+- **D-D ✅ accept and document:** contracts that cannot call `claimHolder` dilute HOLDERS dividends (their share stays
+  in the vault). HOLDERS docs copy staged in `docs/v2/PUBLIC_COPY.md`.
+
+## Old (live) set — read-only check, 2026-12-18
+
+- `TokenLaunched` logs of the old Factory `0x6F0B…ee10` (explorer API, all blocks) = **12 tokens, all mode 0 CREATOR,
+  no HOLDERS token**; each cross-checked with `FeeVault(0x4f07…BB7D).modeOf(token) = 0`. The old FeeVault HOLDERS
+  issues therefore affect no existing token, only future HOLDERS launches on the old set.
+- `launchesPaused() = false` at block 27,204,166 → the owner closes it with the "Close old launches" button in
+  `script/owner/admin.html` (`setLaunchesPaused(true)`, nothing else on the old contracts).
