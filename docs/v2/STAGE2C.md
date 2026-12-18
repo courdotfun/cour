@@ -33,12 +33,23 @@ approving this stage. Nothing here opens them.
   the creator's start market cap ("USD unavailable"). Routed today: WHYPE, KNTQ, wNVDAx, EQSPCX.
 - Anti-snipe only contract numbers; BUYBACK_BURN docs "burned (sent to 0x…dEaD, verifiable on the explorer)", UI "burned".
 
-## Go-live checklist additions (I)
+## Go-live checklist (I) — order matters
 
-- After the owner launches the official $COUR: set NEXT_PUBLIC_OFFICIAL_COUR_TOKEN (build-time) and redeploy → Official
-  badge + /tokenlist.json (which then always contains it, even inside the indexer lag window).
-- Route watch runs on the Railway monitor (ROUTE_WATCH=1); alert delivery needs TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID
-  (not set today → console-only).
+1. Owner reviews the preview (stage-2c) and OKs it.
+2. Swap the deployment files (deployments/99901.json ← the deployed set), merge, promote the frontend.
+3. Owner opens public launches in admin.html (type OPEN).
+4. **Owner launches the official $COUR** on the COUR Factory.
+5. **Set NEXT_PUBLIC_OFFICIAL_COUR_TOKEN** = that token (build-time variable) on the production project.
+6. **Redeploy** the frontend (the variable is baked in at build).
+7. **Check**: Official badge on $COUR only; `/tokenlist.json` answers 200 and contains $COUR with the `official` tag
+   (validates against the token-lists schema); `/api/public/token/<$COUR>` official: true.
+8. **Check F's first real run**: within ~2 min the monitor log shows "token verified (MIT)" for $COUR and the explorer
+   shows it verified with licence MIT (`getsourcecode` → LicenseType MIT).
+
+Other go-live items:
+- Route watch + token verify run on the Railway monitor (ROUTE_WATCH=1, TOKEN_VERIFY=1); alert delivery needs
+  TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID (set by the owner). Robinhood Safe-owner balance alert is off (owner).
+- Price routes and the upgradeable-hook finding: docs/v2/ROUTES.md.
 
 ## Workstreams (in order — each ends with tests + a preview check)
 

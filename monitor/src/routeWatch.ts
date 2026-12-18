@@ -142,7 +142,13 @@ export function startRouteWatch(): () => void {
         if (impl !== h.impl.toLowerCase()) changes.push(`implementation ${h.impl} → ${impl}`);
         if (!implCode || keccak256(implCode) !== h.implCodeHash) changes.push('implementation code');
         if (changes.length) {
-          await sendAlert({ severity: 'critical', title: `${h.label} CHANGED`, body: `${changes.join('; ')}. The pool's behaviour may have changed — review before relying on its price.`, dedupeKey: `hook-change-${h.address}-${changes.join(',')}`, data: { hook: h.address } });
+          await sendAlert({
+            severity: 'critical',
+            title: `${h.label} CHANGED`,
+            body: `${changes.join('; ')}. The pool's behaviour may have changed — review before relying on its price (freeze in admin.html if needed).`,
+            dedupeKey: `hook-change-${h.address}-${impl}-${changes.join(',')}`,
+            data: { hook: h.address, oldImplementation: h.impl, newImplementation: impl },
+          });
         }
         hooks.push({ label: h.label, address: h.address, impl, unchanged: changes.length === 0 });
       } catch (e) {
