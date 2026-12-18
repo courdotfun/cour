@@ -51,6 +51,17 @@ approving this stage. Nothing here opens them.
   CreateParams + launch form (open quotes D10, HYPE via WHYPE auto-wrap D5, unpriced quote → start MC + "USD
   unavailable" D6, "Launches are not open yet" while paused), claims/buyback on the new vault guards, SDK ported.
   Tests: app unit 21 + fork (app calldata through the real router: buy == quote, fee == hook), SDK fork 22/22.
+- **D** ✅ `db8821d` — the live UI is v8doc + bridge.js + cour-chain.js (bundle of lib/features): data layer on
+  the new indexer schema, previous-Factory tokens → 404, CTEST filtered (indexer + server + bridge), Official badge
+  from one source (NEXT_PUBLIC_OFFICIAL_COUR_TOKEN, empty), realtime = hook Trade events (trader = tx.from), launch
+  flow on the new CreateParams, creator-fee panel on tokenData. Verified on a local production build against the
+  new indexer + mainnet.
+- **Finding (D):** the shared viem clients batch concurrent reads into one JSON-RPC batch; the public Elysium RPC
+  refuses large batches (10/17 reads failed in a test) → values silently read as null. Fixed for launch quotes;
+  other page-build reads (stocks, nativeUsd) share the same risk (pre-existing) — revisit with a keyed RPC.
+- **Open owner question (D):** the main UI offers 17 pair assets for a launch, but only WHYPE has a USD price route
+  on the deployed PriceReader → other quotes need a creator start market cap (not collected by the v9 form) or a
+  price route set by the owner (PriceReader.setRoute).
 - **Finding (C):** without an initial buy the Factory pulls a 0.01-unit quote probe (returned in the same tx,
   COURFactory._probe) — the launch needs that balance + allowance. Fixed in the app; documented in the SDK README;
   must be in the public docs / kit (H).
