@@ -2,7 +2,7 @@ import { ilike, or, eq, and } from "drizzle-orm";
 import { getDb, dbConfigured, schema } from "@/db/client";
 import { indexerJson } from "@/lib/server/indexer";
 import { normAddr } from "@/lib/util/address";
-import { activeChains, getChain } from "@/lib/chains/registry";
+import { activeChains, getChain, isExcludedToken } from "@/lib/chains/registry";
 import { chainIdFromRequest } from "@/lib/server/chainParam";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +25,7 @@ export async function GET(req: Request) {
     `/tokens?filter=trending&limit=500${chainId === undefined ? "" : `&chainId=${chainId}`}`,
   );
   const tokens = (data?.tokens ?? [])
+    .filter((t) => !isExcludedToken(t.address)) // listings never show excluded tokens (indexer filters too)
     .filter(
       (t) =>
         t.address.toLowerCase().includes(q) ||

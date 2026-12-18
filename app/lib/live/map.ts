@@ -4,7 +4,7 @@
 // array — no fabricated numbers, honest empty states.
 import type { TokenRow, CandleRow } from "../data/types";
 import { shortAddr } from "../ui/format";
-import { DEFAULT_CHAIN_ID, findPairAsset } from "@/lib/chains/registry";
+import { DEFAULT_CHAIN_ID, findPairAsset, isOfficialCour } from "@/lib/chains/registry";
 
 const SUPPLY = 1e9;
 
@@ -31,7 +31,8 @@ export interface UiToken {
   // NB: named `pairedStock` (not `stock`) on purpose — the design treats a truthy
   // `_tkTok.stock` as "this is a stock-page token" and switches to stock-page UI.
   address: `0x${string}`;
-  curve: `0x${string}`;
+  /** the token's one v4 pool (COUR hook) — curve before graduation, locked LP after */
+  poolId: `0x${string}`;
   pairedStock: `0x${string}`;
   stockDecimals: number;
   mode: number;
@@ -39,7 +40,9 @@ export interface UiToken {
   progressBps: number;
   lastPriceUsd: number | null;
   priceStock: number;
-  /** network the token lives on (indexer row chainId; default Robinhood) */
+  /** the only $COUR shown as official (registry OFFICIAL_COUR_TOKEN) */
+  official: boolean;
+  /** network the token lives on (indexer row chainId) */
   chainId: number;
 }
 
@@ -131,7 +134,7 @@ export function mapToken(
     _p0: mcNum,
     mine,
     address: t.address,
-    curve: t.curve,
+    poolId: t.poolId,
     pairedStock: t.stock,
     stockDecimals: t.stockDecimals,
     mode: t.mode,
@@ -139,6 +142,7 @@ export function mapToken(
     progressBps: t.progressBps,
     lastPriceUsd: priceUsd,
     priceStock: t.lastPriceStock,
+    official: isOfficialCour(t.address),
     chainId: (t as any).chainId ?? DEFAULT_CHAIN_ID,
   };
 }

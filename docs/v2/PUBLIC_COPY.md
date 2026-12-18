@@ -7,6 +7,10 @@ Source of truth for every number: `src/libraries/Constants.sol`, `src/COURHook.s
 
 ## Fees — anti-snipe tax (owner decision D-B)
 
+> **Owner rule 2026-12-19:** every public anti-snipe number comes from the contract — buys blocked in the first second,
+> then 25.95 % / 4.61 % / 0.40 %, 0 from t=4. Never "99 % → 0 over 5 s". Short form: "buys blocked in the first
+> second, tax fades to 0 by 4s".
+
 > **Anti-snipe tax.** For the first 5 seconds after a launch, buys pay an extra tax on top of the creator fee:
 > 99 % × ((5 − t) / 5)^6 of the buy, where t is whole seconds since launch, rounded down to whole basis points
 > (t=0: buys revert · t=1: 25.95 % · t=2: 4.61 % · t=3: 0.40 % · from t=4: 0). **100 % of the anti-snipe tax goes to the COUR
@@ -61,8 +65,8 @@ call), `src/libraries/Constants.sol`, `src/COURHook.sol` (`_updateObs`, `_meanTi
 - **Where the bought tokens go:**
   - mode **BUYBACK**: to the token's **fee recipient** (the creator unless changed with `setFeeRecipient`).
   - mode **BUYBACK_BURN**: to the burn address `0x000000000000000000000000000000000000dEaD` (tokens out of
-    circulation). Copy: "burned (sent to the burn address)". ⚠ owner to confirm whether the address itself may be
-    shown for this mode — the "no dEaD" rule is about LP copy, where LP is NOT burned but locked in the hook.
+    circulation). **Owner decision 2026-12-19:** docs: "burned (sent to 0x…dEaD, verifiable on the explorer)";
+    UI: "burned". Never mix with LP copy — LP is "locked forever in the COUR hook" (never burned, never 0x…dEaD).
 - **TWAP guard window:** time-based, **300 seconds** (`HOOK_TWAP_WINDOW`, block timestamps — not a block count). A
   buyback needs at least 300 s of price history since the reference anchor (`TwapWindowNotReady` otherwise); the
   mean is taken over **at least the last 300 s** (longer after quiet periods — anchors move only on swaps).

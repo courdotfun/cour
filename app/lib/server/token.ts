@@ -2,8 +2,9 @@ import "server-only";
 import { indexerJson } from "./indexer";
 import { mapToken, mapCandles, type UiToken } from "@/lib/live/map";
 import type { TokenRow, TradeRow, HolderRow, CandleRow } from "@/lib/data/types";
-import { curveAbi, erc20Abi, factoryAbi, hookAbi, priceReaderAbi, tokenAbi } from "@/lib/chain/abi";
+import { erc20Abi, factoryAbi, feeVaultAbi, hookAbi, tokenAbi } from "@/lib/chain/abi";
 import { DEFAULT_CHAIN_ID, requireActiveChain, type Hex } from "@/lib/chains/registry";
+import { quoteUsd } from "@/lib/data/onchain";
 import { serverClientFor } from "./chain";
 
 const stateViewAbi = [
@@ -20,107 +21,87 @@ const stateViewAbi = [
     ],
   },
 ] as const;
-const ZERO = "0x0000000000000000000000000000000000000000";
+const PHASE_POOL = 2; // COURHook.Phase: NONE 0, CURVE 1, POOL 2
 
 /**
- * Liquidity in USD, read on-chain: pair-asset reserve held by the curve (pre-graduation), or
- * 2× the pool's pair-asset reserve (full-range v4 position ≈ equal value both sides) after
- * graduation, valued with PriceReader.stockUsd. null when the chain can't price it.
+ * Liquidity in USD, read on-chain: the quote held by the COUR position — the curve before graduation, the locked
+ * full-range LP after (COURHook.poolQuoteReserve; ×2 after graduation: a full-range position holds ≈ equal value on
+ * both sides) — valued with PriceReader.tryUsd. Third-party liquidity is not counted. null when unpriced.
  */
 async function liquidityUsdOnchain(row: TokenRow, chainId: number): Promise<number | null> {
   try {
     const c = requireActiveChain(chainId);
     const pc = serverClientFor(chainId);
     const [reserve, px] = await Promise.all([
-      row.graduated
-        ? (pc.readContract({ address: c.contracts.hook, abi: hookAbi, functionName: "poolStockReserve", args: [row.address as Hex, row.stock as Hex] }) as Promise<bigint>)
-        : (pc.readContract({ address: row.stock as Hex, abi: erc20Abi, functionName: "balanceOf", args: [row.curve as Hex] }) as Promise<bigint>),
-      pc.readContract({ address: c.contracts.priceReader, abi: priceReaderAbi, functionName: "stockUsd", args: [row.stock as Hex] }) as Promise<readonly [bigint, number]>,
+      pc.readContract({ address: c.contracts.hook, abi: hookAbi, functionName: "poolQuoteReserve", args: [row.address as Hex] }) as Promise<bigint>,
+      quoteUsd(row.stock as Hex, chainId),
     ]);
+    if (px === null) return null;
     const whole = Number(reserve) / 10 ** row.stockDecimals;
-    return whole * (Number(px[0]) / 1e18) * (row.graduated ? 2 : 1);
+    return whole * px * (row.graduated ? 2 : 1);
   } catch {
     return null;
   }
 }
 
 /**
- * Build the token row straight from the chain when the indexer doesn't have it yet
- * (fresh launch inside the indexer's lag window, or indexer down). Every field is a contract
- * read; aggregates the chain can't answer (volume, trade count, history) are 0 / empty.
+ * Build the token row straight from the chain when the indexer doesn't have it yet (fresh launch inside the
+ * indexer's lag window, or indexer down). Only tokens launched by the COUR Factory exist here (COURHook.poolState
+ * phase != NONE) — any other address is null → "not found". Aggregates the chain can't answer (volume, trade count,
+ * history) are 0 / empty.
  */
 export async function onchainTokenRow(addr: string, chainId: number = DEFAULT_CHAIN_ID): Promise<TokenRow | null> {
   const c = requireActiveChain(chainId);
   const pc = serverClientFor(chainId);
   const token = addr as Hex;
   try {
-    const curve = (await pc.readContract({ address: c.contracts.factory, abi: factoryAbi, functionName: "curveOf", args: [token] })) as Hex;
-    if (!curve || curve === ZERO) return null;
-    const [cfg, name, symbol, metadataURI, graduated, progressBps, vS, vT, poolId] = await Promise.all([
-      pc.readContract({ address: c.contracts.factory, abi: factoryAbi, functionName: "tokenConfig", args: [token] }) as Promise<any>,
+    const s = (await pc.readContract({ address: c.contracts.hook, abi: hookAbi, functionName: "poolState", args: [token] })) as any;
+    if (!s || Number(s.phase) === 0) return null;
+    const [td, name, symbol, metadataURI, progressBps, poolKeyId] = await Promise.all([
+      pc.readContract({ address: c.contracts.feeVault, abi: feeVaultAbi, functionName: "tokenData", args: [token] }) as Promise<any>,
       pc.readContract({ address: token, abi: tokenAbi, functionName: "name" }) as Promise<string>,
       pc.readContract({ address: token, abi: tokenAbi, functionName: "symbol" }) as Promise<string>,
       pc.readContract({ address: token, abi: tokenAbi, functionName: "metadataURI" }).catch(() => null) as Promise<string | null>,
-      pc.readContract({ address: curve, abi: curveAbi, functionName: "graduated" }) as Promise<boolean>,
-      pc.readContract({ address: curve, abi: curveAbi, functionName: "progressBps" }) as Promise<bigint>,
-      pc.readContract({ address: curve, abi: curveAbi, functionName: "vS" }) as Promise<bigint>,
-      pc.readContract({ address: curve, abi: curveAbi, functionName: "vT" }) as Promise<bigint>,
-      pc.readContract({ address: c.contracts.factory, abi: factoryAbi, functionName: "poolIdOf", args: [token] }).catch(() => null) as Promise<Hex | null>,
+      pc.readContract({ address: c.contracts.hook, abi: hookAbi, functionName: "progressBps", args: [token] }) as Promise<bigint>,
+      pc.readContract({ address: c.contracts.factory, abi: factoryAbi, functionName: "poolIdOf", args: [token] }) as Promise<Hex>,
     ]);
-    const sdec = Number(cfg.stockDecimals);
-    // price in whole pair-asset per whole token
-    let priceStock = vT > 0n ? (Number(vS) / Number(vT)) * 10 ** (18 - sdec) : 0;
-    if (graduated && poolId && c.extra.v4StateView) {
-      try {
-        const [sqrtP] = (await pc.readContract({ address: c.extra.v4StateView, abi: stateViewAbi, functionName: "getSlot0", args: [poolId] })) as readonly [bigint, number, number, number];
-        const p = (Number(sqrtP) / 2 ** 96) ** 2; // currency1 per currency0 (raw)
-        const tokenIs0 = BigInt(token) < BigInt(cfg.stock);
-        const stockPerTokenRaw = tokenIs0 ? p : p > 0 ? 1 / p : 0;
-        if (stockPerTokenRaw > 0) priceStock = stockPerTokenRaw * 10 ** (18 - sdec);
-      } catch {
-        /* keep curve-final price */
-      }
-    }
-    let stockUsd: number | null = null;
-    try {
-      const [px] = (await pc.readContract({ address: c.contracts.priceReader, abi: priceReaderAbi, functionName: "stockUsd", args: [cfg.stock] })) as readonly [bigint, number];
-      stockUsd = Number(px) / 1e18;
-    } catch {
-      stockUsd = null;
-    }
+    const quote = (td.quote as string).toLowerCase() as Hex;
+    const sdec = Number(await pc.readContract({ address: quote, abi: erc20Abi, functionName: "decimals" }));
+    const [sqrtP] = (await pc.readContract({ address: c.contracts.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [poolKeyId] })) as readonly [bigint, number, number, number];
+    const p = (Number(sqrtP) / 2 ** 96) ** 2; // currency1 per currency0 (raw)
+    const quotePerTokenRaw = s.tokenIsZero ? p : p > 0 ? 1 / p : 0;
+    const priceStock = quotePerTokenRaw * 10 ** (18 - sdec);
+    const usd = await quoteUsd(quote, chainId);
     const lc = (a: string) => a.toLowerCase() as Hex;
     return {
       address: lc(token),
-      curve: lc(curve),
       name,
       symbol,
       metadataURI: metadataURI ?? null,
-      creator: lc(cfg.creator),
-      stock: lc(cfg.stock),
+      creator: lc(td.creator),
+      stock: quote,
       stockDecimals: sdec,
-      feeBps: Number(cfg.creatorFeeBps),
-      mode: Number(cfg.mode),
-      feeRecipient: null,
-      startPriceX: "0",
-      launchedAt: Number(cfg.launchedAt),
+      feeBps: Number(s.feeBps),
+      mode: Number(td.mode),
+      feeRecipient: lc(td.feeRecipient),
+      listed: true, // the listing filter (excluded tokens) is applied where lists are built
+      launchedAt: Number(s.launchedAt),
       launchBlock: 0,
-      graduated,
+      poolId: lc(poolKeyId),
+      tokenIsZero: Boolean(s.tokenIsZero),
+      usdPriced: usd !== null,
+      graduated: Number(s.phase) === PHASE_POOL,
       graduatedAt: null,
-      poolId: graduated && poolId ? lc(poolId) : null,
-      positionId: null,
-      vS: vS.toString(),
-      vT: vT.toString(),
-      vT0: String(cfg.vT0),
-      vTStop: String(cfg.vTStop),
+      lastSqrtPriceX96: sqrtP.toString(),
       progressBps: Number(progressBps),
       lastPriceStock: priceStock,
-      lastPriceUsd: stockUsd === null ? null : priceStock * stockUsd,
+      lastPriceUsd: usd === null ? null : priceStock * usd,
       volumeStock: 0,
       volumeUsd: 0,
       tradeCount: 0,
       lastTradeAt: null,
       chainId,
-    } as TokenRow;
+    };
   } catch {
     return null;
   }

@@ -8,8 +8,10 @@ import { STOCK_REGISTRY } from "@/lib/data/stockRegistry";
 import { v4LpFee } from "@/lib/server/v4history";
 import type { Hex } from "viem";
 import { nativeUsd } from "@/lib/server/nativePrice";
-import { DEFAULT_CHAIN_ID, VISIBLE_CHAIN_IDS, launchablePairAssets, getChain, pairAssets } from "@/lib/chains/registry";
+import { DEFAULT_CHAIN_ID, EXCLUDED_TOKENS, OFFICIAL_COUR_TOKEN, requireActiveChain, VISIBLE_CHAIN_IDS, launchablePairAssets, getChain, pairAssets } from "@/lib/chains/registry";
 import { v8TokenDetail } from "@/lib/server/v8token";
+import { createPublicClient, http } from "viem";
+import { priceReaderAbi } from "@/lib/chain/abi";
 import { DOCS2, DOCS2_BY_SLUG } from "@/lib/docs/v2";
 import { renderMd, mdForAi } from "@/lib/docs/render";
 import { ROADMAP } from "@/config/roadmap";
@@ -20,6 +22,28 @@ import { OG_DEFAULT, SITE, ogBlock, pairLabel, type OgInput } from "@/lib/seo/og
 // rewritten here by middleware.ts (/, /token/:addr, /stock/:sym, /create, /profile, …).
 // docs/V8_PORT_MAP.md.
 export const dynamic = "force-dynamic";
+
+/** pair assets the Factory prices in USD right now (COURPriceReader.tryUsd) — lowercase addresses. Read with a
+ *  dedicated UNBATCHED client: the shared clients merge concurrent reads of the whole page build into one large
+ *  JSON-RPC batch, which the public RPC can refuse. A read that errors is never cached as "unpriced". */
+let pqCache: { at: number; v: string[] } | null = null;
+let pqClient: ReturnType<typeof createPublicClient> | null = null;
+async function pricedLaunchQuotes(): Promise<string[]> {
+  if (pqCache && Date.now() - pqCache.at < 60_000) return pqCache.v;
+  const c = requireActiveChain(DEFAULT_CHAIN_ID);
+  pqClient ??= createPublicClient({ transport: http(process.env[`RPC_URL_${DEFAULT_CHAIN_ID}`] || c.rpcUrl, { retryCount: 2, timeout: 10_000 }) });
+  const v: string[] = [];
+  try {
+    for (const a of launchablePairAssets(DEFAULT_CHAIN_ID)) {
+      const [ok, px] = (await pqClient.readContract({ address: c.contracts.priceReader, abi: priceReaderAbi, functionName: "tryUsd", args: [a.address] })) as readonly [boolean, bigint, bigint];
+      if (ok && px > 0n) v.push(a.address.toLowerCase());
+    }
+  } catch {
+    return pqCache?.v ?? []; // RPC error: keep the last good answer, retry on the next build
+  }
+  pqCache = { at: Date.now(), v };
+  return v;
+}
 
 let docCache: { at: number; html: string } | null = null;
 async function v8Doc(origin: string): Promise<string> {
@@ -70,6 +94,7 @@ function netData(id: number, extra: Record<string, unknown>) {
     poolManager: c?.contracts?.poolManager ?? null,
     feeVault: c?.contracts?.feeVault ?? null,
     factory: c?.contracts?.factory ?? null,
+    hook: c?.contracts?.hook ?? null, // COUR hook: one Trade event per swap of every COUR token (realtime feed)
     universalRouter: c?.contracts?.universalRouter ?? null,
     explorer: c?.explorer.url ?? "",
     explorerAlt: c?.explorerAlt?.url ?? "",
@@ -100,7 +125,7 @@ async function buildPublic(origin: string): Promise<PublicData> {
       hopFees[a.symbol] = 1 - (1 - f) * (1 - wf);
     } catch { hopFees[a.symbol] = null; }
   }));
-  const [html, market, stocks, ethUsd, hypeUsd] = await Promise.all([v8Doc(origin), loadMarket(), loadStocks(), nativeUsd(DEFAULT_CHAIN_ID), nativeUsd(99901), hopP]);
+  const [html, market, stocks, ethUsd, hypeUsd, pricedQuotes] = await Promise.all([v8Doc(origin), loadMarket(), loadStocks(), nativeUsd(DEFAULT_CHAIN_ID), nativeUsd(99901), pricedLaunchQuotes(), hopP]);
   const hist = await Promise.all(stocks.map(async (s) => {
     const e = STOCK_REGISTRY.find((x) => x.token.toLowerCase() === String(s.token).toLowerCase() && x.chainId === s.chainId);
     if (e?.v4) return [] as number[]; // pair assets: loaded by the browser from /api/v8/stock-hist (CDN-cached)
@@ -111,9 +136,10 @@ async function buildPublic(origin: string): Promise<PublicData> {
     if (s.chg24h == null && h && h.length >= 25 && h[h.length - 25] > 0) s.chg24h = ((h[h.length - 1] - h[h.length - 25]) / h[h.length - 25]) * 100;
   });
   const seen = new Set<string>();
-  // Official $COUR (owner 12 Dec): only the hard-coded CA gets the badge and is pinned first; any
-  // other token calling itself COUR gets a distinct tick ($COUR·abcd) and a "Not the official COUR" flag
-  const OFFICIAL = /^0x[0-9a-fA-F]{40}$/.test(process.env.OFFICIAL_COUR_ADDRESS ?? "") ? process.env.OFFICIAL_COUR_ADDRESS!.toLowerCase() : null;
+  // Official $COUR: ONLY the $COUR the owner launches on the COUR Factory gets the badge and is pinned first
+  // (registry OFFICIAL_COUR_TOKEN = NEXT_PUBLIC_OFFICIAL_COUR_TOKEN, empty until that launch → no badge at all);
+  // any other token calling itself COUR gets a distinct tick ($COUR·abcd) and a "Not the official COUR" flag
+  const OFFICIAL = OFFICIAL_COUR_TOKEN;
   // one entry per token; `ranks` = its position in every Home section it belongs to (a token can be in
   // Trending, New launch, Market cap and Graduation at once). `cat` stays the primary badge category.
   const ranks = new Map<string, Record<string, number>>();
@@ -150,9 +176,15 @@ async function buildPublic(origin: string): Promise<PublicData> {
     },
     topUsers: market.topUsers.map((u) => ({ address: u.address.toLowerCase(), volumeUsd: u.volumeUsd, tradeCount: u.tradeCount, name: u.name ? clean(u.name) : null })),
     totalTokens: market.totalTokens,
+    // launch quotes with a USD price on-chain right now (start market cap set by the contract); other quotes need the
+    // creator's start market cap in quote units, which this UI does not collect (the React create form does)
+    launchQuotes: pricedQuotes,
+    launchesPaused: market.launchesPaused,
     pairs: launchablePairAssets(DEFAULT_CHAIN_ID).map((a) => ({ symbol: a.symbol, address: a.address, decimals: a.decimals, quote: a.price.kind === "v4-recorded" ? a.price.quote : null, poolId: a.price.kind === "v4-recorded" ? a.price.poolId : null, fee: a.price.kind === "v4-recorded" ? a.price.fee : null })),
     hopFees,
     officialCour: OFFICIAL,
+    // tokens kept out of every listing / live feed (lib/chain/excluded-tokens.json)
+    excludedTokens: [...EXCLUDED_TOKENS],
     social: {
       x: /^https:\/\/(x|twitter)\.com\/\w+$/.test(process.env.COUR_X_URL ?? "") ? process.env.COUR_X_URL : null,
       discord: /^https:\/\/discord\.(gg|com)\/[\w/]+$/.test(process.env.COUR_DISCORD_URL ?? "") ? process.env.COUR_DISCORD_URL : null,

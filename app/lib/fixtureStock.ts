@@ -37,7 +37,8 @@ export function fixtureStockDetail(symbol: string): TokenDetail | null {
     _mc: 0,
     _p0: 0,
     address: NVDA_STOCK,
-    curve: CURVE,
+    poolId: "0x0000000000000000000000000000000000000000000000000000000000000000",
+    official: false,
     pairedStock: NVDA_STOCK,
     stockDecimals: 18,
     mode: 0,
@@ -49,10 +50,10 @@ export function fixtureStockDetail(symbol: string): TokenDetail | null {
   return {
     ui,
     raw: {
-      address: NVDA_STOCK, curve: CURVE, name: meta.name, symbol: sym, metadataURI: null,
+      address: NVDA_STOCK, name: meta.name, symbol: sym, metadataURI: null,
       creator: "0x0000000000000000000000000000000000000000", stock: NVDA_STOCK, stockDecimals: 18, feeBps: 0, mode: 0, feeRecipient: null,
-      startPriceX: "0", launchedAt: 1_700_000_000, launchBlock: 1, graduated: false, graduatedAt: null,
-      poolId: null, positionId: null, vS: "0", vT: "0", vT0: "0", vTStop: "0", progressBps: 0,
+      listed: true, launchedAt: 1_700_000_000, launchBlock: 1, graduated: false, graduatedAt: null,
+      poolId: "0x0000000000000000000000000000000000000000000000000000000000000000", tokenIsZero: false, usdPriced: true, progressBps: 0,
       lastPriceStock: 1, lastPriceUsd: 0, volumeStock: 0, volumeUsd: 0, tradeCount: 0,
       lastTradeAt: null, holderCount: 0,
     },

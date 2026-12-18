@@ -2,9 +2,9 @@
 
 export type Hex = `0x${string}`;
 
+/** A token row of the COUR indexer (hyperindex/schema.graphql Token). `stock*` = the token's quote asset. */
 export interface TokenRow {
   address: Hex;
-  curve: Hex;
   name: string | null;
   symbol: string | null;
   metadataURI: string | null;
@@ -14,17 +14,20 @@ export interface TokenRow {
   feeBps: number;
   mode: number; // 0 CREATOR | 1 HOLDERS | 2 BUYBACK | 3 BUYBACK_BURN
   feeRecipient: Hex | null;
-  startPriceX: string;
+  /** false = kept out of every listing (excluded tokens, e.g. the E2E test token) */
+  listed: boolean;
   launchedAt: number;
   launchBlock: number;
+  launchTx?: Hex;
+  poolId: Hex;
+  tokenIsZero: boolean;
+  usdPriced: boolean;
+  graduationRaise?: string;
   graduated: boolean;
   graduatedAt: number | null;
-  poolId: Hex | null;
-  positionId: string | null;
-  vS: string;
-  vT: string;
-  vT0: string;
-  vTStop: string;
+  /** locked full-range LP liquidity (owned by the COUR hook), set at graduation */
+  lpLiquidity?: string | null;
+  lastSqrtPriceX96?: string;
   progressBps: number;
   lastPriceStock: number;
   lastPriceUsd: number | null;
@@ -33,7 +36,7 @@ export interface TokenRow {
   tradeCount: number;
   lastTradeAt: number | null;
   holderCount?: number;
-  /** HyperIndex adds the network id to every row */
+  /** the indexer adds the network id to every row */
   chainId?: number;
 }
 
@@ -42,10 +45,12 @@ export interface TradeRow {
   token: Hex;
   source: "curve" | "pool";
   side: "buy" | "sell";
+  /** tx.from (the swap caller is a router) */
   trader: Hex;
   stockAmount: string;
   tokenAmount: string;
   fee: string;
+  /** anti-snipe tax (100 % to the COUR treasury) */
   tax: string;
   priceStock: number;
   priceUsd: number | null;

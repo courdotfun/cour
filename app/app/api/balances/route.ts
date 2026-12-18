@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { erc20Abi, priceReaderAbi } from "@/lib/chain/abi";
+import { erc20Abi } from "@/lib/chain/abi";
+import { loadStocks } from "@/lib/server/stocks";
 import { DEFAULT_CHAIN_ID, getChain, type Hex } from "@/lib/chains/registry";
 import { serverClientFor } from "@/lib/server/chain";
 import { indexerJson } from "@/lib/server/indexer";
@@ -24,17 +25,16 @@ export async function GET(req: NextRequest) {
   if (!chain?.active || !chain.contracts) return NextResponse.json({ error: "chain_inactive" }, { status: 400 });
 
   const pc = serverClientFor(chainId);
+  // display prices of pair assets = the same v4 pool spot the Stocks pages use (lib/server/stocks.ts, cached 60 s)
+  const stockPx = new Map((await loadStocks().catch(() => [])).map((s) => [s.token.toLowerCase(), s.priceUsd]));
   const [nativeRaw, nUsd, pairs, pf] = await Promise.all([
     pc.getBalance({ address }).catch(() => null),
     nativeUsd(chainId),
     Promise.all(
       chain.pairAssets.map(async (a) => {
-        const [bal, px] = await Promise.all([
-          pc.readContract({ address: a.address, abi: erc20Abi, functionName: "balanceOf", args: [address] }).catch(() => null) as Promise<bigint | null>,
-          pc.readContract({ address: chain.contracts!.priceReader, abi: priceReaderAbi, functionName: "stockUsd", args: [a.address] }).catch(() => null) as Promise<readonly [bigint, number] | null>,
-        ]);
+        const bal = (await pc.readContract({ address: a.address, abi: erc20Abi, functionName: "balanceOf", args: [address] }).catch(() => null)) as bigint | null;
         const whole = bal === null ? null : Number(bal) / 10 ** a.decimals;
-        const usd = px ? Number(px[0]) / 1e18 : null;
+        const usd = stockPx.get(a.address.toLowerCase()) ?? null;
         return { symbol: a.symbol, address: a.address, decimals: a.decimals, raw: bal?.toString() ?? null, balance: whole, priceUsd: usd, valueUsd: whole !== null && usd !== null ? whole * usd : null };
       }),
     ),

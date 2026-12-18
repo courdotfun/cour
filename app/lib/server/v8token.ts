@@ -1,6 +1,6 @@
 import "server-only";
 import { loadToken } from "./token";
-import { findPairAsset } from "@/lib/chains/registry";
+import { findPairAsset, requireActiveChain } from "@/lib/chains/registry";
 
 // Token-page data for the v8 port (bridge.js → v8 openToken/tkTab seams). Everything real:
 // indexer stats/trades/holders, on-chain fallback, creator metadata (IPFS). Strings v8
@@ -26,9 +26,10 @@ export async function v8TokenDetail(address: string) {
       feeBps: d.raw.feeBps,
       pair: clean(pair, 16),
       graduated: d.ui.graduated,
-      // for the bridge's realtime fast path (eth_getLogs via /api/rpc): where the trades are
-      // emitted and how to price them before the indexer has them
-      curve: d.raw.curve.toLowerCase(),
+      // for the bridge's realtime fast path (eth_getLogs via /api/rpc): every swap of every COUR token emits one
+      // Trade(token indexed, …) from the COUR hook; how to price it before the indexer has it
+      hook: requireActiveChain(d.ui.chainId).contracts.hook.toLowerCase(),
+      tokenIsZero: d.raw.tokenIsZero,
       stock: d.raw.stock.toLowerCase(),
       stockDecimals: d.raw.stockDecimals,
       poolId: d.raw.poolId ? d.raw.poolId.toLowerCase() : null,

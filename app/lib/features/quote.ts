@@ -126,7 +126,7 @@ export interface TradeQuote {
   /** creator fee charged, in quote raw units */
   fee: bigint;
   feeBps: number;
-  /** anti-snipe tax (first 5 s after launch, buys only; 100 % to the COUR treasury), quote raw units */
+  /** anti-snipe tax (buys blocked in the launch second, then 25.95 / 4.61 / 0.40 %, 0 from t=4; 100 % to the COUR treasury), quote raw units */
   tax: bigint;
   /** 0..10000; null when it can't be computed (tiny inputs) */
   priceImpactBps: number | null;
@@ -217,7 +217,7 @@ export async function quoteTrade(opts: {
 
   const small = amountIn / 1000n;
   const mainP = routeOut(m, side, pay, amountIn).catch((e) => {
-    // Anti-snipe: in the launch second the tax (99 %) + creator fee reach 100 % and the hook refuses the buy.
+    // Anti-snipe: in the launch second the tax + creator fee reach 100 % and the hook refuses the buy.
     if (side === "buy" && Math.floor(Date.now() / 1000) - m.launchedAt < 10) {
       throw userError("Launch protection is active for the first seconds after launch — try again in a moment.");
     }

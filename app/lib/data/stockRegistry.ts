@@ -52,5 +52,5 @@ export const STOCK_REGISTRY: StockEntry[] = activeChains().flatMap((c) =>
   })),
 );
 
-// Symbols that are allowed as a LAUNCH pairing are read on-chain (launchAllowlist),
+// Which quotes a LAUNCH may use is decided on-chain (Factory quote rules + PriceReader routes),
 // never from this display registry — see lib/data/onchain.ts isLaunchAllowed.
