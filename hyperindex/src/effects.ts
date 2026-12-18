@@ -1,21 +1,18 @@
 // External reads (eth_call) for handlers, via the Envio Effect API.
 //
-// HyperSync is logs/blocks only, so on-chain STATE reads still go over RPC (Alchemy,
-// `ENVIO_RPC_URL_<chainId>`), exactly as the Ponder indexer did. Effects are memoized per
-// batch (handlers run twice under preload optimization) and the immutable ones are
-// persisted (`cache: true`) so a restart/re-run never re-reads them.
-//
-// All effects are per-chain (`disable_default_cross_chain: true` in config.yaml), so
-// `context.chain.id` selects the chain's RPC + addresses.
+// HyperSync serves logs/blocks only, so on-chain STATE reads go over RPC (`ENVIO_RPC_URL_<chainId>`, public RPC as
+// fallback). Effects are memoized per batch (handlers run twice under preload optimization); the immutable ones
+// are persisted (`cache: true`) so a restart never re-reads them. A failed read is never cached.
 import { createEffect, S } from "envio";
-import { createPublicClient, http, fallback, type PublicClient } from "viem";
+import { createPublicClient, http, fallback, parseAbi, type PublicClient } from "viem";
 
-import { COURCurveAbi } from "./abis/COURCurve";
+import { COURHookAbi } from "./abis/COURHook";
 import { COURTokenAbi } from "./abis/COURToken";
 import { COURPriceReaderAbi } from "./abis/COURPriceReader";
 import { chainCfg } from "./chains";
 
 const clients = new Map<number, PublicClient | null>();
+const erc20DecimalsAbi = parseAbi(["function decimals() view returns (uint8)"]);
 
 /** viem client for `chainId`: primary RPC from env, public RPC as fallback. */
 function client(chainId: number): PublicClient | null {
@@ -32,52 +29,48 @@ function client(chainId: number): PublicClient | null {
   return c;
 }
 
-// ------------------------------------------------------------ curve config (immutable)
-export const curveConfig = createEffect(
+const noCache = (context: any) => {
+  context.cache = false;
+};
+
+// ------------------------------------------------------------ pool + curve config (immutable after launch)
+export const poolConfig = createEffect(
   {
-    name: "curveConfigV2", // V2: + stock/creator/fee/mode (new name → no stale cache rows)
-    input: S.string, // curve address
+    name: "poolConfig",
+    input: S.string, // token address
     output: S.nullable(
       S.schema({
-        stock: S.string,
-        creator: S.string,
-        creatorFeeBps: S.number,
-        mode: S.number,
-        stockDecimals: S.number,
-        vS0: S.bigint,
-        vT0: S.bigint,
-        vTStop: S.bigint,
+        tokenIsZero: S.boolean,
+        sqrtStart: S.bigint,
+        sqrtGrad: S.bigint,
+        curveLiquidity: S.bigint,
+        curveTokens: S.bigint,
       }),
     ),
     rateLimit: { calls: 20, per: "second" },
     cache: true,
   },
   async ({ input, context }) => {
-    const c = client((context as any).chain.id);
-    if (!c) {
-      (context as any).cache = false;
-      return null;
-    }
+    const chainId = (context as any).chain.id as number;
+    const c = client(chainId);
+    if (!c) return noCache(context), null;
     try {
-      const cfg: any = await (c as any).readContract({
-        abi: COURCurveAbi,
-        address: input as `0x${string}`,
-        functionName: "config",
+      const s: any = await (c as any).readContract({
+        abi: COURHookAbi,
+        address: chainCfg(chainId).hook,
+        functionName: "poolState",
+        args: [input as `0x${string}`],
       });
       return {
-        stock: String(cfg.stock).toLowerCase(),
-        creator: String(cfg.creator).toLowerCase(),
-        creatorFeeBps: Number(cfg.creatorFeeBps),
-        mode: Number(cfg.mode),
-        stockDecimals: Number(cfg.stockDecimals),
-        vS0: BigInt(cfg.vS0),
-        vT0: BigInt(cfg.vT0),
-        vTStop: BigInt(cfg.vTStop),
+        tokenIsZero: Boolean(s.tokenIsZero),
+        sqrtStart: BigInt(s.sqrtStart),
+        sqrtGrad: BigInt(s.sqrtGrad),
+        curveLiquidity: BigInt(s.liquidity),
+        curveTokens: BigInt(s.curveTokens),
       };
     } catch (e) {
-      context.log.warn(`curveConfig(${input}) failed — defaults used`, { err: String(e) });
-      (context as any).cache = false; // retry on a later run
-      return null;
+      context.log.warn(`poolConfig(${input}) failed`, { err: String(e) });
+      return noCache(context), null;
     }
   },
 );
@@ -93,10 +86,7 @@ export const tokenMeta = createEffect(
   },
   async ({ input, context }) => {
     const c = client((context as any).chain.id);
-    if (!c) {
-      (context as any).cache = false;
-      return { name: null, symbol: null };
-    }
+    if (!c) return noCache(context), { name: null, symbol: null };
     try {
       const [name, symbol] = (await Promise.all([
         (c as any).readContract({ abi: COURTokenAbi, address: input as `0x${string}`, functionName: "name" }),
@@ -105,22 +95,40 @@ export const tokenMeta = createEffect(
       return { name, symbol };
     } catch (e) {
       context.log.warn(`tokenMeta(${input}) failed`, { err: String(e) });
-      (context as any).cache = false;
-      return { name: null, symbol: null };
+      return noCache(context), { name: null, symbol: null };
     }
   },
 );
 
-// ------------------------------------------------------------ stock (pair asset) USD price
-// PriceReader.stockUsd(stock) → 1e18-scaled USD per whole stock, read at LATEST, keyed by
-// (stock, minute bucket of the trade). Same semantics as the Ponder indexer
-// (indexer/src/lib.ts): realtime trades get that minute's price; historical-backfill trades
-// are valued at the price at indexing time (documented approximation — the
-// stock-denominated price `priceStock` is exact). Returns null when the TWAP isn't ready.
-export const stockUsd = createEffect(
+// ------------------------------------------------------------ quote decimals (immutable)
+export const quoteDecimals = createEffect(
   {
-    name: "stockUsd",
-    input: S.schema({ stock: S.string, minute: S.number }),
+    name: "quoteDecimals",
+    input: S.string, // quote asset address
+    output: S.nullable(S.number),
+    rateLimit: { calls: 20, per: "second" },
+    cache: true,
+  },
+  async ({ input, context }) => {
+    const c = client((context as any).chain.id);
+    if (!c) return noCache(context), null;
+    try {
+      return Number(await (c as any).readContract({ abi: erc20DecimalsAbi, address: input as `0x${string}`, functionName: "decimals" }));
+    } catch (e) {
+      context.log.warn(`quoteDecimals(${input}) failed`, { err: String(e) });
+      return noCache(context), null;
+    }
+  },
+);
+
+// ------------------------------------------------------------ quote USD price (PriceReader.tryUsd)
+// USD per whole quote ×1e18, keyed by (quote, minute bucket of the trade). Realtime trades get that minute's price;
+// backfilled trades share key 0 = price at indexing time (documented approximation — the quote-denominated price is
+// exact). null = the quote has no USD route (unpriced quote) or the guard failed: values stay in the quote asset.
+export const quoteUsd = createEffect(
+  {
+    name: "quoteUsd",
+    input: S.schema({ quote: S.string, minute: S.number }),
     output: S.nullable(S.bigint),
     rateLimit: { calls: 10, per: "second" },
     cache: true,
@@ -128,24 +136,19 @@ export const stockUsd = createEffect(
   async ({ input, context }) => {
     const chainId = (context as any).chain.id as number;
     const c = client(chainId);
-    if (!c) {
-      (context as any).cache = false;
-      return null;
-    }
+    if (!c) return noCache(context), null;
     try {
-      const res = (await (c as any).readContract({
+      const [ok, priceX18] = (await (c as any).readContract({
         abi: COURPriceReaderAbi,
         address: chainCfg(chainId).priceReader,
-        functionName: "stockUsd",
-        args: [input.stock as `0x${string}`],
-      })) as readonly [bigint, number];
-      // minute 0 = "historical backfill" key (see usdMinuteKey) — current price, not persisted.
-      if (input.minute === 0) (context as any).cache = false;
-      return res[0];
+        functionName: "tryUsd",
+        args: [input.quote as `0x${string}`],
+      })) as readonly [boolean, bigint, bigint];
+      if (input.minute === 0) noCache(context); // "current price" key — never persisted
+      if (!ok || priceX18 === 0n) return noCache(context), null;
+      return priceX18;
     } catch {
-      // TwapNotReady / StockNotAllowed / transient — don't persist, keep stock-only values.
-      (context as any).cache = false;
-      return null;
+      return noCache(context), null;
     }
   },
 );

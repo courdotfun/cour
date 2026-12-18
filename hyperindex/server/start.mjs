@@ -1,7 +1,7 @@
 // Container entrypoint: REST API + HyperIndex in one service.
 //
 // 1. Binds the REST API on $PORT FIRST → `/health` is 200 within seconds of boot, so the
-//    Railway deploy healthcheck passes and rollouts actually swap containers (the Ponder
+//    Railway deploy healthcheck passes and rollouts actually swap containers (the earlier
 //    service's deploys ended FAILED because /health only answered after a slow boot).
 // 2. Spawns `envio start` as a child and RESPAWNS it if it exits (crash, or the deliberate
 //    exit when a new pool graduates — see src/poolIds.ts) with backoff. The API keeps

@@ -1,33 +1,41 @@
-# COUR HyperIndex schema — ported 1:1 from indexer/ponder.schema.ts.
-# config.yaml sets `disable_default_cross_chain: true`, so EVERY entity below is per-chain:
-# HyperIndex adds a `chain_id` column and makes the primary key (id, chain_id).
-# Ids keep the Ponder formats so the REST layer (server/api.ts) returns identical shapes:
-#   Token.id = token address · Trade/FeeEvent/Claim/... id = `${txHash}-${logIndex}`
-#   Candle.id = `${token}-${interval}-${bucketTs}` · Holder.id = `${token}-${address}`
+# COUR HyperIndex schema — the deployed COUR set on Elysium (Factory, COURHook, FeeVault, COURToken).
+# config.yaml sets `disable_default_cross_chain: true`, so EVERY entity is per-chain (primary key (id, chain_id)).
+# Naming: `stock*` fields hold the token's QUOTE asset (the generic internal name the app already uses).
+# Ids: Token.id = token address · Trade/FeeEvent/Claim/... id = `${txHash}-${logIndex}`
+#      Candle.id = `${token}-${interval}-${bucketTs}` · Holder.id = `${token}-${address}`
+# `listed = false` = excluded from every listing, leaderboard and global stat (src/deployment.json excludedTokens).
 
-type Token @index(fields: ["graduated", ["progressBps", "DESC"]]) {
+type Token @index(fields: ["graduated", ["progressBps", "DESC"]]) @index(fields: ["listed", ["launchedAt", "DESC"]]) {
   id: ID! # token address
-  curve: String!
   name: String
   symbol: String
   metadataURI: String
   creator: String! @index
-  stock: String!
+  stock: String! # quote asset
   stockDecimals: Int!
   feeBps: Int!
-  mode: Int!
+  mode: Int! # 0 CREATOR · 1 HOLDERS · 2 BUYBACK · 3 BUYBACK_BURN
   feeRecipient: String
-  startPriceX: BigInt!
+  listed: Boolean! @index
   launchedAt: Int! @index
   launchBlock: Int!
+  launchTx: String!
+  # pool + curve (COURHook.poolState, immutable after launch)
+  poolId: String!
+  tokenIsZero: Boolean!
+  sqrtStart: BigInt!
+  sqrtGrad: BigInt!
+  curveLiquidity: BigInt!
+  curveTokens: BigInt!
+  startMcQuote: BigInt!
+  graduationRaise: BigInt!
+  usdPriced: Boolean!
+  # state
   graduated: Boolean! @index
   graduatedAt: Int
-  poolId: String
-  positionId: BigInt
-  vS: BigInt!
-  vT: BigInt!
-  vT0: BigInt!
-  vTStop: BigInt!
+  graduationTx: String
+  lpLiquidity: BigInt # locked full-range LP (owned by the COUR hook), set at graduation
+  lastSqrtPriceX96: BigInt!
   progressBps: Int!
   lastPriceStock: Float!
   lastPriceUsd: Float
@@ -44,20 +52,21 @@ type Pool {
   tokenIsCurrency0: Boolean!
 }
 
-type Trade @index(fields: ["token", ["ts", "DESC"]]) {
+type Trade @index(fields: ["token", ["ts", "DESC"]]) @index(fields: ["listed", ["ts", "DESC"]]) {
   id: ID!
   token: String!
-  source: String! # "curve" | "pool"
+  listed: Boolean!
+  source: String! # "curve" | "pool" (phase of the pool when the swap started)
   side: String! # "buy" | "sell"
-  trader: String! @index
-  stockAmount: BigInt!
+  trader: String! @index # tx.from (the swap caller is a router)
+  sender: String! # swap caller (router) as emitted by the hook
+  stockAmount: BigInt! # buy: quote paid incl. fee + tax · sell: quote received after fee
   tokenAmount: BigInt!
   fee: BigInt!
-  tax: BigInt!
-  priceStock: Float!
+  tax: BigInt! # anti-snipe tax (100 % to the COUR treasury)
+  priceStock: Float! # quote per whole token after the swap (pool spot)
   priceUsd: Float
-  vS: BigInt
-  vT: BigInt
+  sqrtPriceX96: BigInt!
   txHash: String!
   logIndex: Int!
   ts: Int! @index
@@ -93,11 +102,10 @@ type Holder @index(fields: ["token", "isExcluded"]) {
 type FeeEvent {
   id: ID!
   token: String! @index
-  payer: String!
-  stockFee: BigInt!
+  payer: String! # tx.from
+  stockFee: BigInt! # creator fee of one trade (the anti-snipe tax is not part of it)
   toCreatorSide: BigInt!
   toPlatform: BigInt!
-  source: String! # "vault" | "hook"
   txHash: String!
   logIndex: Int!
   ts: Int!
@@ -117,7 +125,7 @@ type Claim {
 
 type Buyback {
   id: ID!
-  token: String!
+  token: String! @index
   stockIn: BigInt!
   tokensOut: BigInt!
   burned: Boolean!
@@ -133,10 +141,9 @@ type StockPrice {
 }
 
 type Stock {
-  id: ID! # stock (pair asset) address
-  allowed: Boolean!
-  refPool: String
-  refKind: Int
+  id: ID! # quote asset address
+  denied: Boolean!
+  curated: Boolean!
 }
 
 type UserStats {
@@ -152,18 +159,6 @@ type GlobalStat {
   totalGraduated: Int!
   totalTrades: Int!
   totalVolumeUsd: Float!
-}
-
-type PoolLiquidityEvent {
-  id: ID!
-  poolId: String!
-  token: String!
-  sender: String!
-  tickLower: Int!
-  tickUpper: Int!
-  liquidityDelta: BigInt!
-  txHash: String!
-  ts: Int!
 }
 
 type AdminEvent {

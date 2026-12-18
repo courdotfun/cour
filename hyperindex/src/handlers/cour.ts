@@ -1,29 +1,20 @@
-// COUR event handlers — HyperIndex port of indexer/src/index.ts (Ponder), 1:1 semantics.
+// COUR event handlers — Factory (TokenLaunched + admin), COURHook (Trade, Graduated), FeeVault (fees, claims,
+// buybacks), COURToken (Transfer → holders). Every swap in a COUR pool, curve or pool phase, emits exactly one
+// hook `Trade`, so the PoolManager is not indexed.
 //
-// Multi-chain: every entity is per-chain (config.yaml `disable_default_cross_chain`), so
-// `context.Token.get(addr)` reads THIS chain's row and every row carries chain_id.
-// Addresses arrive lowercase (`address_format: lowercase`).
-//
-// Preload optimization runs each handler twice; all external reads go through effects
-// (src/effects.ts) so they're memoized/batched, and writes only land on the second pass.
+// Per-chain entities (config.yaml `disable_default_cross_chain`); addresses arrive lowercase. Preload optimization
+// runs each handler twice; external reads go through effects (src/effects.ts) and writes land on the second pass.
+// Excluded tokens (src/deployment.json) are indexed with `listed = false` and never touch UserStats / GlobalStat.
 import { indexer } from "envio";
 
-import { chainCfg, isExcludedHolder, ZERO } from "../chains";
-import { curveConfig, tokenMeta, stockUsd } from "../effects";
-import {
-  INTERVALS,
-  priceStockWhole,
-  priceX18FromReserves,
-  progressBps as calcProgressBps,
-  stockUsdFloat,
-  toWhole,
-  usdMinuteKey,
-} from "../lib";
-import { poolIdFilter, poolIds, loaderOk } from "../poolIds";
+import { chainCfg, isExcludedHolder, isExcludedToken, ZERO } from "../chains";
+import { poolConfig, quoteDecimals, quoteUsd, tokenMeta } from "../effects";
+import { INTERVALS, progressBps, quotePerToken, toWhole, usdFloat, usdMinuteKey } from "../lib";
 
 const GLOBAL = "global";
 const lc = (s: string) => s.toLowerCase();
 const evId = (event: any) => `${event.transaction.hash}-${event.logIndex}`;
+const txFrom = (event: any) => lc(event.transaction.from ?? ZERO);
 
 // ------------------------------------------------------------------- shared helpers
 async function bumpGlobal(
@@ -50,21 +41,19 @@ async function bumpUser(context: any, addr: string, d: { volumeUsd?: number; tra
   });
 }
 
-/** stock→USD (1e18) for a trade at `ts`, plus the per-minute StockPrice snapshot row. */
-async function usdForTrade(context: any, stock: string, ts: number): Promise<bigint | null> {
-  if (stock === ZERO) return null;
+/** quote→USD (1e18) at `ts`, plus the per-minute StockPrice snapshot row. null = unpriced quote. */
+async function usdAt(context: any, quote: string, ts: number): Promise<bigint | null> {
   const minute = usdMinuteKey(ts);
-  const p = (await context.effect(stockUsd, { stock, minute })) as bigint | null;
+  const p = (await context.effect(quoteUsd, { quote, minute })) as bigint | null;
   if (p !== null && p !== undefined) {
     const bucketTs = Math.floor(ts / 60) * 60;
-    const id = `${stock}-${bucketTs}`;
-    const existing = await context.StockPrice.get(id);
-    if (!existing) context.StockPrice.set({ id, stock, priceUsdX18: p, ts: bucketTs });
+    const id = `${quote}-${bucketTs}`;
+    if (!(await context.StockPrice.get(id))) context.StockPrice.set({ id, stock: quote, priceUsdX18: p, ts: bucketTs });
   }
   return p ?? null;
 }
 
-/** Fold a trade into every candle interval (same OHLC rules as Ponder's updateCandles). */
+/** Fold a trade into every candle interval. */
 async function updateCandles(
   context: any,
   token: string,
@@ -113,255 +102,179 @@ async function updateCandles(
   }
 }
 
+function recordAdmin(event: any, context: any, type: string, data: Record<string, unknown>) {
+  const json = JSON.parse(JSON.stringify(data, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
+  context.AdminEvent.set({
+    id: evId(event),
+    type,
+    data: json,
+    txHash: event.transaction.hash,
+    ts: Number(event.block.timestamp),
+    block: Number(event.block.number),
+  });
+}
+
 // ------------------------------------------------------- dynamic contract registration
 indexer.contractRegister({ contract: "COURFactory", event: "TokenLaunched" }, async ({ event, context }) => {
-  context.chain.COURCurve.add(event.params.curve);
   context.chain.COURToken.add(event.params.token);
 });
 
 // ---------------------------------------------------------------- TokenLaunched
 indexer.onEvent({ contract: "COURFactory", event: "TokenLaunched" }, async ({ event, context }) => {
   const a = event.params;
-  const tokenAddr = lc(a.token);
-  const curveAddr = lc(a.curve);
-  const stock = lc(a.stock);
+  const chainId = event.chainId as number;
+  const token = lc(a.token);
+  const quote = lc(a.quote);
   const ts = Number(event.block.timestamp);
+  const listed = !isExcludedToken(chainId, token);
 
-  const [cfg, meta, usdX18, pre] = await Promise.all([
-    context.effect(curveConfig, curveAddr),
-    context.effect(tokenMeta, tokenAddr),
-    usdForTrade(context, stock, ts),
-    context.Token.get(tokenAddr),
+  const [cfg, meta, qDec, usdX18] = await Promise.all([
+    context.effect(poolConfig, token),
+    context.effect(tokenMeta, token),
+    context.effect(quoteDecimals, quote),
+    usdAt(context, quote, ts),
   ]);
-  const stockDecimals = cfg?.stockDecimals ?? 18;
-  const vS0 = cfg?.vS0 ?? 0n;
-  const vT0 = cfg?.vT0 ?? 0n;
-  const vTStop = cfg?.vTStop ?? 0n;
-
-  const startPriceX = a.startPriceX;
-  const priceStock = priceStockWhole(startPriceX, stockDecimals);
-  const sUsd = stockUsdFloat(usdX18);
-  const priceUsd = sUsd === null ? null : priceStock * sUsd;
+  const stockDecimals = qDec ?? 18;
+  // the pool's start price is the curve start (COURHook.launch initializes the pool at sqrtStart)
+  const sqrtStart = cfg?.sqrtStart ?? BigInt(a.startSqrtPriceX96);
+  const tokenIsZero = cfg?.tokenIsZero ?? token < quote;
+  const price = quotePerToken(sqrtStart, tokenIsZero, stockDecimals);
 
   context.Token.set({
-    id: tokenAddr,
-    curve: curveAddr,
+    id: token,
     name: meta.name ?? undefined,
     symbol: meta.symbol ?? undefined,
     metadataURI: a.metadataURI,
     creator: lc(a.creator),
-    stock,
+    stock: quote,
     stockDecimals,
     feeBps: Number(a.creatorFeeBps),
     mode: Number(a.creatorMode),
     feeRecipient: lc(a.feeRecipient),
-    startPriceX,
+    listed,
     launchedAt: ts,
     launchBlock: Number(event.block.number),
+    launchTx: event.transaction.hash,
+    poolId: lc(a.poolId),
+    tokenIsZero,
+    sqrtStart,
+    sqrtGrad: cfg?.sqrtGrad ?? 0n,
+    curveLiquidity: cfg?.curveLiquidity ?? 0n,
+    curveTokens: cfg?.curveTokens ?? 0n,
+    startMcQuote: a.startMcQuote,
+    graduationRaise: a.graduationRaise,
+    usdPriced: a.usdPriced,
     graduated: false,
     graduatedAt: undefined,
-    poolId: undefined,
-    positionId: undefined,
-    vS: vS0,
-    vT: vT0,
-    vT0,
-    vTStop,
+    graduationTx: undefined,
+    lpLiquidity: undefined,
+    lastSqrtPriceX96: sqrtStart,
     progressBps: 0,
-    lastPriceStock: priceStock,
-    lastPriceUsd: priceUsd ?? undefined,
+    lastPriceStock: price,
+    lastPriceUsd: usdX18 === null ? undefined : price * (usdFloat(usdX18) as number),
     volumeStock: 0,
     volumeUsd: 0,
     tradeCount: 0,
     lastTradeAt: undefined,
-    // The creator's initial buy is emitted BEFORE TokenLaunched in the launch tx (log order:
-    // CurveTrade < TokenLaunched), so a provisional row may already hold its effect on the
-    // curve state — keep it instead of resetting to the launch config. (Ponder lost it.)
-    ...(pre
-      ? {
-          vS: pre.vS,
-          vT: pre.vT,
-          progressBps: pre.progressBps,
-          lastPriceStock: pre.lastPriceStock,
-          lastPriceUsd: pre.lastPriceUsd ?? priceUsd ?? undefined,
-          volumeStock: pre.volumeStock,
-          volumeUsd: pre.volumeUsd,
-          tradeCount: pre.tradeCount,
-          lastTradeAt: pre.lastTradeAt,
-        }
-      : {}),
   });
+  context.Pool.set({ id: lc(a.poolId), token, stock: quote, tokenIsCurrency0: tokenIsZero });
 
-  // The initial mint goes to the curve; make sure its holder row is excluded.
-  const hid = `${tokenAddr}-${curveAddr}`;
-  const h = await context.Holder.get(hid);
-  context.Holder.set({
-    id: hid,
-    token: tokenAddr,
-    address: curveAddr,
-    balance: h?.balance ?? 0n,
-    isExcluded: true,
-  });
-
-  await bumpUser(context, lc(a.creator), { launchCount: 1 });
-  await bumpGlobal(context, { totalTokens: 1 });
+  if (listed) {
+    await bumpGlobal(context, { totalTokens: 1 });
+    await bumpUser(context, txFrom(event), { launchCount: 1 });
+  }
 });
 
-// ------------------------------------------------------------------- CurveTrade
-indexer.onEvent({ contract: "COURCurve", event: "CurveTrade" }, async ({ event, context }) => {
+// ------------------------------------------------------------------------ Trade
+indexer.onEvent({ contract: "COURHook", event: "Trade" }, async ({ event, context }) => {
   const a = event.params;
-  const tokenAddr = lc(a.token);
+  const token = lc(a.token);
   const ts = Number(event.block.timestamp);
-
-  const curveAddr = lc(event.srcAddress);
-  const existingRow = await context.Token.get(tokenAddr);
-  // Initial buy happens BEFORE TokenLaunched in the launch tx → no token row yet. Read the
-  // curve's immutable config so decimals/stock (→ price & USD) are right, and create a
-  // provisional row that TokenLaunched (same tx) completes.
-  const cfg = existingRow ? null : await context.effect(curveConfig, curveAddr);
-  const row: any =
-    existingRow ??
-    (cfg
-      ? {
-          id: tokenAddr,
-          curve: curveAddr,
-          name: undefined,
-          symbol: undefined,
-          metadataURI: undefined,
-          creator: cfg.creator,
-          stock: cfg.stock,
-          stockDecimals: cfg.stockDecimals,
-          feeBps: cfg.creatorFeeBps,
-          mode: cfg.mode,
-          feeRecipient: undefined,
-          startPriceX: 0n,
-          launchedAt: Number(event.block.timestamp),
-          launchBlock: Number(event.block.number),
-          graduated: false,
-          graduatedAt: undefined,
-          poolId: undefined,
-          positionId: undefined,
-          vS: cfg.vS0,
-          vT: cfg.vT0,
-          vT0: cfg.vT0,
-          vTStop: cfg.vTStop,
-          progressBps: 0,
-          lastPriceStock: 0,
-          lastPriceUsd: undefined,
-          volumeStock: 0,
-          volumeUsd: 0,
-          tradeCount: 0,
-          lastTradeAt: undefined,
-        }
-      : null);
-  const stockDecimals = row ? row.stockDecimals : 18;
-  const stock = row ? row.stock : ZERO;
-
-  const vS = a.vS;
-  const vT = a.vT;
-  const priceStock = priceStockWhole(priceX18FromReserves(vS, vT), stockDecimals);
-  const sUsd = stockUsdFloat(await usdForTrade(context, stock, ts));
-  const priceUsd = sUsd === null ? null : priceStock * sUsd;
-  const volStock = toWhole(a.stockAmount, stockDecimals);
-  const volUsd = sUsd === null ? 0 : volStock * sUsd;
-  const trader = lc(a.trader);
+  const row = await context.Token.get(token);
+  if (!row) {
+    context.log.warn(`Trade for unknown token ${token} — skipped`);
+    return;
+  }
+  const sqrtP = BigInt(a.sqrtPriceX96);
+  const price = quotePerToken(sqrtP, row.tokenIsZero, row.stockDecimals);
+  const usdX18 = await usdAt(context, row.stock, ts);
+  const usd = usdFloat(usdX18);
+  const volStock = toWhole(a.quoteAmount, row.stockDecimals);
+  const volUsd = usd === null ? 0 : volStock * usd;
+  const priceUsd = usd === null ? null : price * usd;
+  const trader = txFrom(event);
 
   context.Trade.set({
     id: evId(event),
-    token: tokenAddr,
-    source: "curve",
+    token,
+    listed: row.listed,
+    // Graduated is emitted inside the graduating swap's beforeSwap, i.e. before this Trade: that swap is "curve"
+    source: row.graduated && row.graduationTx !== event.transaction.hash ? "pool" : "curve",
     side: a.isBuy ? "buy" : "sell",
     trader,
-    stockAmount: a.stockAmount,
+    sender: lc(a.sender),
+    stockAmount: a.quoteAmount,
     tokenAmount: a.tokenAmount,
     fee: a.fee,
     tax: a.tax,
-    priceStock,
+    priceStock: price,
     priceUsd: priceUsd ?? undefined,
-    vS,
-    vT,
+    sqrtPriceX96: sqrtP,
     txHash: event.transaction.hash,
     logIndex: event.logIndex,
     ts,
     block: Number(event.block.number),
   });
 
-  if (row) {
-    context.Token.set({
-      ...row,
-      vS,
-      vT,
-      progressBps: calcProgressBps(row.vT0, row.vTStop, vT),
-      lastPriceStock: priceStock,
-      lastPriceUsd: priceUsd ?? row.lastPriceUsd,
-      volumeStock: row.volumeStock + volStock,
-      volumeUsd: row.volumeUsd + volUsd,
-      tradeCount: row.tradeCount + 1,
-      lastTradeAt: ts,
-    });
-  }
+  context.Token.set({
+    ...row,
+    lastSqrtPriceX96: sqrtP,
+    progressBps: progressBps(sqrtP, row),
+    lastPriceStock: price,
+    lastPriceUsd: priceUsd ?? row.lastPriceUsd,
+    volumeStock: row.volumeStock + volStock,
+    volumeUsd: row.volumeUsd + volUsd,
+    tradeCount: row.tradeCount + 1,
+    lastTradeAt: ts,
+  });
+  await updateCandles(context, token, ts, price, priceUsd, volStock, volUsd);
 
-  await updateCandles(context, tokenAddr, ts, priceStock, priceUsd, volStock, volUsd);
-  await bumpUser(context, trader, { volumeUsd: volUsd, tradeCount: 1 });
-  await bumpGlobal(context, { totalTrades: 1, totalVolumeUsd: volUsd });
-});
-
-// --------------------------------------------------------------------- Graduated
-indexer.onEvent({ contract: "COURFactory", event: "Graduated" }, async ({ event, context }) => {
-  const tokenAddr = lc(event.params.token);
-  const poolId = lc(event.params.poolId);
-  const ts = Number(event.block.timestamp);
-  const chainId = event.chainId as number;
-
-  const row = await context.Token.get(tokenAddr);
-  const stock = row ? row.stock : ZERO;
-  // v4 sorts pool currencies by address; token is currency0 if token < stock.
-  const tokenIsCurrency0 = BigInt(tokenAddr) < BigInt(stock);
-
-  if (row) {
-    context.Token.set({
-      ...row,
-      graduated: true,
-      graduatedAt: ts,
-      poolId,
-      positionId: event.params.positionId,
-    });
-  }
-  const existingPool = await context.Pool.get(poolId);
-  if (!existingPool) context.Pool.set({ id: poolId, token: tokenAddr, stock, tokenIsCurrency0 });
-
-  await bumpGlobal(context, { totalGraduated: 1 });
-
-  // New pool not in the startup PoolManager filter → restart to pick it up (see src/poolIds.ts).
-  if (!context.isPreload && loaderOk(chainId) && !poolIds(chainId).includes(poolId as any)) {
-    context.log.warn(`[cour-hx] new pool ${poolId} on ${chainId} not in startup filter — restarting indexer`);
-    // Give the logger a tick, then exit; server/start.ts respawns `envio start`.
-    await new Promise((r) => setTimeout(r, 250));
-    process.exit(75);
+  if (row.listed) {
+    await bumpGlobal(context, { totalTrades: 1, totalVolumeUsd: volUsd });
+    await bumpUser(context, trader, { tradeCount: 1, volumeUsd: volUsd });
   }
 });
 
-// ----------------------------------------------------------------- FeeTaken (x2)
-async function recordFee(event: any, context: any, source: "vault" | "hook") {
-  const a = event.params;
+// -------------------------------------------------------------------- Graduated
+indexer.onEvent({ contract: "COURHook", event: "Graduated" }, async ({ event, context }) => {
+  const token = lc(event.params.token);
+  const row = await context.Token.get(token);
+  if (!row) return;
+  context.Token.set({
+    ...row,
+    graduated: true,
+    graduatedAt: Number(event.block.timestamp),
+    graduationTx: event.transaction.hash,
+    lpLiquidity: BigInt(event.params.liquidity),
+    progressBps: 10000,
+  });
+  if (row.listed) await bumpGlobal(context, { totalGraduated: 1 });
+});
+
+// ---------------------------------------------------------------------- fees
+indexer.onEvent({ contract: "COURFeeVault", event: "FeeTaken" }, async ({ event, context }) => {
   context.FeeEvent.set({
     id: evId(event),
-    token: lc(a.token),
-    payer: lc(a.payer),
-    stockFee: a.stockFee,
-    toCreatorSide: a.toCreatorSide,
-    toPlatform: a.toPlatform,
-    source,
+    token: lc(event.params.token),
+    payer: txFrom(event),
+    stockFee: event.params.amount,
+    toCreatorSide: event.params.toCreatorSide,
+    toPlatform: event.params.toPlatform,
     txHash: event.transaction.hash,
     logIndex: event.logIndex,
     ts: Number(event.block.timestamp),
   });
-}
-indexer.onEvent({ contract: "COURFeeVault", event: "FeeTaken" }, async ({ event, context }) =>
-  recordFee(event, context, "vault"),
-);
-indexer.onEvent({ contract: "COURHook", event: "FeeTaken" }, async ({ event, context }) =>
-  recordFee(event, context, "hook"),
-);
+});
 
 // ----------------------------------------------------------------------- claims
 function setClaim(
@@ -392,7 +305,7 @@ indexer.onEvent({ contract: "COURFeeVault", event: "HolderClaimed" }, async ({ e
   setClaim(event, context, "holder", lc(event.params.token), undefined, event.params.holder, event.params.amount),
 );
 indexer.onEvent({ contract: "COURFeeVault", event: "PlatformClaimed" }, async ({ event, context }) =>
-  setClaim(event, context, "platform", undefined, lc(event.params.stock), event.params.treasury, event.params.amount),
+  setClaim(event, context, "platform", undefined, lc(event.params.quote), event.params.treasury, event.params.amount),
 );
 
 // --------------------------------------------------------------------- buyback
@@ -400,7 +313,7 @@ indexer.onEvent({ contract: "COURFeeVault", event: "BuybackExecuted" }, async ({
   context.Buyback.set({
     id: evId(event),
     token: lc(event.params.token),
-    stockIn: event.params.stockIn,
+    stockIn: event.params.quoteIn,
     tokensOut: event.params.tokensOut,
     burned: event.params.burned,
     txHash: event.transaction.hash,
@@ -414,35 +327,27 @@ indexer.onEvent({ contract: "COURFeeVault", event: "FeeRecipientChanged" }, asyn
   if (row) context.Token.set({ ...row, feeRecipient: lc(event.params.newRecipient) });
 });
 
-// ------------------------------------------------------------- ERC-20 Transfer
+// ------------------------------------------------------------- ERC-20 Transfer → holders
 indexer.onEvent({ contract: "COURToken", event: "Transfer" }, async ({ event, context }) => {
   const value = event.params.value;
   if (value === 0n) return;
-  const tokenAddr = lc(event.srcAddress);
+  const token = lc(event.srcAddress);
   const from = lc(event.params.from);
   const to = lc(event.params.to);
   const chainId = event.chainId as number;
-
-  const [tok, hFrom, hTo] = await Promise.all([
-    context.Token.get(tokenAddr),
-    context.Holder.get(`${tokenAddr}-${from}`),
-    context.Holder.get(`${tokenAddr}-${to}`),
-  ]);
-  const curve = tok ? tok.curve : null;
+  const [hFrom, hTo] = await Promise.all([context.Holder.get(`${token}-${from}`), context.Holder.get(`${token}-${to}`)]);
 
   const apply = (addr: string, delta: bigint, existing: any) => {
     if (addr === ZERO) return;
-    const id = `${tokenAddr}-${addr}`;
     context.Holder.set({
-      id,
-      token: tokenAddr,
+      id: `${token}-${addr}`,
+      token,
       address: addr,
       balance: existing ? existing.balance + delta : delta < 0n ? 0n : delta,
-      isExcluded: isExcludedHolder(chainId, addr, curve),
+      isExcluded: isExcludedHolder(chainId, addr),
     });
   };
   if (from === to) {
-    // Self-transfer: net zero; just ensure the row exists (Ponder applied -v then +v).
     apply(from, 0n, hFrom);
     return;
   }
@@ -450,160 +355,34 @@ indexer.onEvent({ contract: "COURToken", event: "Transfer" }, async ({ event, co
   apply(to, value, hTo);
 });
 
-// ------------------------------------------------------- PoolManager (COUR pools only)
-indexer.onEvent(
-  {
-    contract: "PoolManager",
-    event: "Swap",
-    where: ({ chain }: any) => ({ params: [{ id: poolIdFilter(chain.id) }] }),
-  },
-  async ({ event, context }) => {
-    const id = lc(event.params.id);
-    const p = await context.Pool.get(id);
-    if (!p) return; // not a COUR pool
-    const ts = Number(event.block.timestamp);
-    const tok = await context.Token.get(p.token);
-    const stockDecimals = tok ? tok.stockDecimals : 18;
-
-    const amount0 = event.params.amount0;
-    const amount1 = event.params.amount1;
-    // Pool-perspective deltas: positive = currency enters the pool.
-    const tokenDelta = p.tokenIsCurrency0 ? amount0 : amount1;
-    const stockDelta = p.tokenIsCurrency0 ? amount1 : amount0;
-    const tokenAmt = tokenDelta < 0n ? -tokenDelta : tokenDelta;
-    const stockAmt = stockDelta < 0n ? -stockDelta : stockDelta;
-    const side = tokenDelta < 0n ? "buy" : "sell"; // token leaving the pool = buy
-
-    const tokenWhole = Number(tokenAmt) / 1e18;
-    const stockWhole = toWhole(stockAmt, stockDecimals);
-    const priceStock = tokenWhole > 0 ? stockWhole / tokenWhole : 0;
-    const sUsd = stockUsdFloat(await usdForTrade(context, p.stock, ts));
-    const priceUsd = sUsd === null ? null : priceStock * sUsd;
-    const volUsd = sUsd === null ? 0 : stockWhole * sUsd;
-
-    context.Trade.set({
-      id: evId(event),
-      token: p.token,
-      source: "pool",
-      side,
-      trader: lc(event.params.sender),
-      stockAmount: stockAmt,
-      tokenAmount: tokenAmt,
-      fee: 0n,
-      tax: 0n,
-      priceStock,
-      priceUsd: priceUsd ?? undefined,
-      vS: undefined,
-      vT: undefined,
-      txHash: event.transaction.hash,
-      logIndex: event.logIndex,
-      ts,
-      block: Number(event.block.number),
-    });
-
-    if (tok) {
-      context.Token.set({
-        ...tok,
-        lastPriceStock: priceStock,
-        lastPriceUsd: priceUsd ?? tok.lastPriceUsd,
-        volumeStock: tok.volumeStock + stockWhole,
-        volumeUsd: tok.volumeUsd + volUsd,
-        tradeCount: tok.tradeCount + 1,
-        lastTradeAt: ts,
-      });
-    }
-    await updateCandles(context, p.token, ts, priceStock, priceUsd, stockWhole, volUsd);
-    await bumpGlobal(context, { totalTrades: 1, totalVolumeUsd: volUsd });
-  },
-);
-
-indexer.onEvent(
-  {
-    contract: "PoolManager",
-    event: "ModifyLiquidity",
-    where: ({ chain }: any) => ({ params: [{ id: poolIdFilter(chain.id) }] }),
-  },
-  async ({ event, context }) => {
-    const id = lc(event.params.id);
-    const p = await context.Pool.get(id);
-    if (!p) return;
-    context.PoolLiquidityEvent.set({
-      id: evId(event),
-      poolId: id,
-      token: p.token,
-      sender: lc(event.params.sender),
-      tickLower: Number(event.params.tickLower),
-      tickUpper: Number(event.params.tickUpper),
-      liquidityDelta: event.params.liquidityDelta,
-      txHash: event.transaction.hash,
-      ts: Number(event.block.timestamp),
-    });
-  },
-);
-
-// Backstop: record a COUR pool at v4 init if Graduated hasn't created it yet.
-indexer.onEvent(
-  {
-    contract: "PoolManager",
-    event: "Initialize",
-    where: ({ chain }: any) => ({ params: [{ id: poolIdFilter(chain.id) }] }),
-  },
-  async ({ event, context }) => {
-    const id = lc(event.params.id);
-    const c0 = lc(event.params.currency0);
-    const c1 = lc(event.params.currency1);
-    const [existing, t0, t1] = await Promise.all([
-      context.Pool.get(id),
-      context.Token.get(c0),
-      context.Token.get(c1),
-    ]);
-    if (existing) return;
-    const tokenAddr = t0 ? c0 : t1 ? c1 : null;
-    if (!tokenAddr) return;
-    context.Pool.set({ id, token: tokenAddr, stock: tokenAddr === c0 ? c1 : c0, tokenIsCurrency0: tokenAddr === c0 });
-  },
-);
-
-// ------------------------------------------------------------------ admin events
-function recordAdmin(event: any, context: any, type: string, data: Record<string, unknown>) {
-  context.AdminEvent.set({
-    id: evId(event),
-    type,
-    data: JSON.parse(JSON.stringify(data, (_k, v) => (typeof v === "bigint" ? v.toString() : v))),
-    txHash: event.transaction.hash,
-    ts: Number(event.block.timestamp),
-    block: Number(event.block.number),
-  });
-}
-
-indexer.onEvent({ contract: "COURFactory", event: "StockSet" }, async ({ event, context }) => {
-  const a = event.params;
-  context.Stock.set({ id: lc(a.stock), allowed: a.allowed, refPool: lc(a.refPool), refKind: Number(a.refKind) });
-  recordAdmin(event, context, "StockSet", { stock: a.stock, allowed: a.allowed, refPool: a.refPool, refKind: a.refKind });
+// ------------------------------------------------------------------ admin (Factory / FeeVault)
+indexer.onEvent({ contract: "COURFactory", event: "QuoteDeniedSet" }, async ({ event, context }) => {
+  const id = lc(event.params.quote);
+  const s = await context.Stock.get(id);
+  context.Stock.set({ id, denied: event.params.denied, curated: s?.curated ?? false });
+  recordAdmin(event, context, "QuoteDeniedSet", { quote: id, denied: event.params.denied });
 });
-indexer.onEvent({ contract: "COURFactory", event: "LaunchParamsSet" }, async ({ event, context }) => {
-  const a = event.params;
+indexer.onEvent({ contract: "COURFactory", event: "QuoteCuratedSet" }, async ({ event, context }) => {
+  const id = lc(event.params.quote);
+  const s = await context.Stock.get(id);
+  context.Stock.set({ id, denied: s?.denied ?? false, curated: event.params.curated });
+  recordAdmin(event, context, "QuoteCuratedSet", { quote: id, curated: event.params.curated });
+});
+indexer.onEvent({ contract: "COURFactory", event: "CustomQuoteEnabledSet" }, async ({ event, context }) =>
+  recordAdmin(event, context, "CustomQuoteEnabledSet", { enabled: event.params.enabled }),
+);
+indexer.onEvent({ contract: "COURFactory", event: "LaunchParamsSet" }, async ({ event, context }) =>
   recordAdmin(event, context, "LaunchParamsSet", {
-    startMcUsd: a.startMcUsd,
-    gradMcUsd: a.gradMcUsd,
-    minRefLiqUsd: a.minRefLiqUsd,
-    launchFee: a.launchFee,
-  });
-});
+    startMcUsd: event.params.startMcUsd,
+    minRefLiqUsd: event.params.minRefLiqUsd,
+    launchFee: event.params.launchFee,
+  }),
+);
 indexer.onEvent({ contract: "COURFactory", event: "LaunchesPausedSet" }, async ({ event, context }) =>
   recordAdmin(event, context, "LaunchesPausedSet", { paused: event.params.paused }),
 );
-indexer.onEvent({ contract: "COURFactory", event: "LaunchAllowlistSet" }, async ({ event, context }) =>
-  recordAdmin(event, context, "LaunchAllowlistSet", { account: event.params.account, allowed: event.params.allowed }),
-);
-indexer.onEvent({ contract: "COURFactory", event: "LaunchAllowlistEnabledSet" }, async ({ event, context }) =>
-  recordAdmin(event, context, "LaunchAllowlistEnabledSet", { enabled: event.params.enabled }),
-);
 indexer.onEvent({ contract: "COURFeeVault", event: "TreasurySet" }, async ({ event, context }) =>
   recordAdmin(event, context, "TreasurySet", { treasury: event.params.treasury }),
-);
-indexer.onEvent({ contract: "COURRouter", event: "EthInPathSet" }, async ({ event, context }) =>
-  recordAdmin(event, context, "EthInPathSet", { stock: event.params.stock, path: event.params.path }),
 );
 
 // Keep chainCfg referenced so a bad chain id fails loudly at load.
