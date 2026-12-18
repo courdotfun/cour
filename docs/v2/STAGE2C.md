@@ -22,6 +22,15 @@ approving this stage. Nothing here opens them.
 - `cour.fun` keeps serving the live site until the owner's go-live OK: work on `v8-port`, preview deploys only,
   auto-promote stays OFF. `deployments/99901.json` / `app/lib/chain/deployment-99901.json` are swapped at go-live.
 
+## H copy rules (owner, 2026-12-19)
+
+- "Stock Reserve" / redeem: if the deployed contracts have no such feature, remove it completely (UI + docs).
+- "$60K graduation": replace with the number from the deployed curve, or remove it if it depends on the pair / start
+  market cap. No unverified numbers.
+- "Initial buy (ETH)": label follows the selected pair.
+- Every "LP burned" → "LP locked forever in the COUR hook".
+- Anti-snipe only contract numbers; BUYBACK_BURN docs "burned (sent to 0x…dEaD, verifiable on the explorer)", UI "burned".
+
 ## Workstreams (in order — each ends with tests + a preview check)
 
 | # | Area | What changes |
