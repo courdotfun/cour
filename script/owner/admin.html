@@ -105,6 +105,17 @@
     <div id="rList"></div>
     <pre id="rlog"></pre>
   </section>
+  <section>
+    <h2>Freeze / unfreeze a price route — COURPriceReader.setFrozen</h2>
+    <ol>
+      <li><b>Freeze</b> = launches with that asset are <b>refused</b> (the Factory fails closed). It does not return the asset to "USD unavailable" mode. Existing tokens are not affected.</li>
+      <li><b>Unfreeze</b> = launches with that asset are USD-priced again (start market cap $4,000).</li>
+      <li>Use it when the route monitor alerts (pool depth, failed price check, changed pool hook). Type the asset's symbol to unlock the buttons.</li>
+    </ol>
+    <button id="fRefresh">Read state</button>
+    <div id="fList"></div>
+    <pre id="flog"></pre>
+  </section>
 </main>
 
 <script>
@@ -379,6 +390,61 @@
   $("rRefresh").onclick = async () => { try { await readRoutes(); } catch (e) { rlog("Read failed: " + errText(e), "bad"); } };
   const origConnect2 = $("connect").onclick;
   $("connect").onclick = async () => { await origConnect2(); try { await readRoutes(); } catch (e) { rlog("Read failed: " + errText(e), "bad"); } };
+// ------------------------------------------------------------ freeze / unfreeze price routes
+  const FREEZE_ASSETS = [
+    { symbol: "WHYPE", address: "0xba876237b0f021a6c6d852d6c26e107997cc5e81" },
+    { symbol: "KNTQ", address: "0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0" },
+    { symbol: "wNVDAx", address: "0x11265018bf2d5a99fb71efae73ad670203c1df44" },
+    { symbol: "EQSPCX", address: "0x8264c91cedfe6cc078116083d5a3e198c16b1898" },
+  ];
+  const SEL_ROUTE_OF = "0x988c8dcb", SEL_SET_FROZEN = "0xac869cd8";
+  const flog = (msg, cls) => { const p = $("flog"); const d = document.createElement("div"); if (cls) d.className = cls; d.textContent = msg; p.appendChild(d); };
+  async function readFreeze() {
+    await ensureChain();
+    const o = addr(await rpc("eth_call", [{ to: PRICE_READER, data: SEL_OWNER }, "latest"]));
+    const isOwner = account && o.toLowerCase() === account.toLowerCase();
+    const box = $("fList"); box.textContent = "";
+    for (const a of FREEZE_ASSETS) {
+      const r = await rpc("eth_call", [{ to: PRICE_READER, data: SEL_ROUTE_OF + pad32(a.address) }, "latest"]);
+      const set = BigInt("0x" + r.slice(2, 66)) === 1n, frozen = BigInt("0x" + r.slice(66, 130)) === 1n;
+      const div = document.createElement("div");
+      div.style.cssText = "border:1px solid #243041;border-radius:8px;padding:12px;margin:12px 0";
+      const head = document.createElement("div");
+      head.textContent = a.symbol + " " + a.address + " — route " + (set ? "set" : "NOT set") + ", " + (frozen ? "FROZEN (launches refused)" : "active");
+      head.className = frozen ? "bad" : "ok";
+      const inp = document.createElement("input");
+      inp.placeholder = "type " + a.symbol + " to unlock";
+      inp.style.cssText = "font:inherit;padding:8px;border-radius:8px;border:1px solid #2f3d50;background:#070b10;color:#e6edf3;margin:10px 8px 0 0";
+      const mk = (label, want) => {
+        const b = document.createElement("button"); b.textContent = label; b.disabled = true; b.className = want ? "danger" : "";
+        const data = SEL_SET_FROZEN + pad32(a.address) + (want ? "1" : "0").padStart(64, "0");
+        b.onclick = async () => {
+          if (inp.value !== a.symbol) return;
+          const tx = { from: account, to: PRICE_READER, data, value: "0x0" };
+          b.disabled = true;
+          try {
+            await rpc("eth_call", [tx, "latest"]);
+            const gas = await rpc("eth_estimateGas", [tx]);
+            flog(a.symbol + ": " + label + " simulation OK, gas " + BigInt(gas) + " — confirm in MetaMask", "ok");
+            await waitReceipt(await rpc("eth_sendTransaction", [tx]), flog);
+          } catch (e) { flog(a.symbol + ": " + label + " failed or rejected: " + errText(e), "bad"); }
+          inp.value = ""; await readFreeze();
+        };
+        return { b, want };
+      };
+      const fz = mk("Freeze " + a.symbol, true), uf = mk("Unfreeze " + a.symbol, false);
+      inp.oninput = () => {
+        const ok = inp.value === a.symbol && !!isOwner && set;
+        fz.b.disabled = !(ok && !frozen); uf.b.disabled = !(ok && frozen);
+      };
+      if (account && !isOwner) flog("Connected account is not the PriceReader owner — buttons stay locked.", "bad");
+      div.append(head, inp, fz.b, uf.b);
+      box.appendChild(div);
+    }
+  }
+  $("fRefresh").onclick = async () => { try { await readFreeze(); } catch (e) { flog("Read failed: " + errText(e), "bad"); } };
+  const origConnect3 = $("connect").onclick;
+  $("connect").onclick = async () => { await origConnect3(); try { await readFreeze(); } catch (e) { flog("Read failed: " + errText(e), "bad"); } };
 })();
 </script>
 </body>
