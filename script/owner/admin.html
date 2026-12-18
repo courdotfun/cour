@@ -83,7 +83,12 @@
       <dt>Calldata</dt><dd>0x618701e50000000000000000000000000000000000000000000000000000000000000000</dd>
       <dt>launchesPaused()</dt><dd id="npaused">—</dd>
     </dl>
-    <button id="openSim" disabled>Simulate</button>
+    <p><b>Close (pause) public launches</b> — <code>setLaunchesPaused(true)</code>, calldata 0x618701e5…0001. Enabled while launches are open.</p>
+    <button id="pauseSim" disabled>Simulate pause</button>
+    <button id="pauseSend" disabled>Pause public launches</button>
+    <p style="margin-top:18px"><b>Open public launches</b> — type <code>OPEN</code> to unlock the buttons (guard against a mis-click).</p>
+    <input id="openConfirm" placeholder="type OPEN" autocomplete="off" style="font:inherit;padding:8px;border-radius:8px;border:1px solid #2f3d50;background:#070b10;color:#e6edf3;margin-right:8px">
+    <button id="openSim" disabled>Simulate open</button>
     <button id="openSend" class="danger" disabled>Open public launches</button>
     <pre id="olog"></pre>
   </section>
@@ -247,9 +252,17 @@
     const paused = BigInt(await rpc("eth_call", [{ to: NEW.COURFactory, data: SEL_PAUSED }, "latest"])) === 1n;
     $("npaused").textContent = paused ? "true (public launches closed)" : "false (public launches OPEN)";
     $("npaused").className = paused ? "warn" : "ok";
-    $("openSim").disabled = !account || !paused;
+    lastPaused = paused;
+    $("openSim").disabled = !account || !paused || $("openConfirm").value !== "OPEN";
     $("openSend").disabled = true;
+    $("pauseSim").disabled = !account || paused;
+    $("pauseSend").disabled = true;
   }
+  let lastPaused = null;
+  $("openConfirm").oninput = () => {
+    $("openSim").disabled = !account || lastPaused !== true || $("openConfirm").value !== "OPEN";
+    $("openSend").disabled = true; openTx = null;
+  };
 
   $("nRefresh").onclick = async () => { try { await readNew(); } catch (e) { nlog("Read failed: " + errText(e), "bad"); } };
   const origConnect = $("connect").onclick;
@@ -266,10 +279,28 @@
     } catch (e) { olog("Simulation reverted: " + errText(e), "bad"); $("openSend").disabled = true; }
   };
   $("openSend").onclick = async () => {
-    if (!openTx) return;
+    if (!openTx || $("openConfirm").value !== "OPEN") return;
     $("openSend").disabled = true;
     try { await waitReceipt(await rpc("eth_sendTransaction", [openTx]), olog); } catch (e) { olog("Send failed or rejected: " + errText(e), "bad"); }
-    openTx = null; await readNew();
+    openTx = null; $("openConfirm").value = ""; await readNew();
+  };
+
+  const PAUSE = "0x618701e50000000000000000000000000000000000000000000000000000000000000001";
+  let pauseTx = null;
+  $("pauseSim").onclick = async () => {
+    try {
+      const tx = { from: account, to: NEW.COURFactory, data: PAUSE, value: "0x0" };
+      await rpc("eth_call", [tx, "latest"]);
+      const gas = await rpc("eth_estimateGas", [tx]);
+      olog("Pause simulation OK, gas " + BigInt(gas), "ok");
+      pauseTx = tx; $("pauseSend").disabled = false;
+    } catch (e) { olog("Pause simulation reverted: " + errText(e), "bad"); $("pauseSend").disabled = true; }
+  };
+  $("pauseSend").onclick = async () => {
+    if (!pauseTx) return;
+    $("pauseSend").disabled = true;
+    try { await waitReceipt(await rpc("eth_sendTransaction", [pauseTx]), olog); } catch (e) { olog("Send failed or rejected: " + errText(e), "bad"); }
+    pauseTx = null; await readNew();
   };
 })();
 </script>
