@@ -29,7 +29,16 @@ approving this stage. Nothing here opens them.
   market cap. No unverified numbers.
 - "Initial buy (ETH)": label follows the selected pair.
 - Every "LP burned" → "LP locked forever in the COUR hook".
+- Docs / integration kit: assets WITH a price route have a USD price (start market cap $4,000); every other quote uses
+  the creator's start market cap ("USD unavailable"). Routed today: WHYPE, KNTQ, wNVDAx, EQSPCX.
 - Anti-snipe only contract numbers; BUYBACK_BURN docs "burned (sent to 0x…dEaD, verifiable on the explorer)", UI "burned".
+
+## Go-live checklist additions (I)
+
+- After the owner launches the official $COUR: set NEXT_PUBLIC_OFFICIAL_COUR_TOKEN (build-time) and redeploy → Official
+  badge + /tokenlist.json (which then always contains it, even inside the indexer lag window).
+- Route watch runs on the Railway monitor (ROUTE_WATCH=1); alert delivery needs TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID
+  (not set today → console-only).
 
 ## Workstreams (in order — each ends with tests + a preview check)
 

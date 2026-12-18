@@ -83,3 +83,11 @@ describe("token list — official schema", () => {
     expect(ajv.validate(schema, list)).toBe(false);
   });
 });
+
+describe("token list — official $COUR", () => {
+  it("the official $COUR alone makes a valid, non-empty list with the official tag", () => {
+    const { list } = buildTokenList([{ address: A, name: "COUR", symbol: "COUR" }], opts(A));
+    expect(list.tokens).toHaveLength(1);
+    expect(list.tokens[0].tags).toEqual(["official"]);
+  });
+});

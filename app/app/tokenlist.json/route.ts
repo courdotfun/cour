@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { indexerJson } from "@/lib/server/indexer";
 import { noteReadError } from "@/lib/server/readErrors";
 import { buildTokenList, type ListToken } from "@/lib/server/tokenlist";
-import { DEFAULT_CHAIN_ID, isExcludedToken, isOfficialCour } from "@/lib/chains/registry";
+import { DEFAULT_CHAIN_ID, OFFICIAL_COUR_TOKEN, isExcludedToken, isOfficialCour, requireActiveChain } from "@/lib/chains/registry";
+import { hookAbi, tokenAbi } from "@/lib/chain/abi";
+import { serverClientFor } from "@/lib/server/chain";
 
 // /tokenlist.json — every LISTED COUR token (excluded tokens such as the E2E test token never appear), in the Uniswap
 // Token Lists format, for wallets and aggregators. Source: the indexer's /tokens listing (already filtered), filtered
@@ -26,6 +28,25 @@ export async function GET() {
     }
     rows.push(...page.tokens);
     if (page.tokens.length < PAGE) break;
+  }
+  // the official $COUR is always in the list as soon as it exists — even inside the indexer's lag window right after
+  // its launch: read name / symbol from the chain (only if it really is a COUR-Factory token)
+  if (OFFICIAL_COUR_TOKEN && !rows.some((r) => String(r.address).toLowerCase() === OFFICIAL_COUR_TOKEN)) {
+    try {
+      const c = requireActiveChain(DEFAULT_CHAIN_ID);
+      const pc = serverClientFor(DEFAULT_CHAIN_ID);
+      const s = (await pc.readContract({ address: c.contracts.hook, abi: hookAbi, functionName: "poolState", args: [OFFICIAL_COUR_TOKEN] })) as { phase: number };
+      if (Number(s.phase) !== 0) {
+        const [name, symbol] = (await Promise.all([
+          pc.readContract({ address: OFFICIAL_COUR_TOKEN, abi: tokenAbi, functionName: "name" }),
+          pc.readContract({ address: OFFICIAL_COUR_TOKEN, abi: tokenAbi, functionName: "symbol" }),
+        ])) as [string, string];
+        rows.unshift({ address: OFFICIAL_COUR_TOKEN, name, symbol });
+      }
+    } catch (e) {
+      noteReadError("tokenlist official $COUR", e);
+      return NextResponse.json({ error: "read_failed" }, { status: 503, headers: { ...CORS, "cache-control": "no-store" } });
+    }
   }
   const { list, skipped } = buildTokenList(rows, {
     chainId: DEFAULT_CHAIN_ID,
