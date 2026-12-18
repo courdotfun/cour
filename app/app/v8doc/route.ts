@@ -11,8 +11,8 @@ import { nativeUsd } from "@/lib/server/nativePrice";
 import { DEFAULT_CHAIN_ID, EXCLUDED_TOKENS, OFFICIAL_COUR_TOKEN, requireActiveChain, VISIBLE_CHAIN_IDS, launchablePairAssets, getChain, pairAssets } from "@/lib/chains/registry";
 import { v8TokenDetail } from "@/lib/server/v8token";
 import { recentReadErrors } from "@/lib/server/readErrors";
-import { createPublicClient, http } from "viem";
-import { priceReaderAbi } from "@/lib/chain/abi";
+import { pricedLaunchQuotes } from "@/lib/server/launchQuotes";
+import { applyV8Copy } from "@/lib/server/v8copy";
 import { DOCS2, DOCS2_BY_SLUG } from "@/lib/docs/v2";
 import { renderMd, mdForAi } from "@/lib/docs/render";
 import { ROADMAP } from "@/config/roadmap";
@@ -24,34 +24,15 @@ import { OG_DEFAULT, SITE, ogBlock, pairLabel, type OgInput } from "@/lib/seo/og
 // docs/V8_PORT_MAP.md.
 export const dynamic = "force-dynamic";
 
-/** pair assets the Factory prices in USD right now (COURPriceReader.tryUsd) — lowercase addresses. Read with a
- *  dedicated UNBATCHED client: the shared clients merge concurrent reads of the whole page build into one large
- *  JSON-RPC batch, which the public RPC can refuse. A read that errors is never cached as "unpriced". */
-let pqCache: { at: number; v: string[] } | null = null;
-let pqClient: ReturnType<typeof createPublicClient> | null = null;
-async function pricedLaunchQuotes(): Promise<string[]> {
-  if (pqCache && Date.now() - pqCache.at < 60_000) return pqCache.v;
-  const c = requireActiveChain(DEFAULT_CHAIN_ID);
-  pqClient ??= createPublicClient({ transport: http(process.env[`RPC_URL_${DEFAULT_CHAIN_ID}`] || c.rpcUrl, { retryCount: 2, timeout: 10_000 }) });
-  const v: string[] = [];
-  try {
-    for (const a of launchablePairAssets(DEFAULT_CHAIN_ID)) {
-      const [ok, px] = (await pqClient.readContract({ address: c.contracts.priceReader, abi: priceReaderAbi, functionName: "tryUsd", args: [a.address] })) as readonly [boolean, bigint, bigint];
-      if (ok && px > 0n) v.push(a.address.toLowerCase());
-    }
-  } catch {
-    return pqCache?.v ?? []; // RPC error: keep the last good answer, retry on the next build
-  }
-  pqCache = { at: Date.now(), v };
-  return v;
-}
-
 let docCache: { at: number; html: string } | null = null;
 async function v8Doc(origin: string): Promise<string> {
   if (docCache && Date.now() - docCache.at < 300_000) return docCache.html;
   const r = await fetch(`${origin}/v8/doc.html`, { cache: "no-store" });
   if (!r.ok) throw new Error(`v8 doc ${r.status}`);
-  docCache = { at: Date.now(), html: await r.text() };
+  // copy fixes for the verbatim design file (lib/server/v8copy.ts); a missing anchor is logged, never fatal
+  const fixed = applyV8Copy(await r.text());
+  if (fixed.missing.length) console.warn("[v8copy] anchors not found in doc.html:", fixed.missing);
+  docCache = { at: Date.now(), html: fixed.html };
   return docCache.html;
 }
 
@@ -179,7 +160,8 @@ async function buildPublic(origin: string): Promise<PublicData> {
     totalTokens: market.totalTokens,
     // launch quotes with a USD price on-chain right now (start market cap set by the contract); other quotes need the
     // creator's start market cap in quote units, which this UI does not collect (the React create form does)
-    launchQuotes: pricedQuotes,
+    launchQuotes: pricedQuotes ?? [],
+    launchQuotesError: pricedQuotes === null || undefined, // USD-price read failed: launches blocked with an error
     launchesPaused: market.launchesPaused,
     pairs: launchablePairAssets(DEFAULT_CHAIN_ID).map((a) => ({ symbol: a.symbol, address: a.address, decimals: a.decimals, quote: a.price.kind === "v4-recorded" ? a.price.quote : null, poolId: a.price.kind === "v4-recorded" ? a.price.poolId : null, fee: a.price.kind === "v4-recorded" ? a.price.fee : null })),
     hopFees,
@@ -250,7 +232,7 @@ export async function GET(req: NextRequest) {
     title = `$${tick} — paired with ${pair} on COUR`;
     og = {
       title,
-      description: `${listed?.name ?? token.name ?? tick} ($${tick}) is paired with ${pair} on COUR. Bonding curve → Uniswap v4, LP burned at graduation.`,
+      description: `${listed?.name ?? token.name ?? tick} ($${tick}) is paired with ${pair} on COUR. Bonding curve → Uniswap v4, LP locked forever in the COUR hook.`,
       url: `${SITE}/token/${token.address}`,
       image: `${SITE}/token/${token.address}/opengraph-image?v=3`,
       alt: `$${tick} on COUR — paired with ${pair}`,

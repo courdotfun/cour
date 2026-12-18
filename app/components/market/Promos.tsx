@@ -10,7 +10,7 @@ const ChevR = (
 );
 
 // Port of the v8 promo carousel. §4: the middle promo no longer advertises "earn
-// trading fees / add liquidity" (COUR pools have LP fee 0 and burned LP) — it now
+// trading fees / add liquidity" (COUR pools have LP fee 0 and the LP is locked forever in the COUR hook) — it now
 // points to the informational Pools page.
 export function Promos() {
   const [i, setI] = useState(0);
@@ -36,7 +36,7 @@ export function Promos() {
           <div className="promo-body">
             <div className="promo-tag">POOLS</div>
             <h2>Graduated tokens, real liquidity.</h2>
-            <p className="promo-sub">When a token graduates, its liquidity moves on-chain and the LP is burned forever.</p>
+            <p className="promo-sub">When a token graduates, the COUR hook adds full-range liquidity in its pool, locked forever in the COUR hook.</p>
             <button className="promo-btn" onClick={() => router.push("/pools")}>View pools</button>
           </div>
           <div className="promo-drops">

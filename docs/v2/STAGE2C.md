@@ -107,4 +107,28 @@ Other go-live items:
   (t=2 4.61 %, t=3 0.40 %, t=4 0). Corrected; proven by app/test/trade-math.test.ts.
 - **Finding for C/H:** send swaps with a gas buffer — a bare estimate can run out when the swap lands in a block with
   a newer timestamp (COURHook TWAP storage writes). Reproduced on a fork (193,919 / 199,202 gas, revert); 1.5× fixes it.
-- **Open owner question:** BUYBACK_BURN copy — "burned (sent to the burn address)" without showing the address?
+- **Resolved (owner 2026-12-19):** BUYBACK_BURN — docs "burned (sent to 0x…dEaD, verifiable on the explorer)", UI "burned".
+- **G** ✅ `f41e292` — logo proxy serves only COUR-Factory tokens and only PNG/JPEG/WebP/GIF by magic bytes (SVG/HTML
+  refused, sandbox CSP); metadata description/links sanitised (https only, known keys). One shared image rule.
+- **H** ✅ — public copy rewritten for the deployed set, every number from a contract constant or a mainnet read:
+  - curve (CTEST poolState / TokenLaunched): 79.46 % of supply in the curve for every token (S·√r/(1+√r)), price ×14.967
+    launch → graduation (Q_TICKS 27,060), graduation raise ≈ 3.08× the start market cap (CTEST 3.085×). "$60K" removed
+    (≈ $59.9K only as "from a $4,000 start, at the pair's launch price").
+  - docs (lib/docs/v2.ts): all pages; integration kit (docs/INTEGRATION_KIT.md → kit.gen.ts) on Universal Router /
+    V4Quoter / hook events with SDK-verified topic0s; owner powers from the source; $COUR page shows the address only
+    once NEXT_PUBLIC_OFFICIAL_COUR_TOKEN is set.
+  - widgets (docs-view.js + docs-app.js): curve constants from mainnet, anti-snipe as contract step values, buyback
+    modes "not automatic", timeline "LP locked forever".
+  - v8 page (doc.html is verbatim): lib/server/v8copy.ts applied by /v8doc — chatbot Q&A rebuilt from live data
+    (launch paused/open, USD-priced pairs, official $COUR), footer, launch modal (+ "fee mode is locked"), initial-buy
+    label (HYPE → pair, bridge.js), dead Stock Reserve strings neutralised (RES_SHARE=0, card returned early already).
+  - React (rollback) Oink + Promos/BottomNav/Profile/OG image; /api/launch-status pairs from the registry + live
+    usdPriced (was a stale stock list) and launchesPaused honoured by Oink.
+  - Fail closed: launch blocked with an error when the USD-price read fails (D.launchQuotesError).
+  - Gates: app/test/copy-gate.test.ts (rendered docs + served static files) and app/test/v8copy.test.ts (anchors,
+    chatbot JS runs, served page clean). Served pages checked locally: 18/18 docs pages clean.
+  - Note: `next start` locally drops the ?p= of the middleware rewrite (docs/token data null on /docs/x); production
+    routes it correctly (cour.fun/docs/fees carries the page). Check on the preview.
+  - Owner check: the $COUR page no longer lists the old team commitments (20 % → buyback & burn, airdrop vesting,
+    staking Q1 2027); it says they are plans, see /roadmap. Restore them if they still stand.
+  - React rollback pages still name "Robinhood Chain" in static markup; they are served only with COUR_UI=react.

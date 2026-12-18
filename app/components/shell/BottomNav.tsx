@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
 // Port of the v8 .navbar + #addMenu. §4: the "Provide liquidity / earn swap fees"
-// item becomes informational (Pools = graduated pools, LP burned).
+// item becomes informational (Pools = graduated pools, LP locked forever in the COUR hook).
 export function BottomNav() {
   const [menu, setMenu] = useState(false);
   const path = usePathname();
@@ -33,7 +33,7 @@ export function BottomNav() {
         </button>
         <button onClick={() => go("/pools")}>
           <span className="am-ic am-lp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 4.24 7 2c-.29 2.24-1.14 4.13-2.29 5.06S3 11.09 3 12.25c0 2.22 1.8 4.05 4 4.05z" /><path d="M12.56 6.6A11 11 0 0 0 14 3c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a7 7 0 0 1-11.9 4.97" /></svg></span>
-          <span className="am-txt"><b>View pools</b><small>Graduated pools · LP burned</small></span>
+          <span className="am-txt"><b>View pools</b><small>Graduated pools · LP locked forever</small></span>
           <span className="am-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg></span>
         </button>
         <button onClick={() => { setMenu(false); window.dispatchEvent(new CustomEvent("cour:scan")); }}>

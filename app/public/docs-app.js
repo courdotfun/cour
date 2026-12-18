@@ -1,11 +1,12 @@
 /* COUR docs behaviour (CSP: external file). Diagrams use the real contract parameters:
- * supply 1e9 · start $4,000 · graduation $60,000 (×15) · vT0 1,071,428,571.43 · vTStop 276,641,667.59
- * creator fee 1–10 % · split 80/20 · anti-snipe 99 % × ((5−t)/5)^6 over 5 s · LP NFT → 0x…dEaD */
+ * supply 1e9 · curve 794,608,618.81 tokens (79.46 %) · price ×14.967 launch → graduation · start $4,000 when the pair
+ * has a USD price · creator fee 1–10 % split 80/20 · anti-snipe (whole seconds): t0 buys revert, 25.95 / 4.61 / 0.40 %,
+ * 0 from t4, 100 % to the treasury · LP locked forever in the COUR hook. Same constants as public/v8/docs-view.js. */
 (function () {
   "use strict";
   var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
   var DATA = {}; try { DATA = JSON.parse(($("#docs-data") || {}).textContent || "{}"); } catch (e) {}
-  var SUPPLY = 1e9, START = 4000, VT0 = 1071428571.43, VTSTOP = 276641667.59, VS0 = (START / SUPPLY) * VT0, K = VS0 * VT0;
+  var SUPPLY = 1e9, START = 4000, CURVE = 794608618.81, RATIO = 14.967253415487, VT0 = CURVE / (1 - 1 / Math.sqrt(RATIO)), VTSTOP = VT0 - CURVE, VS0 = (START / SUPPLY) * VT0, K = VS0 * VT0;
   var HYPE = 0; // live HYPE price, filled from /api/stocks
   function fmt$(v) { return v >= 1e6 ? "$" + (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? "$" + (v / 1e3).toFixed(v >= 1e4 ? 1 : 2) + "K" : "$" + v.toFixed(v < 10 ? 2 : 0); }
   function sub(p) { // 0.000004123 → 0.0₅4123
@@ -97,7 +98,7 @@
     var d = ""; for (var i = 0; i <= 120; i++) { var s = (maxS * i) / 120; d += (i ? "L" : "M") + X(s).toFixed(1) + "," + Y(mc(s)).toFixed(1); }
     el("path", { d: d, fill: "none", stroke: css("--lime"), "stroke-width": 3 }, svg);
     el("line", { x1: X(maxS), x2: X(maxS), y1: P.t, y2: H - P.b, stroke: css("--teal") || "#2dd4a0", "stroke-dasharray": "5 5" }, svg);
-    var gl = el("text", { x: X(maxS) - 6, y: P.t + 12, "text-anchor": "end", "font-size": 11, fill: "#2dd4a0" }, svg); gl.textContent = "Graduation · $60K · 79.5 % sold";
+    var gl = el("text", { x: X(maxS) - 6, y: P.t + 12, "text-anchor": "end", "font-size": 11, fill: "#2dd4a0" }, svg); gl.textContent = "Graduation · ≈ " + fmt$(START * RATIO) + " · 79.46 % sold";
     var dot = el("circle", { r: 6, fill: css("--lime") }, svg), guide = el("line", { stroke: "rgba(195,245,60,.5)", "stroke-dasharray": "3 4" }, svg);
     var row = document.createElement("div"); row.className = "wrow"; row.innerHTML = "<label>Supply sold</label><input type='range' min='0' max='1000' value='300' aria-label='Supply sold'>"; w.appendChild(row);
     var kv = document.createElement("div"); kv.className = "kv"; w.appendChild(kv);
@@ -131,14 +132,14 @@
       kv.innerHTML = "";
       [["$" + fee.toFixed(2), "total fee (" + st.fee + "%)"], ["$" + cr.toFixed(2), "creator side · 80 %"], ["$" + pr.toFixed(2), "COUR protocol · 20 %"], ["$" + (st.amt - fee).toFixed(2), "goes into the trade"]]
         .forEach(function (a) { var x = document.createElement("div"); x.innerHTML = "<b></b><span></span>"; x.firstChild.textContent = a[0]; x.lastChild.textContent = a[1]; kv.appendChild(x); });
-      note.textContent = st.grad ? "After graduation the COUR hook takes the fee on every Uniswap v4 swap (buy: from the amount in, sell: from the amount out). The pool's own LP fee is 0." : "On the curve the fee is taken from the pair amount you pay (buy) or receive (sell). In the first 5 seconds after launch an anti-snipe tax is added on buys.";
+      note.textContent = st.grad ? "After graduation trades run against the locked LP in the same pool; the COUR hook still takes the fee (buy: from the amount in, sell: from the amount out). The pool's own LP fee is 0." : "Before graduation trades run against the curve, a position held by the COUR hook in the token's pool; the hook takes the fee from the amount you pay (buy) or receive (sell). Right after launch an anti-snipe tax is added on buys; it goes 100 % to the COUR treasury and is not part of this split.";
     }
     draw();
   }
 
   function modes(w) {
     head(w, "Where the fee goes — the 4 fee modes", "Every fee lands in the FeeVault. 20 % is the protocol's; the creator picks at launch where the other 80 % goes.");
-    var M = [["Creator", "Fee recipient claims it (FeeVault.claim)."], ["Holders", "Shared by every eligible holder, pro rata; each claims (claimHolder)."], ["Buyback", "Budget the fee recipient spends on buying the token (executeBuyback, ≥ $50); tokens go to the recipient."], ["Buyback & burn", "Same buyback, tokens are sent to 0x…dEaD."]];
+    var M = [["Creator", "Fee recipient claims it (FeeVault.claim)."], ["Holders", "Shared by every eligible holder, pro rata; each claims (claimHolder)."], ["Buyback", "A buyback budget. Buybacks are not automatic: the fee recipient triggers each one (executeBuyback), within on-chain limits; bought tokens go to the fee recipient."], ["Buyback & burn", "Same buyback, triggered by the fee recipient; bought tokens are burned (sent to 0x…dEaD, verifiable on the explorer)."]];
     var cur = 0, row = document.createElement("div"); row.className = "wrow"; w.appendChild(row);
     M.forEach(function (m, i) { var c = document.createElement("button"); c.type = "button"; c.className = "chip"; c.textContent = m[0]; c.onclick = function () { cur = i; draw(); }; row.appendChild(c); });
     var W = 640, H = 200, svg = el("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Fee flow" }, w);
@@ -151,7 +152,7 @@
       var defs = el("defs", {}, svg), mk = el("marker", { id: "ah", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto" }, defs); el("path", { d: "M0,0 L10,5 L0,10 z", fill: css("--muted") }, mk);
       box(10, 80, 110, 44, "Trade fee", true); arrow(120, 102, 200, 102, "", true); box(200, 80, 110, 44, "FeeVault", true);
       arrow(310, 92, 420, 40, "20 %", true); box(420, 18, 210, 44, "COUR protocol treasury", true, "#2dd4a0");
-      arrow(310, 112, 420, 160, "80 %", true); box(420, 138, 210, 44, ["Fee recipient", "All holders", "Buyback → recipient", "Buyback → 0x…dEaD"][cur], true);
+      arrow(310, 112, 420, 160, "80 %", true); box(420, 138, 210, 44, ["Fee recipient", "All holders", "Buyback → recipient", "Buyback → burned"][cur], true);
       txt.textContent = M[cur][1];
     }
     draw();
@@ -159,26 +160,26 @@
 
   function timeline(w) {
     head(w, "Life of a token", "From launch to a permanent Uniswap v4 pool.");
-    var S = [["Launch", "1B supply minted to the curve · launch fee 0"], ["Anti-snipe", "first 5 s: buy tax 99 % → 0"], ["Bonding curve", "$4K → $60K market cap"], ["Graduation", "79.5 % of supply sold"], ["Uniswap v4 pool", "full range · COUR hook fee"], ["LP NFT → 0x…dEaD", "liquidity can never be removed"]];
+    var S = [["Launch", "token + its Uniswap v4 pool · launch fee 0"], ["Anti-snipe", "buys blocked in the first second, tax fades to 0 by 4s"], ["Bonding curve", "≈ 15× market cap from launch to graduation"], ["Graduation", "79.46 % of supply sold"], ["Same pool, full range", "locked LP added · COUR hook fee"], ["LP locked forever", "in the COUR hook · no withdrawal path"]];
     var ol = document.createElement("div"); ol.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;counter-reset:s";
     S.forEach(function (s, i) { var d = document.createElement("div"); d.style.cssText = "position:relative;background:var(--surface-2);border-radius:14px;padding:12px 12px 12px 40px"; d.innerHTML = "<span style='position:absolute;left:12px;top:12px;width:20px;height:20px;border-radius:50%;background:" + (i === 3 ? "#2dd4a0" : "var(--lime)") + ";color:#06100a;font:800 11px/20px var(--mono);text-align:center'>" + (i + 1) + "</span><b style='display:block;font-size:14px'></b><span style='font-size:12.5px;color:var(--muted)'></span>"; d.children[1].textContent = s[0]; d.children[2].textContent = s[1]; ol.appendChild(d); });
     w.appendChild(ol);
   }
 
   function snipe(w) {
-    head(w, "Anti-snipe tax", "Tax on buys in the first 5 seconds: 99 % × ((5 − t) / 5)⁶.");
-    var W = 640, H = 200, P = { l: 44, r: 14, t: 12, b: 30 }, svg = el("svg", { viewBox: "0 0 " + W + " " + H }, w);
-    var X = function (t) { return P.l + (t / 5) * (W - P.l - P.r); }, Y = function (v) { return H - P.b - (v / 100) * (H - P.t - P.b); };
-    var tax = function (t) { return t >= 5 ? 0 : 99 * Math.pow((5 - t) / 5, 6); };
+    head(w, "Anti-snipe tax", "On buys, by whole seconds since launch (contract values). 100 % of it goes to the COUR treasury.");
+    var R = [[0, 100, "blocked"], [1, 25.95, "25.95 %"], [2, 4.61, "4.61 %"], [3, 0.4, "0.40 %"], [4, 0, "0"]];
+    var W = 640, H = 200, P = { l: 44, r: 14, t: 18, b: 30 }, svg = el("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Anti-snipe tax by second" }, w);
+    var bw = (W - P.l - P.r) / R.length, Y = function (v) { return H - P.b - (v / 100) * (H - P.t - P.b); };
     [0, 50, 100].forEach(function (v) { el("line", { x1: P.l, x2: W - P.r, y1: Y(v), y2: Y(v), stroke: "rgba(150,170,155,.18)" }, svg); var t = el("text", { x: P.l - 6, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: css("--muted") }, svg); t.textContent = v + "%"; });
-    for (var s = 0; s <= 5; s++) { var t = el("text", { x: X(s), y: H - 10, "text-anchor": "middle", "font-size": 11, fill: css("--muted") }, svg); t.textContent = s + "s"; }
-    var d = ""; for (var i = 0; i <= 100; i++) { var tt = (5 * i) / 100; d += (i ? "L" : "M") + X(tt).toFixed(1) + "," + Y(tax(tt)).toFixed(1); }
-    el("path", { d: d, fill: "none", stroke: "#f87171", "stroke-width": 3 }, svg);
-    var dot = el("circle", { r: 6, fill: "#f87171" }, svg);
-    var row = document.createElement("div"); row.className = "wrow"; row.innerHTML = "<label>Seconds after launch</label><input type='range' min='0' max='500' value='100'><b style='min-width:150px;text-align:right'></b>"; w.appendChild(row);
-    function upd() { var t = +row.children[1].value / 100, v = tax(t); dot.setAttribute("cx", X(t)); dot.setAttribute("cy", Y(v)); row.children[2].textContent = t.toFixed(2) + " s → " + (v >= 1 ? v.toFixed(1) : v.toFixed(3)) + " % tax"; }
-    row.children[1].oninput = upd; upd();
+    R.forEach(function (r, i) {
+      var x = P.l + i * bw + 6, h = Math.max(1.5, Y(0) - Y(r[1]));
+      el("rect", { x: x, y: Y(0) - h, width: bw - 12, height: h, rx: 6, fill: "#f87171", "fill-opacity": i === 0 ? ".35" : ".85" }, svg);
+      var a = el("text", { x: x + (bw - 12) / 2, y: Y(0) - h - 5, "text-anchor": "middle", "font-size": 11, fill: css("--muted") }, svg); a.textContent = r[2];
+      var b = el("text", { x: x + (bw - 12) / 2, y: H - 10, "text-anchor": "middle", "font-size": 11, fill: css("--muted") }, svg); b.textContent = i === 4 ? "4 s +" : "t=" + r[0];
+    });
   }
+
 
   var W = { curve: curve, fees: fees, modes: modes, timeline: timeline, snipe: snipe };
   $$(".widget[data-widget]").forEach(function (w) { var f = W[w.dataset.widget]; if (f) try { f(w); } catch (e) { w.textContent = ""; } });

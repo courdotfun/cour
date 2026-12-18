@@ -1189,6 +1189,8 @@
     // quotes with a USD price on-chain start at the contract's USD market cap (startMcQuote = 0); a quote without one
     // needs the creator's starting market cap in quote units (D6, "USD unavailable" field injected below)
     var startMcQuote = 0n;
+    // the USD-price read failed (RPC): never guess "no USD price" — the Factory would refuse the launch
+    if (D.launchQuotesError) throw err("Couldn't read pair prices right now. Reload the page and try again.");
     if (!B.quotePriced(pa.address)) {
       var smc = parseFloat(String((document.getElementById("ctStartMc") || {}).value || "").replace(/,/g, ""));
       if (!(smc > 0)) { var fs0 = document.getElementById("fStartMc"); if (fs0) fs0.classList.add("bad"); throw err("Set the starting market cap in " + B.dispSym(o.pair) + "."); }
@@ -1856,8 +1858,8 @@
     var out = (list || []).filter(function (t) { return t.ranks ? t.ranks[key] != null : t.cat === key; });
     return out.sort(function (a, b) { return ((a.ranks || {})[key] || 0) - ((b.ranks || {})[key] || 0); });
   };
-  // Graduation progress = contract COURCurve.progressBps (tokens sold / tokens sold at graduation; graduation
-  // = $60K market cap, 79.5% of supply sold). Same number on cards, token page, marquee and docs.
+  // Graduation progress = COURHook.progressBps (tokens sold / curve tokens; graduation = the curve sold out, 79.46 % of
+  // supply, price ×14.97 from launch). Same number on cards, token page, marquee and docs.
   B.gradPct = function (t) {
     var pct = Math.max(0, Math.min(100, Number((t && t.progressBps) || 0) / 100));
     return pct > 0 && pct < 1 ? pct.toFixed(2) : pct.toFixed(pct >= 10 ? 0 : 1);
@@ -1866,7 +1868,7 @@
   B.gradBar = function (t) {
     if (!t || t.graduated || t.progressBps == null) return "";
     var pct = Math.max(0, Math.min(100, Number(t.progressBps) / 100));
-    return '<div class="gbar"><div class="gbar-l"><b>' + B.gradPct(t) + '% to graduation</b><span>' + (t.mc ? "$" + t.mc + " / $60K" : "$60K") + '</span></div><div class="gbar-t"><i style="width:' + Math.max(pct, 1.5) + '%"></i></div></div>';
+    return '<div class="gbar"><div class="gbar-l"><b>' + B.gradPct(t) + '% to graduation</b><span>' + (t.mc ? "MC $" + t.mc : "") + '</span></div><div class="gbar-t"><i style="width:' + Math.max(pct, 1.5) + '%"></i></div></div>';
   };
   // token page: "Graduated ✓" badge, or a "x% to graduation" chip next to the badge (launched tokens only)
   (function () {
@@ -1970,6 +1972,16 @@
       var pa = pairAsset(sel.value), show = !!pa && !B.quotePriced(pa.address);
       f.style.display = show ? "" : "none";
       f.querySelectorAll(".smc-sym").forEach(function (e) { e.textContent = pa ? B.dispSym(pa.symbol) : ""; });
+      // "Initial buy" label follows the pair: the amount is HYPE, wrapped (WHYPE pair) or swapped into the pair asset
+      // before the buy (launch flow: o.buyEth → nativeToAsset)
+      var bi = document.getElementById("ctBuy"), bl = bi && bi.closest(".field") && bi.closest(".field").querySelector("label");
+      if (bl && pa) {
+        var ps = B.dispSym(pa.symbol), wl = /^WHYPE$/i.test(pa.symbol);
+        bl.textContent = wl ? "Initial buy (HYPE)" : "Initial buy (HYPE → " + ps + ")";
+        var hint = bi.parentNode.querySelector(".ib-hint");
+        if (!hint) { hint = document.createElement("small"); hint.className = "ib-hint"; hint.style.cssText = "display:block;margin-top:6px;color:var(--muted)"; bi.parentNode.insertBefore(hint, bi.nextSibling); }
+        hint.textContent = wl ? "Optional. Wrapped 1:1 to WHYPE, then spent on your token in the launch transaction." : "Optional. Swapped to " + ps + " first, then spent on your token in the launch transaction.";
+      }
     }
     document.addEventListener("change", function (e) { if (e.target && e.target.id === "ctPair") sync(); }, true);
     document.addEventListener("click", function (e) { if (e.target && e.target.closest && e.target.closest('.pairgrid[data-for="ctPair"]')) setTimeout(sync, 0); }, true);

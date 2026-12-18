@@ -163,7 +163,7 @@ export default async function Image({ params }: { params: Promise<{ address: str
             </div>
           </div>
           <div style={{ display: "flex", position: "absolute", left: 72, bottom: 48, ...label, fontSize: 20 }}>
-            <span style={{ color: cream }}>COUR.FUN</span><span style={{ marginLeft: 22 }}>{"·   LP BURNED AT GRADUATION"}</span>
+            <span style={{ color: cream }}>COUR.FUN</span><span style={{ marginLeft: 22 }}>{"·   LP LOCKED FOREVER IN THE COUR HOOK"}</span>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={pig} width={150} height={150} alt="" style={{ position: "absolute", right: 56, bottom: 40, borderRadius: 75, border: `2px solid ${line}`, objectFit: "cover" }} />
