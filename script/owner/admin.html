@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COUR owner actions</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font: 15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; background: #0b0f14; color: #e6edf3; margin: 0; padding: 32px; }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #8b98a5; margin: 0 0 24px; }
+  section { border: 1px solid #243041; border-radius: 10px; padding: 20px; margin-bottom: 20px; background: #0f1620; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  dl { display: grid; grid-template-columns: 170px 1fr; gap: 6px 12px; margin: 0 0 14px; }
+  dt { color: #8b98a5; }
+  dd { margin: 0; font-family: ui-monospace, Consolas, monospace; font-size: 13px; word-break: break-all; }
+  button { font: inherit; padding: 9px 16px; border-radius: 8px; border: 1px solid #2f3d50; background: #1b2633; color: #e6edf3; cursor: pointer; margin-right: 8px; }
+  button.danger { background: #5c1d1d; border-color: #8a2c2c; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .ok { color: #4ade80; } .bad { color: #f87171; } .warn { color: #fbbf24; }
+  pre { background: #070b10; border: 1px solid #1c2633; border-radius: 8px; padding: 12px; white-space: pre-wrap; word-break: break-all; font-size: 12.5px; margin: 12px 0 0; min-height: 1.5em; }
+  ol { margin: 0 0 12px 18px; padding: 0; color: #c9d4de; }
+</style>
+</head>
+<body>
+<main>
+  <h1>COUR owner actions</h1>
+  <p class="sub">Elysium (chain 99901). Every action shows its calldata and is simulated first. Nothing is sent until you press the button and sign in MetaMask.</p>
+
+  <section>
+    <h2>Wallet</h2>
+    <dl>
+      <dt>Account</dt><dd id="acct">not connected</dd>
+      <dt>Network</dt><dd id="net">—</dd>
+    </dl>
+    <button id="connect">Connect MetaMask</button>
+  </section>
+
+  <section>
+    <h2>Close old launches</h2>
+    <ol>
+      <li>Calls <b>only</b> <code>setLaunchesPaused(true)</code> on the old Factory. It blocks <code>createToken</code> only.</li>
+      <li>Existing tokens keep working: trading, sells, claims, buybacks and graduation are not affected.</li>
+      <li>Reversible by the owner with <code>setLaunchesPaused(false)</code> (not offered on this page).</li>
+    </ol>
+    <dl>
+      <dt>Contract</dt><dd>Old Factory <span id="factory"></span></dd>
+      <dt>Function</dt><dd>setLaunchesPaused(bool) · selector 0x618701e5</dd>
+      <dt>Argument</dt><dd>true</dd>
+      <dt>Calldata</dt><dd id="calldata"></dd>
+      <dt>Value</dt><dd>0</dd>
+      <dt>Current owner()</dt><dd id="owner">—</dd>
+      <dt>launchesPaused()</dt><dd id="paused">—</dd>
+    </dl>
+    <button id="refresh">Read state</button>
+    <button id="simulate" disabled>Simulate</button>
+    <button id="send" class="danger" disabled>Close old launches</button>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const CHAIN_ID_HEX = "0x1863d"; // 99901
+  const EXPLORER = "https://elysium.kinetiq.xyz/explorer";
+  const OLD_FACTORY = "0x6F0B7F6D5818998B0000eEeD4D1FEfbed7Cbee10";
+  const CALLDATA = "0x618701e50000000000000000000000000000000000000000000000000000000000000001"; // setLaunchesPaused(true)
+  const SEL_OWNER = "0x8da5cb5b";
+  const SEL_PAUSED = "0x3bc340c2";
+
+  const $ = (id) => document.getElementById(id);
+  const log = (msg, cls) => { const p = $("log"); const line = document.createElement("div"); if (cls) line.className = cls; line.textContent = msg; p.appendChild(line); };
+  $("factory").textContent = OLD_FACTORY;
+  $("calldata").textContent = CALLDATA;
+
+  let account = null;
+  let owner = null;
+  let simulatedOk = false;
+
+  const eth = () => {
+    if (!window.ethereum) throw new Error("MetaMask not found. Serve this file from localhost (e.g. `npx serve script/owner`) or allow file URLs in the MetaMask extension settings.");
+    return window.ethereum;
+  };
+  const rpc = (method, params) => eth().request({ method, params });
+  const addr = (word) => "0x" + word.slice(-40);
+  const errText = (e) => (e && (e.data && e.data.message || e.message)) || String(e);
+
+  async function ensureChain() {
+    const id = await rpc("eth_chainId", []);
+    $("net").textContent = id === CHAIN_ID_HEX ? "Elysium (99901)" : "wrong network: " + id;
+    if (id !== CHAIN_ID_HEX) {
+      await rpc("wallet_switchEthereumChain", [{ chainId: CHAIN_ID_HEX }]);
+      $("net").textContent = "Elysium (99901)";
+    }
+  }
+
+  async function readState() {
+    await ensureChain();
+    const o = await rpc("eth_call", [{ to: OLD_FACTORY, data: SEL_OWNER }, "latest"]);
+    const p = await rpc("eth_call", [{ to: OLD_FACTORY, data: SEL_PAUSED }, "latest"]);
+    owner = addr(o).toLowerCase();
+    const paused = BigInt(p) === 1n;
+    $("owner").textContent = addr(o);
+    $("paused").textContent = paused ? "true (old launches already closed)" : "false (old launches open)";
+    $("paused").className = paused ? "ok" : "warn";
+    const isOwner = account && account.toLowerCase() === owner;
+    if (account && !isOwner) log("Connected account is not the Factory owner — the transaction would revert.", "bad");
+    $("simulate").disabled = !account || paused;
+    $("send").disabled = true;
+    simulatedOk = false;
+    return { paused, isOwner };
+  }
+
+  $("connect").onclick = async () => {
+    try {
+      const accs = await rpc("eth_requestAccounts", []);
+      account = accs[0];
+      $("acct").textContent = account;
+      await readState();
+    } catch (e) { log("Connect failed: " + errText(e), "bad"); }
+  };
+
+  $("refresh").onclick = async () => { try { await readState(); log("State read."); } catch (e) { log("Read failed: " + errText(e), "bad"); } };
+
+  $("simulate").onclick = async () => {
+    try {
+      const { paused, isOwner } = await readState();
+      if (paused) { log("Already closed. Nothing to do.", "ok"); return; }
+      const tx = { from: account, to: OLD_FACTORY, data: CALLDATA, value: "0x0" };
+      await rpc("eth_call", [tx, "latest"]);
+      const gas = await rpc("eth_estimateGas", [tx]);
+      log("Simulation OK (eth_call from " + account + "). Estimated gas: " + BigInt(gas).toString(), "ok");
+      simulatedOk = isOwner;
+      $("send").disabled = !simulatedOk;
+    } catch (e) {
+      log("Simulation reverted: " + errText(e), "bad");
+      $("send").disabled = true;
+    }
+  };
+
+  $("send").onclick = async () => {
+    if (!simulatedOk) return;
+    $("send").disabled = true;
+    try {
+      const hash = await rpc("eth_sendTransaction", [{ from: account, to: OLD_FACTORY, data: CALLDATA, value: "0x0" }]);
+      log("Sent: " + hash + "  " + EXPLORER + "/tx/" + hash);
+      for (let i = 0; i < 60; i++) {
+        const r = await rpc("eth_getTransactionReceipt", [hash]);
+        if (r) {
+          log(r.status === "0x1" ? "Confirmed in block " + BigInt(r.blockNumber) : "Transaction FAILED", r.status === "0x1" ? "ok" : "bad");
+          break;
+        }
+        await new Promise((res) => setTimeout(res, 2000));
+      }
+      await readState();
+    } catch (e) { log("Send failed or rejected: " + errText(e), "bad"); }
+  };
+})();
+</script>
+</body>
+</html>
