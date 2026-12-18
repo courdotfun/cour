@@ -80,6 +80,15 @@ approving this stage. Nothing here opens them.
 - **Open owner question (D):** the main UI offers 17 pair assets for a launch, but only WHYPE has a USD price route
   on the deployed PriceReader → other quotes need a creator start market cap (not collected by the v9 form) or a
   price route set by the owner (PriceReader.setRoute).
+- **E** ✅ `6ca68e1` + `e0effb8` — /api/public/token on the deployed set; /tokenlist.json (official schema; 404 until a
+  token is listed; the official $COUR always included once NEXT_PUBLIC_OFFICIAL_COUR_TOKEN is set).
+- **Routes + monitoring** ✅ `1e568d0` `6d77435` — live routes WHYPE, KNTQ, wNVDAx, EQSPCX (owner kept all, 2026-12-19).
+  Railway monitor ROUTE_WATCH=1: leg depth WARN < $20K / CRIT < $10K, tryUsd failure CRIT, hook proxy/implementation
+  change CRIT (EQSPCX pool hook and KNTQ cross-check pool hook are proxies to ONE upgradeable implementation
+  0xbb17…2ddf), admin events WARN. admin.html: freeze / unfreeze per routed asset (type the symbol).
+- **F** ✅ `52ee82e` — Railway monitor TOKEN_VERIFY=1: every TokenLaunched verified on the explorer with licenseType 3
+  (MIT); stored standard-JSON input proven to reproduce a deployed token; args byte-identical to verify.mjs.
+- **Open:** alert delivery — the monitor has no TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID (console-only today).
 - **Finding (C):** without an initial buy the Factory pulls a 0.01-unit quote probe (returned in the same tx,
   COURFactory._probe) — the launch needs that balance + allowance. Fixed in the app; documented in the SDK README;
   must be in the public docs / kit (H).
