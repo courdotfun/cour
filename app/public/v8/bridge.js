@@ -395,6 +395,8 @@
       if (changed && cb) cb();
     }).catch(function () { LOADING[a] = 0; });
   }
+  // B must be assigned before any top-level B.x = … below (hoisted var would be undefined — broke the whole bridge)
+  var B = window.__V8BRIDGE__;
   // ---- READ ERRORS: a failed on-chain read is shown as an error, never as "no price" / "not found" (owner) ----
   var RE = {};
   function reBanner() {
@@ -423,7 +425,6 @@
     if (window.tkSetTf) window.tkSetTf(window._tkTf || "1M");
     if (window.tkTab) window.tkTab(window._tkTradeTab || "trades", null);
   }
-  var B = window.__V8BRIDGE__;
   B.fmtK = fmtK;
   /** explorer link for a chain ("tx" | "address" | "token"); "" when the chain has no explorer
    *  configured (callers hide the link). Robinhood: robin.etherscan.io; alt = Blockscout. */
