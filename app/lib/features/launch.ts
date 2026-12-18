@@ -31,6 +31,27 @@ export function randomSalt(): Hex {
   return ("0x" + [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("")) as Hex;
 }
 
+export const CREATOR_MODE = { CREATOR: 0, HOLDERS: 1, BUYBACK: 2, BUYBACK_BURN: 3 } as const; // src/types/CreatorMode.sol
+
+/** COURFactory.CreateParams exactly as createToken sends it (field order = the contract struct). */
+export function buildCreateTuple(params: CreateParams) {
+  if (!Number.isInteger(params.creatorMode) || params.creatorMode < 0 || params.creatorMode > 3) throw new Error("Choose a fee mode.");
+  if (!Number.isInteger(params.creatorFeeBps) || params.creatorFeeBps < 100 || params.creatorFeeBps > 1000) throw new Error("Creator fee must be 1–10%.");
+  return {
+    name: params.name,
+    symbol: params.symbol,
+    metadataURI: params.metadataURI,
+    quote: params.quote,
+    creatorFeeBps: params.creatorFeeBps,
+    creatorMode: params.creatorMode,
+    feeRecipient: params.feeRecipient,
+    initialBuyQuote: params.initialBuyQuote,
+    minInitialTokens: params.minInitialTokens,
+    startMcQuote: params.startMcQuote,
+    salt: params.salt,
+  };
+}
+
 export interface LaunchResult {
   txHash: Hex;
   token: Hex;
@@ -83,19 +104,7 @@ export async function createToken(params: CreateParams, chainId: number = DEFAUL
 
   await guardAction({ chainId, to: contracts.factory, label: "Launch token" });
   const launchFee = (await publicClient.readContract({ address: contracts.factory, abi: factoryAbi, functionName: "launchFee" })) as bigint;
-  const tuple = {
-    name: params.name,
-    symbol: params.symbol,
-    metadataURI: params.metadataURI,
-    quote: params.quote,
-    creatorFeeBps: params.creatorFeeBps,
-    creatorMode: params.creatorMode,
-    feeRecipient: params.feeRecipient,
-    initialBuyQuote: params.initialBuyQuote,
-    minInitialTokens: params.minInitialTokens,
-    startMcQuote: params.startMcQuote,
-    salt: params.salt,
-  };
+  const tuple = buildCreateTuple(params);
 
   // Simulate first: surfaces the returned (token, poolId) and any revert (paused, fee bounds, quote rules) before
   // the wallet prompt.

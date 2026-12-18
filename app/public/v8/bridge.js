@@ -381,8 +381,13 @@
   function onTok(t) { return window._tkTok === t && document.getElementById("token") && document.getElementById("token").classList.contains("active"); }
   function fetchDetail(t, cb) {
     var a = addrOf(t); if (!a || LOADING[a]) return; LOADING[a] = 1;
-    fetch("/api/v8/token?address=" + a, { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    fetch("/api/v8/token?address=" + a, { cache: "no-store" }).then(function (r) {
+      // 503 = the chain / indexer READ failed: an error to show (and retry), never "not found"
+      if (r.status === 503) { B.readError("token " + a, "This token's data could not be read right now — retrying."); return null; }
+      return r.ok ? r.json() : null;
+    }).then(function (j) {
       LOADING[a] = 0; if (!j) return;
+      B.readErrorClear("token " + a);
       var prev = DET[a]; DET[a] = mergeIndexer(a, j); DET_AT[a] = Date.now();
       if (j.priceUsd) t.lastPriceUsd = j.priceUsd;
       var hk = function (x) { return JSON.stringify((x && x.holders_) || []) + "|" + (x && x.holders); };
@@ -390,6 +395,27 @@
       if (changed && cb) cb();
     }).catch(function () { LOADING[a] = 0; });
   }
+  // ---- READ ERRORS: a failed on-chain read is shown as an error, never as "no price" / "not found" (owner) ----
+  var RE = {};
+  function reBanner() {
+    var keys = Object.keys(RE), el = document.getElementById("courReadErr");
+    if (!keys.length) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement("div"); el.id = "courReadErr"; el.setAttribute("role", "status");
+      el.style.cssText = "position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;max-width:min(560px,92vw);padding:9px 14px;border-radius:10px;font:600 12.5px/1.4 var(--mono,monospace);background:#3a1414;color:#ffb4b4;border:1px solid #7a2a2a;box-shadow:0 6px 24px rgba(0,0,0,.35)";
+      document.body.appendChild(el);
+    }
+    el.textContent = "⚠ " + (keys.length === 1 ? RE[keys[0]] : "Some on-chain data could not be read right now (" + keys.length + " sources) — retrying. Values shown as \"—\" may be missing, not zero.");
+  }
+  B.readError = function (key, msg) { RE[key] = msg; reBanner(); };
+  B.readErrorClear = function (key) { if (RE[key]) { delete RE[key]; reBanner(); } };
+  // errors the server hit while building this page (lib/server/readErrors.ts)
+  (D.readErrors || []).forEach(function (e) { RE["srv:" + e.source] = "Some prices could not be read right now (" + e.source + ") — retrying."; });
+  if (D.tokenReadError) RE["srv:token"] = "This token's data could not be read right now — retrying.";
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", reBanner); else reBanner();
+  // server-side page errors clear themselves after the next successful snapshot reload
+  setTimeout(function () { Object.keys(RE).forEach(function (k) { if (k.indexOf("srv:") === 0) delete RE[k]; }); reBanner(); }, 120000);
+
   function refreshOpen(t) {
     if (!onTok(t)) return;
     var amt = document.getElementById("ordAmt");
@@ -1157,9 +1183,17 @@
     var initialBuy = 0n;
     var isWL = String(pa.address).toLowerCase() === String(C.wrappedNative(CHAIN) || "").toLowerCase();
     if (D.launchesPaused) throw err("Launches are not open yet.");
-    // quotes with a USD price on-chain start at the contract's USD market cap; others would need a start market cap
-    // in quote units, which this form does not collect
-    if ((D.launchQuotes || []).indexOf(String(pa.address).toLowerCase()) < 0) throw err(B.dispSym(o.pair) + " has no USD price on COUR yet — launch with HYPE.");
+    // fee mode: required, chosen in the form (CreatorMode enum: 0 CREATOR · 1 HOLDERS · 2 BUYBACK · 3 BUYBACK_BURN)
+    var mode = B.selectedMode();
+    if (mode == null) { var fm0 = document.getElementById("fMode"); if (fm0) { fm0.classList.add("bad"); fm0.scrollIntoView({ block: "center", behavior: "smooth" }); } throw err("Choose a fee mode."); }
+    // quotes with a USD price on-chain start at the contract's USD market cap (startMcQuote = 0); a quote without one
+    // needs the creator's starting market cap in quote units (D6, "USD unavailable" field injected below)
+    var startMcQuote = 0n;
+    if (!B.quotePriced(pa.address)) {
+      var smc = parseFloat(String((document.getElementById("ctStartMc") || {}).value || "").replace(/,/g, ""));
+      if (!(smc > 0)) { var fs0 = document.getElementById("fStartMc"); if (fs0) fs0.classList.add("bad"); throw err("Set the starting market cap in " + B.dispSym(o.pair) + "."); }
+      startMcQuote = C.toRaw(decStr(smc, pa.decimals || 18), pa.decimals || 18);
+    }
     // the factory pulls the initial buy in the pair asset: an approval is needed unless one is still open
     var needAppr = false;
     if (o.buyEth > 0) {
@@ -1194,7 +1228,7 @@
       var probe = await C.launchQuotePull(pa.address, 0n, CHAIN), haveW = await balanceOf(pa.address, me);
       if (haveW < probe) await C.nativeToAsset({ chainId: CHAIN, asset: pa.address, amountIn: probe - haveW, minOut: probe - haveW });
     }
-    try { r = await C.createToken({ name: o.name, symbol: o.tick, metadataURI: meta, quote: pa.address, creatorFeeBps: Math.round(o.feePct * 100), creatorMode: 0, feeRecipient: me, initialBuyQuote: initialBuy, minInitialTokens: 0n, startMcQuote: 0n, salt: C.randomSalt() }, CHAIN, phL); }
+    try { r = await C.createToken({ name: o.name, symbol: o.tick, metadataURI: meta, quote: pa.address, creatorFeeBps: Math.round(o.feePct * 100), creatorMode: mode, feeRecipient: me, initialBuyQuote: initialBuy, minInitialTokens: 0n, startMcQuote: startMcQuote, salt: C.randomSalt() }, CHAIN, phL); }
     finally { SL.end(); }
     step(1, "done"); step(2, "run");
     var token = String(r.token).toLowerCase();
@@ -1209,7 +1243,7 @@
     step(3, "done");
     try { window.dispatchEvent(new CustomEvent("cour:tx-done", { detail: { token: token, chainId: CHAIN, hash: r.txHash } })); } catch (x) {}
     var hue = hueOf(token);
-    var tok = { name: o.name, tick: o.tick, mc: "0", fdv: "—", chg: 0, cat: "new", badge: "New", age: "now", addr: token.slice(0, 6) + "…" + token.slice(-4), h: [4, 4, 4, 4, 4, 4, 4, 4], hue: hue, logo: o.logo, pair: o.pair, desc: o.desc, _mc: 0, _p0: 0, mine: true, creatorFee: o.feePct, links: o.links || {}, address: token, curve: r.curve, pairedStock: pa.address, stockDecimals: pa.decimals, mode: 0, graduated: false, progressBps: 0, lastPriceUsd: null, priceStock: 0, chainId: CHAIN };
+    var tok = { name: o.name, tick: o.tick, mc: "0", fdv: "—", chg: 0, cat: "new", badge: "New", age: "now", addr: token.slice(0, 6) + "…" + token.slice(-4), h: [4, 4, 4, 4, 4, 4, 4, 4], hue: hue, logo: o.logo, pair: o.pair, desc: o.desc, _mc: 0, _p0: 0, mine: true, creatorFee: o.feePct, links: o.links || {}, address: token, poolId: r.poolId, pairedStock: pa.address, stockDecimals: pa.decimals, mode: mode, graduated: false, progressBps: 0, lastPriceUsd: null, priceStock: 0, chainId: CHAIN };
     // market cap from the launch receipt (price after the initial buy, else the launch price), so the card
     // never shows "0"; live:true → later Trade logs from the chain feed keep it moving
     tok.live = true;
@@ -1855,6 +1889,93 @@
       + ".gbar-t{height:7px;border-radius:99px;background:var(--surface-2);border:1px solid var(--border);overflow:hidden}.gbar-t i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--lime,#c3f53c),#f5c451)}";
     document.head.appendChild(c);
   })();
+  // ---- Create: fee mode (required) + 20/80 split info + permanence warning + Launch summary row ----
+  // CreatorMode enum (src/types/CreatorMode.sol): 0 CREATOR · 1 HOLDERS · 2 BUYBACK · 3 BUYBACK_BURN. The creator
+  // side of every fee is 80 % (PLATFORM_SHARE_BPS = 2000 → 20 % to the COUR protocol). Fee (COURHook.launch) and
+  // mode (FeeVault.registerToken) have no setter: permanent after launch.
+  var MODES = [
+    { v: 0, t: "Creator", d: "The creator side of the fee goes to the fee recipient (you by default). Claim it any time." },
+    { v: 1, t: "Holders", d: "The creator side is shared with holders, pro rata to balance. Each block's fees are shared one block later, only to balances still held then." },
+    { v: 2, t: "Buyback", d: "The creator side builds a buyback budget. The fee recipient uses it to buy the token back from its pool; the bought tokens go to the fee recipient." },
+    { v: 3, t: "Buyback & burn", d: "Same as Buyback, but the bought tokens are burned." },
+  ];
+  B.modeLabel = function (v) { var m = MODES.filter(function (x) { return x.v === v; })[0]; return m ? m.t : ""; };
+  B.selectedMode = function () { var r = document.querySelector('input[name="ctMode"]:checked'); return r ? Number(r.value) : null; };
+  (function () {
+    var css = document.createElement("style");
+    css.textContent = "#fMode .md-opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin-top:8px;border:1px solid var(--border);border-radius:10px;cursor:pointer}"
+      + "#fMode .md-opt:has(input:checked){border-color:var(--lime,#c6f432);background:var(--surface-2)}"
+      + "#fMode .md-opt input{margin-top:3px}#fMode .md-opt b{display:block}#fMode .md-opt span{display:block;color:var(--muted);font-size:12.5px;line-height:1.45}"
+      + "#fMode .md-note{margin-top:8px;color:var(--muted);font-size:12.5px}#fMode .md-warn{margin-top:10px;font-weight:700;color:#ffb347}"
+      + ".ct-split{margin-top:8px;color:var(--muted);font-size:12.5px}";
+    document.head.appendChild(css);
+    function build() {
+      var fee = document.getElementById("ctFee"); if (!fee || document.getElementById("fMode")) return;
+      var feeField = fee.closest(".field"); if (!feeField) return;
+      var split = document.createElement("div"); split.className = "ct-split";
+      split.textContent = "20% of the creator fee goes to the COUR protocol; 80% goes to the creator side, used as the fee mode below says.";
+      feeField.appendChild(split);
+      var f = document.createElement("div"); f.className = "field"; f.id = "fMode";
+      f.innerHTML = "<label>Fee mode</label>"
+        + MODES.map(function (m) { return '<label class="md-opt"><input type="radio" name="ctMode" value="' + m.v + '"><div><b>' + m.t + "</b><span>" + m.d + "</span></div></label>"; }).join("")
+        + '<div class="md-note" style="display:none">Buyback is triggered by the fee recipient, within on-chain limits (min size, max 2% of reserve, within 3% of 5-min TWAP).</div>'
+        + '<div class="md-warn">Fee and mode are permanent after launch.</div>'
+        + '<div class="err">Choose a fee mode.</div>';
+      feeField.parentNode.insertBefore(f, feeField.nextSibling);
+      f.addEventListener("change", function () {
+        f.classList.remove("bad");
+        var v = B.selectedMode();
+        f.querySelector(".md-note").style.display = v === 2 || v === 3 ? "" : "none";
+        sumRow();
+      });
+    }
+    // the Launch summary is re-rendered by v8 (innerHTML) on every input: re-add the "Fee mode" row each time
+    function sumRow() {
+      var sum = document.getElementById("ctSum"); if (!sum || !sum.querySelector("h4")) return;
+      var row = sum.querySelector(".pm-row[data-mode]"), v = B.selectedMode(), txt = v == null ? "Not chosen" : B.modeLabel(v);
+      if (!row) {
+        row = document.createElement("div"); row.className = "pm-row"; row.setAttribute("data-mode", "1");
+        var feeRow = [].filter.call(sum.querySelectorAll(".pm-row"), function (r) { return /Creator fee/.test(r.textContent); })[0];
+        sum.insertBefore(row, feeRow ? feeRow.nextSibling : null);
+      }
+      row.innerHTML = "Fee mode<b></b>"; row.querySelector("b").textContent = txt;
+    }
+    new MutationObserver(function () { build(); var sum = document.getElementById("ctSum"); if (sum && sum.querySelector("h4") && !sum.querySelector(".pm-row[data-mode]")) sumRow(); })
+      .observe(document.documentElement, { childList: true, subtree: true });
+  })();
+
+  // ---- Create: "Starting market cap" field for quotes without a USD price on COUR (D6) ----
+  // A quote with a USD route in COURPriceReader starts at the contract's USD market cap; any other quote needs the
+  // creator's starting market cap in quote units — shown with "USD unavailable", hidden for priced quotes.
+  B.quotePriced = function (addr) { return (D.launchQuotes || []).indexOf(String(addr || "").toLowerCase()) >= 0; };
+  (function () {
+    var css = document.createElement("style");
+    css.textContent = "#fStartMc .usd-na{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:99px;font:700 10px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:1px solid var(--border)}"
+      + "#fStartMc small{display:block;margin-top:6px;color:var(--muted)}";
+    document.head.appendChild(css);
+    function pairAsset(sym) { var p = null; (D.pairs || []).forEach(function (x) { if (x.symbol === sym) p = x; }); return p; }
+    function sync() {
+      var sel = document.getElementById("ctPair"); if (!sel) return;
+      var anchor = document.querySelector('.pairgrid[data-for="ctPair"]'); anchor = (anchor && anchor.closest(".field")) || sel.closest(".field"); if (!anchor) return;
+      var f = document.getElementById("fStartMc");
+      if (!f) {
+        f = document.createElement("div"); f.className = "field"; f.id = "fStartMc";
+        f.innerHTML = '<label>Starting market cap (<span class="smc-sym"></span>)<span class="usd-na">USD unavailable</span></label>'
+          + '<input id="ctStartMc" placeholder="0.00" inputmode="decimal">'
+          + '<small>This pair has no USD price on COUR, so the curve starts at the market cap you set here, in <span class="smc-sym"></span>. Prices on the token page are shown in <span class="smc-sym"></span>.</small>'
+          + '<div class="err">Set a starting market cap.</div>';
+        anchor.parentNode.insertBefore(f, anchor.nextSibling);
+        f.querySelector("input").addEventListener("input", function () { f.classList.remove("bad"); });
+      }
+      var pa = pairAsset(sel.value), show = !!pa && !B.quotePriced(pa.address);
+      f.style.display = show ? "" : "none";
+      f.querySelectorAll(".smc-sym").forEach(function (e) { e.textContent = pa ? B.dispSym(pa.symbol) : ""; });
+    }
+    document.addEventListener("change", function (e) { if (e.target && e.target.id === "ctPair") sync(); }, true);
+    document.addEventListener("click", function (e) { if (e.target && e.target.closest && e.target.closest('.pairgrid[data-for="ctPair"]')) setTimeout(sync, 0); }, true);
+    new MutationObserver(function () { if (document.getElementById("ctPair") && !document.getElementById("fStartMc")) sync(); }).observe(document.documentElement, { childList: true, subtree: true });
+  })();
+
   // ---- Create: pair chips grouped "Crypto" | "Stock tokens" ----
   (function () {
     var css = document.createElement("style");

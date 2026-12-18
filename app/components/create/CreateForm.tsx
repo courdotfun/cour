@@ -13,11 +13,13 @@ import { nativeToAsset, wrappedNative } from "@/lib/features/v4swap";
 import type { Hex } from "@/lib/data/types";
 import { friendlyError } from "@/lib/ui/errors";
 
+// CreatorMode enum (src/types/CreatorMode.sol): 0 CREATOR · 1 HOLDERS · 2 BUYBACK · 3 BUYBACK_BURN. The creator side of
+// every fee is 80 % (20 % to the COUR protocol). Fee and mode have no setter on-chain: permanent after launch.
 const MODES = [
-  { v: 0, label: "Creator (you get 80%)" },
-  { v: 1, label: "Holders" },
-  { v: 2, label: "Buyback" },
-  { v: 3, label: "Buyback & burn" },
+  { v: 0, label: "Creator", desc: "The creator side of the fee goes to the fee recipient (you by default). Claim it any time." },
+  { v: 1, label: "Holders", desc: "The creator side is shared with holders, pro rata to balance. Each block's fees are shared one block later, only to balances still held then." },
+  { v: 2, label: "Buyback", desc: "The creator side builds a buyback budget. The fee recipient uses it to buy the token back from its pool; the bought tokens go to the fee recipient." },
+  { v: 3, label: "Buyback & burn", desc: "Same as Buyback, but the bought tokens are burned." },
 ];
 
 // Launches go to the active chain. Quote assets are open on-chain (any 6–18-decimal ERC-20 that is not denied, D10):
@@ -67,7 +69,7 @@ export function CreateForm() {
   const [desc, setDesc] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fee, setFee] = useState(1);
-  const [mode, setMode] = useState(0);
+  const [mode, setMode] = useState<number | null>(null); // required: no default
   const [initialBuy, setInitialBuy] = useState("");
   const [links, setLinks] = useState({ website: "", x: "", telegram: "", discord: "" });
   const [account, setAccount] = useState<string | null>(null);
@@ -136,6 +138,7 @@ export function CreateForm() {
     setErr(null);
     try {
       if (!quote || quoteErr) throw new Error(quoteErr ?? "Pick a quote asset.");
+      if (mode === null) throw new Error("Choose a fee mode.");
       const initialBuyQuote = initialBuy && parseFloat(initialBuy) > 0 ? parseUnits(initialBuy.trim(), quote.decimals) : 0n;
       const startMcQuote = quote.priced ? 0n : startMc && parseFloat(startMc) > 0 ? parseUnits(startMc.trim(), quote.decimals) : 0n;
       if (!quote.priced && startMcQuote === 0n) throw new Error(`Set the starting market cap in ${quote.symbol}.`);
@@ -265,12 +268,6 @@ export function CreateForm() {
             </div>
           )}
           <div className="field">
-            <label>Fee mode</label>
-            <select className="ct-select" value={mode} onChange={(e) => setMode(Number(e.target.value))}>
-              {MODES.map((m) => <option key={m.v} value={m.v}>{m.label}</option>)}
-            </select>
-          </div>
-          <div className="field">
             <label>Initial buy ({quote ? (quote.address === WHYPE ? "HYPE" : quote.symbol) : "quote"}, optional)</label>
             <input value={initialBuy} onChange={(e) => setInitialBuy(e.target.value)} placeholder="0.00" inputMode="decimal" />
           </div>
@@ -278,6 +275,20 @@ export function CreateForm() {
             <div className="ct-feehd"><label>Creator fee</label><b>{fee}%</b></div>
             <input type="range" className="ct-range" min={1} max={10} step={1} value={fee} onChange={(e) => setFee(Number(e.target.value))} aria-label="Creator fee percent" />
             <div className="ct-scale"><span>1%</span><span>5%</span><span>10%</span></div>
+            <small style={{ display: "block", marginTop: 8, color: "var(--muted)" }}>20% of the creator fee goes to the COUR protocol; 80% goes to the creator side, used as the fee mode below says.</small>
+          </div>
+          <div className="field">
+            <label>Fee mode</label>
+            {MODES.map((m) => (
+              <label key={m.v} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", marginTop: 8, border: `1px solid ${mode === m.v ? "var(--lime, #c6f432)" : "var(--border)"}`, borderRadius: 10, cursor: "pointer" }}>
+                <input type="radio" name="ctMode" value={m.v} checked={mode === m.v} onChange={() => setMode(m.v)} style={{ marginTop: 3 }} />
+                <div><b>{m.label}</b><small style={{ display: "block", color: "var(--muted)" }}>{m.desc}</small></div>
+              </label>
+            ))}
+            {(mode === 2 || mode === 3) && (
+              <small style={{ display: "block", marginTop: 8, color: "var(--muted)" }}>Buyback is triggered by the fee recipient, within on-chain limits (min size, max 2% of reserve, within 3% of 5-min TWAP).</small>
+            )}
+            <div style={{ marginTop: 10, fontWeight: 700, color: "#ffb347" }}>Fee and mode are permanent after launch.</div>
           </div>
           <div className="field">
             <label>Links <small style={{ fontWeight: 400, color: "var(--muted)" }}>(optional)</small></label>
