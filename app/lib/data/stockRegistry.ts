@@ -44,9 +44,10 @@ export const STOCK_REGISTRY: StockEntry[] = activeChains().flatMap((c) =>
     name: a.name,
     token: a.address,
     tokenDecimals: a.decimals,
-    ...(a.price.kind === "v3-twap"
-      ? { pool: a.price.pool, quote: a.price.quote, feeTier: a.price.feeTier }
-      : { pool: "0x0000000000000000000000000000000000000000" as Hex, quote: "USDC" as Quote, feeTier: a.price.fee, v4: { poolId: a.price.poolId, quote: a.price.quote, assetIs0: a.price.assetIs0 } }),
+    pool: "0x0000000000000000000000000000000000000000" as Hex,
+    quote: "USDC" as Quote,
+    feeTier: a.price.fee,
+    v4: { poolId: a.price.poolId, quote: a.price.quote, assetIs0: a.price.assetIs0 },
     logo: STOCK_LOGOS[a.symbol],
   })),
 );

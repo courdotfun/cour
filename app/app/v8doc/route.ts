@@ -70,7 +70,7 @@ function netData(id: number, extra: Record<string, unknown>) {
     poolManager: c?.contracts?.poolManager ?? null,
     feeVault: c?.contracts?.feeVault ?? null,
     factory: c?.contracts?.factory ?? null,
-    router: c?.contracts?.router ?? null,
+    universalRouter: c?.contracts?.universalRouter ?? null,
     explorer: c?.explorer.url ?? "",
     explorerAlt: c?.explorerAlt?.url ?? "",
     add: c ? { chainId: "0x" + id.toString(16), chainName: c.name, nativeCurrency: c.nativeCurrency, rpcUrls: [c.rpcUrl], blockExplorerUrls: c.explorer.url ? [c.explorer.url] : [] } : null,

@@ -3,7 +3,17 @@ import { parseAbi, type Hex } from "viem";
 import { publicClientFor } from "@/lib/chain/client";
 import { getChain } from "@/lib/chains/registry";
 import type { StockEntry } from "./stockRegistry";
-import type { StockPrice } from "./v3price";
+
+export interface StockPrice {
+  chainId: number;
+  sym: string;
+  name: string;
+  token: Hex;
+  logo?: string;
+  priceUsd: number | null; // null if the pool/quote can't be priced (never a guess)
+  chg24h: number | null; // percent; null → UI shows "—"
+  liquid: boolean; // passed the liquidity check
+}
 
 // DISPLAY prices for Elysium pair assets (Stocks row, Stock page, Create chips): the v4 pool SPOT
 // through the official StateView, valued in USD through USDC directly or HYPE → USDC (the WHYPE
