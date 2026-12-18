@@ -10,6 +10,7 @@ import type { Hex } from "viem";
 import { nativeUsd } from "@/lib/server/nativePrice";
 import { DEFAULT_CHAIN_ID, EXCLUDED_TOKENS, OFFICIAL_COUR_TOKEN, requireActiveChain, VISIBLE_CHAIN_IDS, launchablePairAssets, getChain, pairAssets } from "@/lib/chains/registry";
 import { v8TokenDetail } from "@/lib/server/v8token";
+import { recentReadErrors } from "@/lib/server/readErrors";
 import { createPublicClient, http } from "viem";
 import { priceReaderAbi } from "@/lib/chain/abi";
 import { DOCS2, DOCS2_BY_SLUG } from "@/lib/docs/v2";
@@ -183,6 +184,8 @@ async function buildPublic(origin: string): Promise<PublicData> {
     pairs: launchablePairAssets(DEFAULT_CHAIN_ID).map((a) => ({ symbol: a.symbol, address: a.address, decimals: a.decimals, quote: a.price.kind === "v4-recorded" ? a.price.quote : null, poolId: a.price.kind === "v4-recorded" ? a.price.poolId : null, fee: a.price.kind === "v4-recorded" ? a.price.fee : null })),
     hopFees,
     officialCour: OFFICIAL,
+    // failed on-chain reads of the last 2 minutes (lib/server/readErrors.ts) — the UI shows them as errors
+    readErrors: recentReadErrors().map((e) => ({ source: e.source, message: e.message })),
     // tokens kept out of every listing / live feed (lib/chain/excluded-tokens.json)
     excludedTokens: [...EXCLUDED_TOKENS],
     social: {
@@ -215,7 +218,8 @@ export async function GET(req: NextRequest) {
   const path = req.nextUrl.searchParams.get("p") ?? "/";
   // token page: preload its detail (in parallel with the shared data) so v8's first render shows real stats
   const tm = /^\/token\/(0x[0-9a-fA-F]{40})$/.exec(path);
-  const [P, token] = await Promise.all([getPublic(req.nextUrl.origin), tm ? v8TokenDetail(tm[1].toLowerCase()).catch(() => null) : Promise.resolve(null)]);
+  let tokenReadError = false; // the token page's detail READ failed → shown as an error, never as "not found"
+  const [P, token] = await Promise.all([getPublic(req.nextUrl.origin), tm ? v8TokenDetail(tm[1].toLowerCase()).catch(() => { tokenReadError = true; return null; }) : Promise.resolve(null)]);
   const html = P.html, tokens = P.tokens;
   // docs live inside the app shell (owner 12 Dec): /docs/<slug> → the docs view, content rendered here
   const dm = /^\/docs(?:\/([a-z0-9-]+))?$/.exec(path);
@@ -234,7 +238,7 @@ export async function GET(req: NextRequest) {
   }
   // /roadmap: public 2027 roadmap (config/roadmap.ts), rendered client-side by docs-view.js in the same shell
   const rm = /^\/roadmap\/?$/.test(path);
-  const data = { ...P.data, token, docs, roadmap: ROADMAP, rmBoot: rm || undefined, at: Date.now(), pubAt: P.at };
+  const data = { ...P.data, token, tokenReadError, docs, roadmap: ROADMAP, rmBoot: rm || undefined, at: Date.now(), pubAt: P.at };
   const hash = initHash(path, tokens);
   // link previews: server-rendered og/twitter tags (crawlers do not run JS). Token pages get their
   // own title + the dynamic card from app/token/[address]/opengraph-image.tsx.

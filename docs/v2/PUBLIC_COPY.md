@@ -80,3 +80,29 @@ call), `src/libraries/Constants.sol`, `src/COURHook.sol` (`_updateObs`, `_meanTi
   `FeeVault.tokenData(token).minBuyback`. Example (mainnet, CTEST, WHYPE quote): `minBuyback` = 0.754018805201277625
   WHYPE.
 - **Slippage:** the caller passes `minTokensOut` (`Slippage` otherwise). Buyback swaps pay no fee and no tax.
+
+## Buyback copy (owner 2026-12-19 — use as written; every number checked against the deployed contracts)
+
+> **Buybacks are not automatic.** In the Buyback and Buyback & burn modes, the creator side of the fee (80 %) builds a
+> buyback budget in the FeeVault. A buyback runs only when the token's **fee recipient** (by default the creator)
+> calls it — in both modes, nobody else can.
+>
+> - **Buyback:** the bought tokens go to the fee recipient.
+> - **Buyback & burn:** the bought tokens are burned (sent to 0x…dEaD, verifiable on the explorer). *(UI: "burned".)*
+>
+> **Guards on every buyback** (the contract refuses it otherwise):
+> - **Minimum:** 0.40 % of the token's graduation raise, but never more than the cap below.
+> - **Maximum per buyback:** 2 % of the quote reserve held by the COUR position (the curve before graduation, the
+>   locked LP after).
+> - **Price check:** the pool price must be within ±3 % of its 5-minute TWAP (exact contract band: +3.00 % / −2.92 %,
+>   296 ticks).
+> - **Price history:** at least 5 minutes of pool price history (300 seconds) before the first buyback.
+> - The caller sets a minimum number of tokens out (slippage protection). Buybacks pay no fee and no anti-snipe tax.
+
+Never: "automatic buyback", "auto-buyback", or any wording that implies buybacks run by themselves. LP copy stays
+"locked forever in the COUR hook" — never mixed with the burn address.
+
+Source: `src/COURFeeVault.sol` `executeBuyback` (`msg.sender != t.feeRecipient → OnlyRecipient` for BUYBACK and
+BUYBACK_BURN alike; recipient = `t.feeRecipient` or `Constants.DEAD`), `src/libraries/Constants.sol`
+(`MIN_BUYBACK_BPS_OF_RAISE = 40`, `BUYBACK_MAX_POOL_BPS = 200`, `BUYBACK_MAX_DEVIATION_TICKS = 296`,
+`HOOK_TWAP_WINDOW = 300`).

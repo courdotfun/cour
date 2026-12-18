@@ -1,6 +1,7 @@
 import "server-only";
 import { getChain } from "@/lib/chains/registry";
 import { serverClientFor } from "./chain";
+import { noteReadError } from "./readErrors";
 
 const poolAbi = [
   { type: "function", name: "slot0", stateMutability: "view", inputs: [], outputs: [{ type: "uint160" }, { type: "int24" }, { type: "uint16" }, { type: "uint16" }, { type: "uint16" }, { type: "uint8" }, { type: "bool" }] },
@@ -22,7 +23,8 @@ export async function nativeUsd(chainId: number): Promise<number | null> {
     const p = (Number(s0[0]) / 2 ** 96) ** 2; // token1 raw per token0 raw
     const wethIs0 = String(t0).toLowerCase() === weth.toLowerCase();
     return wethIs0 ? p * 1e12 : p > 0 ? 1e12 / p : null;
-  } catch {
+  } catch (e) {
+    noteReadError(`native USD price (chain ${chainId})`, e);
     return null;
   }
 }

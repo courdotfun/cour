@@ -13,21 +13,31 @@ export async function erc20Balance(token: Hex, owner: Hex, chainId: number = DEF
   return (await publicClientFor(chainId).readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [owner] })) as bigint;
 }
 
+/** A read that FAILED (RPC error) — distinct from "no USD price". Callers must show it as an error. */
+export class PriceReadError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PriceReadError";
+  }
+}
+
 /**
  * USD per WHOLE unit of a quote asset from COURPriceReader.tryUsd (the price source the Factory uses at launch;
- * USDC = $1). null = the asset has no USD route or its guard fails right now (the UI then shows quote units only).
+ * USDC = $1). null = the asset has no USD price on COUR (no route, or its guard fails) — the UI then shows quote
+ * units. A failed READ throws PriceReadError: it is never turned into "no price".
  */
 export async function quoteUsd(asset: Hex, chainId: number = DEFAULT_CHAIN_ID): Promise<number | null> {
+  const { contracts } = requireActiveChain(chainId);
+  let r: readonly [boolean, bigint, bigint];
   try {
-    const { contracts } = requireActiveChain(chainId);
-    const [ok, priceX18] = (await publicClientFor(chainId).readContract({
+    r = (await publicClientFor(chainId).readContract({
       address: contracts.priceReader,
       abi: priceReaderAbi,
       functionName: "tryUsd",
       args: [asset],
     })) as readonly [boolean, bigint, bigint];
-    return ok && priceX18 > 0n ? Number(priceX18) / 1e18 : null;
-  } catch {
-    return null;
+  } catch (e) {
+    throw new PriceReadError(`USD price of ${asset} could not be read: ${(e as { shortMessage?: string })?.shortMessage ?? String(e)}`);
   }
+  return r[0] && r[1] > 0n ? Number(r[1]) / 1e18 : null;
 }

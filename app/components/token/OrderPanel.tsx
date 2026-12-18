@@ -73,6 +73,8 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
   const [market, setMarket] = useState<TokenMarket | null>(null);
   const [marketErr, setMarketErr] = useState<string | null>(null);
   const [stockUsd, setStockUsd] = useState<number | null>(null);
+  /** the USD price READ failed (not "no USD price") — shown as an error line */
+  const [usdErr, setUsdErr] = useState(false);
   const [quote, setQuote] = useState<TradeQuote | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [quoteErr, setQuoteErr] = useState<string | null>(null);
@@ -99,7 +101,9 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
       loadMarket(chainId, t.address)
         .then((m) => live && setMarket(m))
         .catch((e) => live && setMarketErr(friendlyError(e, "Loading this market").message));
-    quoteUsd(t.pairedStock, chainId).then((v) => live && setStockUsd(v));
+    quoteUsd(t.pairedStock, chainId)
+      .then((v) => { if (live) { setStockUsd(v); setUsdErr(false); } })
+      .catch(() => { if (live) { setStockUsd(null); setUsdErr(true); } });
     return () => {
       live = false;
     };
@@ -333,6 +337,7 @@ export function OrderPanel({ t, kind = "token", children }: { t: UiToken; kind?:
         </div>
         {quote && (
           <div className="ord-break" data-quote="">
+            {usdErr && <div className="ord-sum" style={{ color: "#ff6b6b" }}><span>USD price could not be read — amounts are in {pairSym}</span></div>}
             {!isStock && <div className="ord-sum"><span>Creator fee ({(quote.feeBps / 100).toFixed(2)}%)</span><span className="ord-sum-v">{fmtAmt(fromRaw(quote.fee, pairDec))} {pairSym}</span></div>}
             {quote.tax > 0n && (
               <div className="ord-sum"><span>Anti-snipe tax</span><span className="ord-sum-v" style={{ color: "var(--down, #ff5c5c)" }}>{fmtAmt(fromRaw(quote.tax, pairDec))} {pairSym}</span></div>

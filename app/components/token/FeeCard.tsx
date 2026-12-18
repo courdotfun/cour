@@ -113,7 +113,7 @@ export function FeeCard({
             : s.priceInBand === false
               ? "Price is more than 3% away from its 5-minute average"
               : undefined;
-    extra.push(`Max per buyback ${fmt(fromRaw(s.buybackMaxIn, dec))} ${pair} (${usd(s.buybackUsd)}) · min ${fmt(fromRaw(s.buybackMinIn, dec))} ${pair}`);
+    extra.push(`Max per buyback ${fmt(fromRaw(s.buybackMaxIn, dec))} ${pair} (${s.stockUsdError ? "USD price could not be read" : usd(s.buybackUsd)}) · min ${fmt(fromRaw(s.buybackMinIn, dec))} ${pair}`);
     if (isRecipient) action = { label: m.mode === MODE.BUYBACK_BURN ? "Buy back & burn" : "Buy back", go: () => executeBuyback(chainId, s, 100, on), enabled: !why, why };
   }
 

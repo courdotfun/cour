@@ -1,6 +1,16 @@
 import { createPublicClient, defineChain, http, type Chain, type PublicClient } from "viem";
 import { DEFAULT_CHAIN_ID, requireActiveChain, requireChain } from "../chains/registry";
 
+const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11" as const;
+
+/**
+ * RPC batching limits, measured on the public Elysium RPC (2026-12-19): JSON-RPC batches of 5–10 calls always pass;
+ * 20 calls → 25 % fail, 40 → 75 %, 80 → 79 % (error -32017). Larger batches made reads fail SILENTLY (callers saw
+ * "no price"). So: JSON-RPC batches ≤ 8 calls, and contract reads aggregated through Multicall3 (one eth_call).
+ */
+export const SAFE_TRANSPORT_BATCH = { batchSize: 8, wait: 16 } as const;
+export const SAFE_CLIENT_BATCH = { multicall: { batchSize: 2048, wait: 16 } } as const;
+
 /** viem Chain definition for any registry chain. */
 const chainDefs = new Map<number, Chain>();
 export function viemChain(chainId: number): Chain {
@@ -13,6 +23,8 @@ export function viemChain(chainId: number): Chain {
     nativeCurrency: c.nativeCurrency,
     rpcUrls: { default: { http: c.rpcUrl ? [c.rpcUrl] : [] }, public: { http: c.rpcUrl ? [c.rpcUrl] : [] } },
     blockExplorers: c.explorer.url ? { default: { name: c.explorer.name, url: c.explorer.url } } : undefined,
+    // canonical Multicall3 (code checked on Elysium): contract reads are aggregated into one eth_call
+    contracts: { multicall3: { address: MULTICALL3 } },
   });
   chainDefs.set(chainId, def);
   return def;
@@ -32,13 +44,14 @@ export function publicClientFor(chainId: number): PublicClient {
   const c = requireActiveChain(chainId);
   const client = createPublicClient({
     chain: viemChain(chainId),
-    transport: http(readUrl(chainId, c.rpcUrl), { batch: { batchSize: 40, wait: 16 }, retryCount: 2, timeout: 15_000 }),
+    transport: http(readUrl(chainId, c.rpcUrl), { batch: SAFE_TRANSPORT_BATCH, retryCount: 2, timeout: 15_000 }),
+    batch: SAFE_CLIENT_BATCH,
   }) as PublicClient;
   clients.set(chainId, client);
   return client;
 }
 
-// Back-compat: the default (Robinhood) chain + client used by existing single-chain code.
+// Back-compat: the default chain + client used by existing single-chain code.
 export const robinhoodChain = viemChain(DEFAULT_CHAIN_ID);
 export const publicClient: PublicClient = publicClientFor(DEFAULT_CHAIN_ID);
 export const CHAIN_ID = DEFAULT_CHAIN_ID;

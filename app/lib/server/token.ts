@@ -6,6 +6,7 @@ import { erc20Abi, factoryAbi, feeVaultAbi, hookAbi, tokenAbi } from "@/lib/chai
 import { DEFAULT_CHAIN_ID, requireActiveChain, type Hex } from "@/lib/chains/registry";
 import { quoteUsd } from "@/lib/data/onchain";
 import { serverClientFor } from "./chain";
+import { noteReadError } from "./readErrors";
 
 const stateViewAbi = [
   {
@@ -39,7 +40,8 @@ async function liquidityUsdOnchain(row: TokenRow, chainId: number): Promise<numb
     if (px === null) return null;
     const whole = Number(reserve) / 10 ** row.stockDecimals;
     return whole * px * (row.graduated ? 2 : 1);
-  } catch {
+  } catch (e) {
+    noteReadError(`liquidity ${row.address}`, e);
     return null;
   }
 }
@@ -54,9 +56,13 @@ export async function onchainTokenRow(addr: string, chainId: number = DEFAULT_CH
   const c = requireActiveChain(chainId);
   const pc = serverClientFor(chainId);
   const token = addr as Hex;
+  // "not a COUR token" (phase NONE) → null → not found; a failed READ throws (never shown as "not found")
+  const s = (await pc.readContract({ address: c.contracts.hook, abi: hookAbi, functionName: "poolState", args: [token] }).catch((e) => {
+    noteReadError(`token ${token}`, e);
+    throw e;
+  })) as any;
+  if (!s || Number(s.phase) === 0) return null;
   try {
-    const s = (await pc.readContract({ address: c.contracts.hook, abi: hookAbi, functionName: "poolState", args: [token] })) as any;
-    if (!s || Number(s.phase) === 0) return null;
     const [td, name, symbol, metadataURI, progressBps, poolKeyId] = await Promise.all([
       pc.readContract({ address: c.contracts.feeVault, abi: feeVaultAbi, functionName: "tokenData", args: [token] }) as Promise<any>,
       pc.readContract({ address: token, abi: tokenAbi, functionName: "name" }) as Promise<string>,
@@ -71,7 +77,10 @@ export async function onchainTokenRow(addr: string, chainId: number = DEFAULT_CH
     const p = (Number(sqrtP) / 2 ** 96) ** 2; // currency1 per currency0 (raw)
     const quotePerTokenRaw = s.tokenIsZero ? p : p > 0 ? 1 / p : 0;
     const priceStock = quotePerTokenRaw * 10 ** (18 - sdec);
-    const usd = await quoteUsd(quote, chainId);
+    const usd = await quoteUsd(quote, chainId).catch((e) => {
+      noteReadError(`USD price ${quote}`, e);
+      return null;
+    });
     const lc = (a: string) => a.toLowerCase() as Hex;
     return {
       address: lc(token),
@@ -102,8 +111,9 @@ export async function onchainTokenRow(addr: string, chainId: number = DEFAULT_CH
       lastTradeAt: null,
       chainId,
     };
-  } catch {
-    return null;
+  } catch (e) {
+    noteReadError(`token ${token}`, e);
+    throw e;
   }
 }
 

@@ -1,19 +1,9 @@
 import "server-only";
 import { createPublicClient, http, type Hex } from "viem";
-import { robinhoodChain, viemChain } from "@/lib/chain/client";
+import { SAFE_CLIENT_BATCH, SAFE_TRANSPORT_BATCH, viemChain } from "@/lib/chain/client";
 import { DEFAULT_CHAIN_ID, requireChain } from "@/lib/chains/registry";
 import { indexerJson } from "./indexer";
 
-const RPC =
-  process.env.RPC_URL ??
-  process.env.NEXT_PUBLIC_RPC_URL ??
-  "https://rpc.mainnet.chain.robinhood.com";
-
-// Server-side read client (may use a private RPC via RPC_URL).
-export const serverClient = createPublicClient({
-  chain: robinhoodChain,
-  transport: http(RPC, { batch: true }),
-});
 
 const tokenCreatorAbi = [
   { type: "function", name: "creator", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
@@ -22,15 +12,14 @@ const tokenCreatorAbi = [
 /** Server read client for an active chain (RPC_URL_<id> overrides the registry RPC). */
 const serverClients = new Map<number, ReturnType<typeof createPublicClient>>();
 export function serverClientFor(chainId: number) {
-  // serverClient is the ROBINHOOD client (RPC_URL); every other chain (incl. Elysium when it is the
-  // default network) gets its own client on RPC_URL_<id> or the registry RPC
-  if (chainId === 4663) return serverClient;
+  // one client per chain on RPC_URL_<id> or the registry RPC (safe batching: see lib/chain/client.ts)
   const hit = serverClients.get(chainId);
   if (hit) return hit;
   const c = requireChain(chainId); // read-only client: known chains (Elysium HYPE price before COUR is live there)
   const client = createPublicClient({
     chain: viemChain(chainId),
-    transport: http(process.env[`RPC_URL_${chainId}`] ?? c.rpcUrl, { batch: true }),
+    transport: http(process.env[`RPC_URL_${chainId}`] ?? c.rpcUrl, { batch: SAFE_TRANSPORT_BATCH, retryCount: 2, timeout: 15_000 }),
+    batch: SAFE_CLIENT_BATCH,
   });
   serverClients.set(chainId, client);
   return client;

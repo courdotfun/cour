@@ -38,6 +38,8 @@ export interface FeeState {
   buybackMinIn: bigint;
   buybackUsd: number | null;
   stockUsd: number | null;
+  /** the quote's USD price READ failed (RPC error) — distinct from "no USD price" */
+  stockUsdError: boolean;
   /** BUYBACK modes: ≥ 300 s of TWAP history */
   twapReady: boolean | null;
   /** BUYBACK modes: spot within the TWAP band right now */
@@ -48,13 +50,17 @@ export async function loadFeeState(chainId: number, token: Hex, account: Hex | n
   const { contracts } = requireActiveChain(chainId);
   const pc = publicClientFor(chainId);
   const market = await loadMarket(chainId, token);
-  const [td, holderPending, stockUsd] = await Promise.all([
+  const [td, holderPending, usdRead] = await Promise.all([
     pc.readContract({ address: contracts.feeVault, abi: feeVaultAbi, functionName: "tokenData", args: [token] }) as Promise<any>,
     account && market.mode === MODE.HOLDERS
       ? (pc.readContract({ address: contracts.feeVault, abi: feeVaultAbi, functionName: "pendingHolder", args: [token, account] }) as Promise<bigint>)
       : Promise.resolve(0n),
-    quoteUsd(market.stock, chainId),
+    quoteUsd(market.stock, chainId).then(
+      (v) => ({ v, err: false }),
+      () => ({ v: null as number | null, err: true }),
+    ),
   ]);
+  const stockUsd = usdRead.v;
   const creatorOwed = BigInt(td.creatorOwed);
   const buybackOwed = BigInt(td.buybackOwed);
 
@@ -86,6 +92,7 @@ export async function loadFeeState(chainId: number, token: Hex, account: Hex | n
     buybackMinIn,
     buybackUsd: stockUsd === null ? null : whole(buybackMaxIn) * stockUsd,
     stockUsd,
+    stockUsdError: usdRead.err,
     twapReady,
     priceInBand,
   };
