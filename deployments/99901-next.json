@@ -1,5 +1,5 @@
 {
-  "status": "DEPLOYED — not public yet (launchesPaused=true; ownership pending owner accept)",
+  "status": "DEPLOYED — not public yet (launchesPaused=true; owned by owner)",
   "chainId": 99901,
   "deployedOn": "2026-12-18",
   "sourceTag": "audit-freeze-v2",
@@ -155,8 +155,28 @@
     "sweepToOwner": "0x5a4165d62106681e433fdc2e99b35a02f94e98f936d721a7e2a9084c0114069c"
   },
   "ownerActionsPending": [
-    "acceptOwnership() on COURFeeVault, COURPriceReader, COURFactory (script/owner/admin.html)",
-    "setLaunchesPaused(false) on COURFactory when the new frontend is ready (admin.html)"
+    "setLaunchesPaused(false) on COURFactory when the new frontend is ready (admin.html, type OPEN)"
   ],
-  "note": "deployments/99901.json still describes the live OLD set used by the current frontend; swap at go-live."
+  "note": "deployments/99901.json still describes the live OLD set used by the current frontend; swap at go-live.",
+  "ownershipAccepted": {
+    "block": 27283457,
+    "tx": "0xa160caac1710bdee8d4f85f2ccdb29f89ee3a4c16e5bcb91593aea9cc24601bb",
+    "note": "owner() = owner, pendingOwner = 0 on vault/reader/factory (checked block 27,283,867)"
+  },
+  "incidents": [
+    {
+      "what": "launches opened by mis-click, then re-paused by the owner",
+      "open": {
+        "block": 27283613,
+        "tx": "0x76b104fd14ceb7389510d07f2272355103f4fed42102c02d2b19beb2ca889368",
+        "utc": "2026-12-18T16:59:19Z"
+      },
+      "closed": {
+        "block": 27285682,
+        "tx": "0x4f711c2e52c203d9e347d8e8fbb5962938a05dc9e08800328fea5dc0e89e4db8",
+        "utc": "2026-12-18T17:03:19Z"
+      },
+      "launchesDuringWindow": 0
+    }
+  ]
 }

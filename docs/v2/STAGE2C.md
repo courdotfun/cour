@@ -1,0 +1,33 @@
+# Stage 2c — frontend, docs, API, kit, indexer for the deployed COUR set
+
+Contracts: `deployments/99901-next.json` (deployed 2026-12-18 from `audit-freeze-v2`, launches **paused**, owned by the
+owner). Public launches open only when the owner presses "Open public launches" in `script/owner/admin.html` after
+approving this stage. Nothing here opens them.
+
+## Rules (owner)
+
+- Public copy says **COUR** only — never v1/v2/"old"/"new" (frontend, docs, API, kit, SDK, ABIs, events, tokenlist).
+- **CTEST** `0x46EEE12D9A6054a39Bc8D32eb17Ec1D8d2cA3912` is excluded from every listing (market, explore, leaderboard,
+  search, tokenlist, public API lists). One shared exclusion list, used by the indexer queries, API and tokenlist.
+- Tokens of the previous Factory (`0x6F0B…ee10`, 12 tokens) are **hidden from all listings**. Their page stays
+  reachable by direct URL, read-only (balances, links to the explorer), with no version wording. Not indexed by the
+  new indexer; not in the tokenlist.
+- LP copy: "LP locked forever (owned by the immutable COUR hook, no withdrawal path)" — never "burned to dEaD".
+- Anti-snipe tax: 100 % to the COUR treasury (copy in `docs/v2/PUBLIC_COPY.md`). Buys use the extreme price limit
+  (D-C), HOLDERS one-block delay + contract holders (D-A/D-D).
+- `cour.fun` keeps serving the live site until the owner's go-live OK: work on `v8-port`, preview deploys only,
+  auto-promote stays OFF. `deployments/99901.json` / `app/lib/chain/deployment-99901.json` are swapped at go-live.
+
+## Workstreams (in order — each ends with tests + a preview check)
+
+| # | Area | What changes |
+|---|---|---|
+| A | ABIs + addresses | `app/lib/chain/abi/*` and `packages/cour-sdk` regenerated from `out/` (Factory, FeeVault, Hook, PriceReader, Token; no Router/Curve/Graduation). Registry: contracts without `router`; v4 Quoter / Universal Router / Permit2 from `docs/CHAIN_FACTS.md`. Shared `excluded-tokens.json`. |
+| B | Indexer | New Elysium data source for the deployed set only (start block 27,276,822): Factory `TokenLaunched`, Hook `Trade`/`Graduated`, FeeVault events, token `Transfer` (holders), PoolManager `Swap` filtered to COUR pool ids. Choice of engine (Envio HyperIndex vs Ponder) decided on measured lag (`docs/INDEXER_LAG.md`). |
+| C | Trading + launch | Buy/sell via the official Universal Router (`V4_SWAP`, Permit2), quotes via V4Quoter, `amountOutMinimum` slippage, extreme price limit on buys. Launch form → new `CreateParams` (quote, fee 1–10 %, mode, initial buy, salt). Claims: `claim`, `claimHolder`, `executeBuyback`; `pendingHolder` incl. next-block queue. |
+| D | Market / explore / leaderboard / token page | Data from the new indexer; curve progress `progressBps`, `quoteToGraduate`; graduated state from `Graduated`; CTEST + previous-Factory tokens filtered; read-only page for previous-Factory tokens. |
+| E | API + tokenlist | `/api/public/token/:address` on the new events; `/tokenlist.json` (Uniswap token-list schema, logos from metadata, CTEST excluded, versioned); llms.txt. |
+| F | Auto-verification | Every new `TokenLaunched` → explorer `verifysourcecode` with licenseType 3 (MIT). The COURToken standard-JSON input is identical for every token (only constructor args differ), so it is generated once at build time and the job submits it with args read on-chain — no forge at runtime. Retries + status log. |
+| G | Metadata / logo | Upload (`/api/upload`, IPFS) → `metadataURI`; `/api/token-image/:address` + OG image read the new `TokenLaunched.metadataURI`; size/type limits; fallback logo. |
+| H | Docs + integration kit | `app/lib/docs/v2.ts`, `docs/INTEGRATION_KIT.md` → `gen-docs-kit.mjs`: replace with `PUBLIC_COPY.md`, addresses, events, Universal Router examples. No version wording (grep gate). |
+| I | Go-live gate (owner) | Preview E2E with a wallet on mainnet (launch blocked while paused → verified via fork), copy grep gate, CTEST/previous-Factory filter checks, then the owner OKs, the deployment files are swapped, promote, owner opens launches. |
