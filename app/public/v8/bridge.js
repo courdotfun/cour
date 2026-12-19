@@ -1920,8 +1920,11 @@
       + "#fMode .md-opt span{display:block;margin-top:6px;color:var(--muted);font-size:12.5px;line-height:1.45}"
       + "#fMode .md-opt .md-ck{position:absolute;top:12px;right:12px;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--muted)}"
       + "#fMode .md-opt:has(input:checked) .md-ck{border-color:var(--lime,#2fd39a);background:radial-gradient(circle,var(--lime,#2fd39a) 0 45%,transparent 50%)}"
-      + "#fMode .md-each{margin-top:10px;font-size:13px;color:var(--text)}#fMode .md-each b{font-weight:700}"
-      + "#fMode .md-note{margin-top:8px;color:var(--muted);font-size:12.5px}#fMode .md-warn{margin-top:10px;font-weight:700;color:#ffb347}"
+      // small, quiet helper lines (same size on desktop and phone; plain body font, never the display font)
+      + "#fMode .md-each,#fMode .md-note,#fMode .md-warn{font:400 12px/1.45 var(--sans,system-ui)!important;letter-spacing:0!important;text-transform:none!important}"
+      + "#fMode .md-each{margin-top:10px;color:var(--muted)}#fMode .md-each b{font:inherit!important;font-weight:600!important;color:var(--text)}"
+      + "#fMode .md-note{margin-top:4px;color:var(--muted)}"
+      + "#fMode .md-warn{margin-top:4px;color:var(--muted)}#fMode .md-warn::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#e0a84a;margin-right:6px;vertical-align:1px}"
       + ".ct-split{margin-top:8px;color:var(--muted);font-size:12.5px}";
     document.head.appendChild(css);
     function build() {
