@@ -38,6 +38,7 @@ describe("v8 copy fixes", () => {
       /Stock Reserve<\/|the Stock Reserve\.|from Stock Reserve|Stock Reserve<\/div>/,
       /Most pools pay about|Yep! Open a token or stock, pick Limit/,
       /NVDA, TSLA, AAPL, META, MSFT, AMZN, GOOGL, SPY and QQQ/,
+      /Earn fees on every swap|earn trading fees|earn a share of every swap fee|earn swap fees|Earn fees while you wait|You earn fees|Earn \/ Pools/i,
     ];
     for (const re of visible) expect(html, String(re)).not.toMatch(re);
   });

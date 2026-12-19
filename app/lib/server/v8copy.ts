@@ -82,6 +82,46 @@ const TOPICS = String.raw`    var TOPICS=(function(){
 
 /** Plain string fixes [anchor in doc.html, replacement]. */
 export const V8_COPY_FIXES: [string, string][] = [
+  // ── No LP-fee / provide-liquidity claims until that feature is live (owner, 19 Dec 2026). COUR pools have LP fee 0
+  // and the graduation liquidity is locked forever in the COUR hook; COUR offers no way to add liquidity today.
+  // Home promo slide 2 → launch slide
+  [
+    `<div class="promo-tag">POOLS</div>
+          <h2>Earn fees on every swap.</h2>
+          <p class="promo-sub">Add liquidity to any token&#47;stock pair and earn trading fees.</p>
+          <button class="promo-btn" onclick="showView('pools')">Provide liquidity</button>`,
+    `<div class="promo-tag">LAUNCH</div>
+          <h2>Launch on Elysium.</h2>
+          <p class="promo-sub">Open market from launch: every token trades in its own Uniswap v4 pool.</p>
+          <button class="promo-btn" onclick="showView('create')">Launch a token</button>`,
+  ],
+  // Pools page
+  [
+    `<div class="pl-sub">Every token on COUR trades against a real stock. Provide liquidity to a pair and earn a share of every swap fee.</div>`,
+    `<div class="pl-sub">Graduated COUR tokens trade in their own Uniswap v4 pool. Their liquidity is locked forever in the COUR hook. Adding liquidity on COUR is not available yet.</div>`,
+  ],
+  [
+    `<div>The quote side is a stock, so your position moves with the stock too. If the stock falls while the token rises, you end up with more shares but less dollar value. Check the simulator inside any pool before you deposit.</div>`,
+    `<div>Pools appear here when a token graduates from its bonding curve. Nothing on this page earns fees.</div>`,
+  ],
+  // bottom-nav menu + wallet action + footer link
+  [`<span class="am-txt"><b>Provide liquidity</b><small>Add LP &amp; earn swap fees</small></span>`, `<span class="am-txt"><b>View pools</b><small>Graduated pools · LP locked forever</small></span>`],
+  [`'Provide liquidity','Pair idle stocks with a token and earn swap fees'`, `'View pools','Graduated pools · LP locked forever in the COUR hook'`],
+  [`<a href="/pools" data-cfv="pools">Earn / Pools</a>`, `<a href="/pools" data-cfv="pools">Pools</a>`],
+  // order panel: range orders are not live — hide the "earn fees while you wait" option
+  [
+    `<label class="ord-earn" id="ordEarnWrap"><input type="checkbox" id="ordEarn"><span><b>Earn fees while you wait</b>`,
+    `<label class="ord-earn" id="ordEarnWrap" style="display:none!important"><input type="checkbox" id="ordEarn"><span><b>Range order (not available)</b>`,
+  ],
+  // Oink chat: LP topic greeting (inside a single-quoted JS string — no apostrophes)
+  [
+    `'Hey! Providing liquidity (LP) means putting your coins in a pool so others can trade against them. You earn fees, but there\\'s risk too. What do you want to know?'`,
+    `'Hey! On COUR, graduated tokens trade in their own Uniswap v4 pool, with liquidity locked forever in the COUR hook. Adding liquidity is not available yet. What do you want to know?'`,
+  ],
+  // wallet (not connected) pillars
+  [`<div><b>Earn</b><span>Add idle shares to pools and earn swap fees.</span></div>`, `<div><b>Trade</b><span>Buy and sell any COUR token in its own pool.</span></div>`],
+  // achievements: the LP badge cannot be earned yet
+  [`['lp','LP provider','Add liquidity',`, `['lp','LP provider','Coming soon',`],
   // SEO meta (also rewritten by ogBlock at serve time; fixed here so the file never carries it)
   ["Bonding curve → Uniswap v4, LP burned at graduation.", "Bonding curve → Uniswap v4, LP locked forever in the COUR hook."],
   // footer
