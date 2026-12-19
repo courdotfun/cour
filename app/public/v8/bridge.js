@@ -1896,39 +1896,63 @@
   // CreatorMode enum (src/types/CreatorMode.sol): 0 CREATOR · 1 HOLDERS · 2 BUYBACK · 3 BUYBACK_BURN. The creator
   // side of every fee is 80 % (PLATFORM_SHARE_BPS = 2000 → 20 % to the COUR protocol). Fee (COURHook.launch) and
   // mode (FeeVault.registerToken) have no setter: permanent after launch.
+  // t = title · g = where the creator side goes (shown on the card) · to = short destination for the per-trade line
   var MODES = [
-    { v: 0, t: "Creator", d: "The creator side of the fee goes to the fee recipient (you by default). Claim it any time." },
-    { v: 1, t: "Holders", d: "The creator side is shared with holders, pro rata to balance. Each block's fees are shared one block later, only to balances still held then." },
-    { v: 2, t: "Buyback", d: "The creator side builds a buyback budget. The fee recipient uses it to buy the token back from its pool; the bought tokens go to the fee recipient." },
-    { v: 3, t: "Buyback & burn", d: "Same as Buyback, but the bought tokens are burned." },
+    { v: 0, t: "Creator", g: "Your wallet, to claim when you like", to: "to you", d: "The creator side of every fee builds up for your wallet. Claim it any time." },
+    { v: 1, t: "Holders", g: "Everyone holding the token, pro rata", to: "to holders", d: "Shared by balance, one block after each trade, only to balances still held then. Each holder claims." },
+    { v: 2, t: "Buyback", g: "Buys the token back → your wallet", to: "to buybacks", d: "Builds a buyback budget. You trigger each buyback (not automatic); bought tokens go to your wallet." },
+    { v: 3, t: "Buyback & burn", g: "Buys the token back → burned", to: "to buyback & burn", d: "Same buyback budget, triggered by you; the bought tokens are burned." },
   ];
   B.modeLabel = function (v) { var m = MODES.filter(function (x) { return x.v === v; })[0]; return m ? m.t : ""; };
   B.selectedMode = function () { var r = document.querySelector('input[name="ctMode"]:checked'); return r ? Number(r.value) : null; };
   (function () {
     var css = document.createElement("style");
-    css.textContent = "#fMode .md-opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin-top:8px;border:1px solid var(--border);border-radius:10px;cursor:pointer}"
-      + "#fMode .md-opt:has(input:checked){border-color:var(--lime,#c6f432);background:var(--surface-2)}"
-      + "#fMode .md-opt input{margin-top:3px}#fMode .md-opt b{display:block}#fMode .md-opt span{display:block;color:var(--muted);font-size:12.5px;line-height:1.45}"
+    // cards, not bare radios: the design's `.field input{width:100%…}` (and the cartoon theme's borders) turned each
+    // radio into a full-width bar — the radio is visually hidden (still focusable / keyboard-selectable)
+    css.textContent = "#fMode .md-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}"
+      + "@media(max-width:640px){#fMode .md-grid{grid-template-columns:1fr}}"
+      + "#fMode .md-opt{position:relative;display:block;padding:14px 16px;border:1.5px solid var(--border);border-radius:14px;cursor:pointer;background:transparent;transition:border-color .15s,background .15s}"
+      + "#fMode .md-opt:hover{border-color:var(--muted)}"
+      + "#fMode .md-opt:has(input:checked){border-color:var(--lime,#2fd39a);background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--lime,#2fd39a)}"
+      + "#fMode .md-opt:has(input:focus-visible){outline:2px solid var(--lime,#2fd39a);outline-offset:2px}"
+      + "#create #fMode .md-opt input,#fMode .md-opt input{position:absolute!important;opacity:0!important;width:1px!important;height:1px!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;pointer-events:none}"
+      + "#fMode .md-opt b{display:block;font-size:15px}#fMode .md-opt i{display:block;font-style:normal;margin-top:3px;font-size:13px;color:var(--text)}"
+      + "#fMode .md-opt span{display:block;margin-top:6px;color:var(--muted);font-size:12.5px;line-height:1.45}"
+      + "#fMode .md-opt .md-ck{position:absolute;top:12px;right:12px;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--muted)}"
+      + "#fMode .md-opt:has(input:checked) .md-ck{border-color:var(--lime,#2fd39a);background:radial-gradient(circle,var(--lime,#2fd39a) 0 45%,transparent 50%)}"
+      + "#fMode .md-each{margin-top:10px;font-size:13px;color:var(--text)}#fMode .md-each b{font-weight:700}"
       + "#fMode .md-note{margin-top:8px;color:var(--muted);font-size:12.5px}#fMode .md-warn{margin-top:10px;font-weight:700;color:#ffb347}"
       + ".ct-split{margin-top:8px;color:var(--muted);font-size:12.5px}";
     document.head.appendChild(css);
     function build() {
       var fee = document.getElementById("ctFee"); if (!fee || document.getElementById("fMode")) return;
       var feeField = fee.closest(".field"); if (!feeField) return;
-      var split = document.createElement("div"); split.className = "ct-split";
-      split.textContent = "20% of the creator fee goes to the COUR protocol; 80% goes to the creator side, used as the fee mode below says.";
-      feeField.appendChild(split);
       var f = document.createElement("div"); f.className = "field"; f.id = "fMode";
-      f.innerHTML = "<label>Fee mode</label>"
-        + MODES.map(function (m) { return '<label class="md-opt"><input type="radio" name="ctMode" value="' + m.v + '"><div><b>' + m.t + "</b><span>" + m.d + "</span></div></label>"; }).join("")
-        + '<div class="md-note" style="display:none">Buyback is triggered by the fee recipient, within on-chain limits (min size, max 2% of reserve, within 3% of 5-min TWAP).</div>'
+      f.innerHTML = "<label>Where your creator fees go</label>"
+        + '<div class="md-grid">'
+        + MODES.map(function (m) { return '<label class="md-opt"><input type="radio" name="ctMode" value="' + m.v + '"><span class="md-ck" aria-hidden="true"></span><b>' + m.t + "</b><i>" + m.g + "</i><span>" + m.d + "</span></label>"; }).join("")
+        + "</div>"
+        + '<div class="md-each"></div>'
+        + '<div class="md-note" style="display:none">Buybacks are triggered by the fee recipient, within on-chain limits (min size, max 2% of reserve, within 3% of 5-min TWAP).</div>'
         + '<div class="md-warn">Fee and mode are permanent after launch.</div>'
         + '<div class="err">Choose a fee mode.</div>';
       feeField.parentNode.insertBefore(f, feeField.nextSibling);
+      // per-trade line, from the slider: creator side = 80 % of the fee (PLATFORM_SHARE_BPS 2000 → 20 % to COUR)
+      function each() {
+        var p = Number(fee.value) || 0, v = B.selectedMode(), m = MODES.filter(function (x) { return x.v === v; })[0];
+        var r = function (x) { return (Math.round(x * 100) / 100).toString(); };
+        var el = f.querySelector(".md-each"); el.innerHTML = "";
+        el.appendChild(document.createTextNode("Each trade: " + p + "% fee → "));
+        var b = document.createElement("b"); b.textContent = r(p * 0.8) + "% " + (m ? m.to : "to the fee mode you pick"); el.appendChild(b);
+        el.appendChild(document.createTextNode(" · " + r(p * 0.2) + "% to COUR"));
+      }
+      fee.addEventListener("input", each);
+      each();
       f.addEventListener("change", function () {
         f.classList.remove("bad");
         var v = B.selectedMode();
         f.querySelector(".md-note").style.display = v === 2 || v === 3 ? "" : "none";
+        each();
         sumRow();
       });
     }
