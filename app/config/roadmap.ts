@@ -38,9 +38,9 @@ export const ROADMAP: Roadmap = {
           text: "Planned: leaderboards for trading, creators and token launches, and Airdrop Season 1. Points earned this season are planned to set your pack allocation in the Oink Collection. Reward details will be published before the season starts." },
         { month: 2, title: "Staking $COUR", status: "planned",
           text: "Planned: stake $COUR to earn a share of platform revenue. The share and the rules will be published before launch, and staking would go live only after an audit." },
-        // status → "live" at go-live, when public launches open (docs/v2/STAGE2C.md go-live checklist)
-        { month: 3, title: "Curve as a Uniswap v4 hook", status: "progress",
-          text: "The bonding curve is a position held by the COUR hook in each token's own Uniswap v4 pool, so tokens are tradable on any v4 app from the first block, and graduated liquidity is locked forever in the COUR hook. Contracts deployed on Elysium; public launches open soon." },
+        // live since 19 Dec 2026 (go-live)
+        { month: 3, title: "Curve as a Uniswap v4 hook", status: "live",
+          text: "The bonding curve is a position held by the COUR hook in each token's own Uniswap v4 pool, so tokens are tradable on any v4 app from the first block, and graduated liquidity is locked forever in the COUR hook. Live on Elysium." },
         { month: 3, title: "Oink Collection", status: "planned",
           text: "Planned: Oink as NFTs and packs, with Season 1 airdrops claimed as packs and an Oink marketplace on cour.fun." },
       ],
